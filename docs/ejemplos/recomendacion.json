@@ -1,0 +1,88 @@
+{
+  "id": "R-0001",
+  "estado": "borrador",
+  "creada": "2026-12-19T11:45:00.000-03:00",
+  "origen": "boton",
+  "escenario": {
+    "id": "E-04",
+    "nombre": "Losa a la mañana y descarga en colación",
+    "cambios": [
+      {
+        "tipo": "mover_hora",
+        "tarea": "T-HORM-LOSA",
+        "de": "13:00",
+        "a": "08:00"
+      },
+      {
+        "tipo": "mover_hora",
+        "tarea": "T-DESC-FIERRO",
+        "de": "10:00",
+        "a": "13:00"
+      }
+    ],
+    "riesgo": 0.00275,
+    "ic95": [
+      0.00261,
+      0.00289
+    ],
+    "reduccion_pct": 5.2,
+    "atraso_h": 0.0,
+    "termino_p50": "17:00",
+    "no_dominado": true
+  },
+  "resumen": "Losa a la mañana y descarga en colación: el riesgo de la jornada baja 5.2% con 0.0 h de atraso.",
+  "explicacion": "Texto de ejemplo. El agente lo escribe con los números del motor y cita la normativa con buscar_normativa.",
+  "citas": [
+    {
+      "fuente": "DS 594",
+      "referencia": "por completar con buscar_normativa",
+      "fragmento": null
+    }
+  ],
+  "instrucciones": [
+    {
+      "id": "I-0001",
+      "recomendacion_id": "R-0001",
+      "accion": "restringir_zona",
+      "zona": "Z-B",
+      "desde": "10:00",
+      "hasta": "12:00",
+      "roles_permitidos": [
+        "operador_maquinaria",
+        "prevencionista",
+        "supervisor"
+      ],
+      "motivo": "Izaje de moldajes con grúa torre: nadie más bajo la carga",
+      "origen": "agente_general",
+      "destinatarios": [
+        "portador",
+        "supervisor"
+      ],
+      "mensaje_voz": "Zona B restringida de diez a doce por izaje. Solo operador y prevención.",
+      "estado": "borrador"
+    },
+    {
+      "id": "I-0002",
+      "recomendacion_id": "R-0001",
+      "accion": "restringir_zona",
+      "zona": "Z-C",
+      "desde": "13:00",
+      "hasta": "14:00",
+      "roles_permitidos": [
+        "operador_maquinaria",
+        "supervisor"
+      ],
+      "motivo": "Descarga de fierro con grúa horquilla durante la colación",
+      "origen": "agente_general",
+      "destinatarios": [
+        "portador",
+        "supervisor"
+      ],
+      "mensaje_voz": "Zona C restringida de una a dos por descarga de fierro.",
+      "estado": "borrador"
+    }
+  ],
+  "modelo": "claude-sonnet-5-5",
+  "costo_usd": 0.07,
+  "es_ejemplo": true
+}

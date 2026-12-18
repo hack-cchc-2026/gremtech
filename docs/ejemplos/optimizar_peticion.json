@@ -1,0 +1,322 @@
+{
+  "plan": {
+    "obra": {
+      "id": "OBRA-DEMO",
+      "nombre": "Edificio 8 pisos, obra gruesa",
+      "fecha": "2026-12-19",
+      "jornada": {
+        "inicio": "08:00",
+        "fin": "18:00",
+        "colacion": [
+          "13:00",
+          "14:00"
+        ]
+      }
+    },
+    "zonas": [
+      {
+        "id": "Z-A",
+        "nombre": "Excavación y fundaciones",
+        "exterior": true,
+        "capacidad_personas": 8
+      },
+      {
+        "id": "Z-B",
+        "nombre": "Estructura piso 3",
+        "exterior": false,
+        "capacidad_personas": 8
+      },
+      {
+        "id": "Z-C",
+        "nombre": "Acopio y patio de maniobras",
+        "exterior": true,
+        "capacidad_personas": 6
+      },
+      {
+        "id": "Z-D",
+        "nombre": "Losa de techo",
+        "exterior": true,
+        "capacidad_personas": 8
+      }
+    ],
+    "cuadrillas": [
+      {
+        "id": "C-EXC",
+        "nombre": "Excavación",
+        "personas": 3,
+        "especialidad": "excavacion",
+        "hora_llegada": "08:00"
+      },
+      {
+        "id": "C-HOR",
+        "nombre": "Hormigón",
+        "personas": 6,
+        "especialidad": "hormigon",
+        "hora_llegada": "08:00"
+      },
+      {
+        "id": "C-MOL",
+        "nombre": "Moldaje",
+        "personas": 5,
+        "especialidad": "moldaje",
+        "hora_llegada": "08:00"
+      },
+      {
+        "id": "C-ENF",
+        "nombre": "Enfierradura",
+        "personas": 4,
+        "especialidad": "enfierradura",
+        "hora_llegada": "08:00"
+      },
+      {
+        "id": "C-PEO",
+        "nombre": "Peones",
+        "personas": 4,
+        "especialidad": "acarreo",
+        "hora_llegada": "08:00"
+      },
+      {
+        "id": "C-GT",
+        "nombre": "Operador grúa torre y rigger",
+        "personas": 2,
+        "especialidad": "izaje",
+        "hora_llegada": "08:00"
+      },
+      {
+        "id": "C-GH",
+        "nombre": "Operador grúa horquilla",
+        "personas": 1,
+        "especialidad": "maquinaria",
+        "hora_llegada": "08:00"
+      }
+    ],
+    "maquinas": [
+      {
+        "id": "M-EXC",
+        "tipo": "excavadora",
+        "zona_base": "Z-A",
+        "desde": "08:00",
+        "hasta": "12:00",
+        "carga_suspendida": false
+      },
+      {
+        "id": "M-GT",
+        "tipo": "grua_torre",
+        "zona_base": "Z-B",
+        "desde": "08:00",
+        "hasta": "18:00",
+        "carga_suspendida": true
+      },
+      {
+        "id": "M-GH",
+        "tipo": "grua_horquilla",
+        "zona_base": "Z-C",
+        "desde": "08:00",
+        "hasta": "18:00",
+        "carga_suspendida": false
+      }
+    ],
+    "tareas": [
+      {
+        "id": "T-EXC",
+        "nombre": "Excavación de zanja para fundación",
+        "zona": "Z-A",
+        "cuadrilla": "C-EXC",
+        "maquina": "M-EXC",
+        "inicio_plan": "08:00",
+        "dur_min_h": 3,
+        "dur_probable_h": 4,
+        "dur_max_h": 5,
+        "altura": false,
+        "sol": true,
+        "material": "tierra",
+        "peso_kg": 0,
+        "depende_de": [],
+        "fija": true
+      },
+      {
+        "id": "T-MOLD-P3",
+        "nombre": "Moldaje de muros piso 3",
+        "zona": "Z-B",
+        "cuadrilla": "C-MOL",
+        "maquina": null,
+        "inicio_plan": "09:00",
+        "dur_min_h": 3.5,
+        "dur_probable_h": 4,
+        "dur_max_h": 5,
+        "altura": true,
+        "sol": false,
+        "material": "moldaje",
+        "peso_kg": 0,
+        "depende_de": [],
+        "fija": false
+      },
+      {
+        "id": "T-IZAJE-MOLD",
+        "nombre": "Izaje de moldajes con grúa torre",
+        "zona": "Z-B",
+        "cuadrilla": "C-GT",
+        "maquina": "M-GT",
+        "inicio_plan": "10:00",
+        "dur_min_h": 1.5,
+        "dur_probable_h": 2,
+        "dur_max_h": 2.5,
+        "altura": true,
+        "sol": false,
+        "material": "moldaje",
+        "peso_kg": 800,
+        "depende_de": [],
+        "fija": false
+      },
+      {
+        "id": "T-DESC-FIERRO",
+        "nombre": "Descarga de fierro con grúa horquilla",
+        "zona": "Z-C",
+        "cuadrilla": "C-GH",
+        "maquina": "M-GH",
+        "inicio_plan": "10:00",
+        "dur_min_h": 0.75,
+        "dur_probable_h": 1,
+        "dur_max_h": 1.5,
+        "altura": false,
+        "sol": true,
+        "material": "fierro",
+        "peso_kg": 2000,
+        "depende_de": [],
+        "fija": false
+      },
+      {
+        "id": "T-ACARREO",
+        "nombre": "Acarreo de materiales a pie",
+        "zona": "Z-C",
+        "cuadrilla": "C-PEO",
+        "maquina": null,
+        "inicio_plan": "09:00",
+        "dur_min_h": 2.5,
+        "dur_probable_h": 3,
+        "dur_max_h": 3.5,
+        "altura": false,
+        "sol": true,
+        "material": "varios",
+        "peso_kg": 0,
+        "depende_de": [],
+        "fija": false
+      },
+      {
+        "id": "T-ENF-P3",
+        "nombre": "Enfierradura de vigas piso 3",
+        "zona": "Z-B",
+        "cuadrilla": "C-ENF",
+        "maquina": null,
+        "inicio_plan": "14:00",
+        "dur_min_h": 2.5,
+        "dur_probable_h": 3,
+        "dur_max_h": 4,
+        "altura": true,
+        "sol": false,
+        "material": "fierro",
+        "peso_kg": 0,
+        "depende_de": [
+          "T-MOLD-P3",
+          "T-DESC-FIERRO"
+        ],
+        "fija": false
+      },
+      {
+        "id": "T-HORM-LOSA",
+        "nombre": "Hormigonado de losa de techo",
+        "zona": "Z-D",
+        "cuadrilla": "C-HOR",
+        "maquina": null,
+        "inicio_plan": "13:00",
+        "dur_min_h": 3.5,
+        "dur_probable_h": 4,
+        "dur_max_h": 5,
+        "altura": true,
+        "sol": true,
+        "material": "hormigon",
+        "peso_kg": 0,
+        "depende_de": [],
+        "fija": false
+      }
+    ],
+    "trabajadores": [
+      {
+        "id": "W-001",
+        "alias": "Trabajador A",
+        "rol": "constructor",
+        "cuadrilla": "C-MOL",
+        "consentimiento": true,
+        "fecha_consentimiento": "2026-12-18"
+      },
+      {
+        "id": "W-002",
+        "alias": "Trabajador B",
+        "rol": "soldador",
+        "cuadrilla": "C-ENF",
+        "consentimiento": true,
+        "fecha_consentimiento": "2026-12-18"
+      },
+      {
+        "id": "W-003",
+        "alias": "Trabajador C",
+        "rol": "operador_maquinaria",
+        "cuadrilla": "C-GT",
+        "consentimiento": true,
+        "fecha_consentimiento": "2026-12-18"
+      },
+      {
+        "id": "W-004",
+        "alias": "Trabajador D",
+        "rol": "prevencionista",
+        "cuadrilla": null,
+        "consentimiento": true,
+        "fecha_consentimiento": "2026-12-18"
+      },
+      {
+        "id": "W-005",
+        "alias": "Trabajador E",
+        "rol": "ingeniero",
+        "cuadrilla": null,
+        "consentimiento": true,
+        "fecha_consentimiento": "2026-12-18"
+      }
+    ]
+  },
+  "observado": [
+    {
+      "zona": "Z-B",
+      "hora": 11,
+      "ts": "2026-12-19T11:42:05.120-03:00",
+      "personas": 6,
+      "no_identificadas": 1,
+      "sin_casco": 1,
+      "sin_chaleco": 0,
+      "cerca_de_peligro": 1,
+      "peligros": [
+        "silla",
+        "escalera"
+      ],
+      "temperatura_c": 29.5,
+      "humedad": 38
+    },
+    {
+      "zona": "Z-C",
+      "hora": 10,
+      "ts": "2026-12-19T10:20:11.000-03:00",
+      "personas": 5,
+      "no_identificadas": 0,
+      "sin_casco": 0,
+      "sin_chaleco": 0,
+      "cerca_de_peligro": 0,
+      "peligros": [
+        "material_desordenado"
+      ],
+      "temperatura_c": 23.0,
+      "humedad": 46
+    }
+  ],
+  "atraso_max_h": 0.5,
+  "n_sim": 2000,
+  "semilla": 42
+}

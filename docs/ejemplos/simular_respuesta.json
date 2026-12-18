@@ -1,0 +1,660 @@
+{
+  "escenario_id": "E-00",
+  "n_sim": 5000,
+  "semilla": 42,
+  "duracion_ms": 640,
+  "es_ejemplo": true,
+  "riesgo_jornada": {
+    "prob": 0.0029,
+    "ic95": [
+      0.00275,
+      0.00304
+    ],
+    "incidentes_cada_1000": 2.9
+  },
+  "celdas": [
+    {
+      "zona": "Z-A",
+      "hora": 8,
+      "personas": 3,
+      "prob": 4.2e-05,
+      "ic95": [
+        3.9e-05,
+        4.5e-05
+      ],
+      "prob_caida": 1.8e-05,
+      "prob_golpe": 2.4e-05,
+      "indice": 0.6,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-A",
+      "hora": 9,
+      "personas": 3,
+      "prob": 4.2e-05,
+      "ic95": [
+        3.9e-05,
+        4.5e-05
+      ],
+      "prob_caida": 1.8e-05,
+      "prob_golpe": 2.4e-05,
+      "indice": 0.6,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-A",
+      "hora": 10,
+      "personas": 3,
+      "prob": 4.2e-05,
+      "ic95": [
+        3.9e-05,
+        4.5e-05
+      ],
+      "prob_caida": 1.8e-05,
+      "prob_golpe": 2.4e-05,
+      "indice": 0.6,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-A",
+      "hora": 11,
+      "personas": 3,
+      "prob": 4.2e-05,
+      "ic95": [
+        3.9e-05,
+        4.5e-05
+      ],
+      "prob_caida": 1.8e-05,
+      "prob_golpe": 2.4e-05,
+      "indice": 0.6,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-A",
+      "hora": 12,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-A",
+      "hora": 13,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-A",
+      "hora": 14,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {
+        "fatiga": 0.0
+      }
+    },
+    {
+      "zona": "Z-A",
+      "hora": 15,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {
+        "fatiga": 0.0
+      }
+    },
+    {
+      "zona": "Z-A",
+      "hora": 16,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {
+        "fatiga": 0.0
+      }
+    },
+    {
+      "zona": "Z-A",
+      "hora": 17,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {
+        "fatiga": 0.0
+      }
+    },
+    {
+      "zona": "Z-B",
+      "hora": 8,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-B",
+      "hora": 9,
+      "personas": 5,
+      "prob": 0.00013,
+      "ic95": [
+        0.00012,
+        0.00014
+      ],
+      "prob_caida": 9e-05,
+      "prob_golpe": 4e-05,
+      "indice": 1.86,
+      "aportes": {
+        "altura": 0.462
+      }
+    },
+    {
+      "zona": "Z-B",
+      "hora": 10,
+      "personas": 7,
+      "prob": 0.000266,
+      "ic95": [
+        0.000245,
+        0.000287
+      ],
+      "prob_caida": 0.000126,
+      "prob_golpe": 0.00014,
+      "indice": 3.8,
+      "aportes": {
+        "altura": 0.344,
+        "maquina_carga": 0.287
+      }
+    },
+    {
+      "zona": "Z-B",
+      "hora": 11,
+      "personas": 6,
+      "prob": 0.000864,
+      "ic95": [
+        0.000795,
+        0.000933
+      ],
+      "prob_caida": 0.000324,
+      "prob_golpe": 0.00054,
+      "indice": 12.34,
+      "aportes": {
+        "altura": 0.282,
+        "cercania": 0.178,
+        "maquina_carga": 0.235,
+        "no_identificada": 0.104,
+        "sin_epp": 0.104
+      }
+    },
+    {
+      "zona": "Z-B",
+      "hora": 12,
+      "personas": 5,
+      "prob": 0.00013,
+      "ic95": [
+        0.00012,
+        0.00014
+      ],
+      "prob_caida": 9e-05,
+      "prob_golpe": 4e-05,
+      "indice": 1.86,
+      "aportes": {
+        "altura": 0.462
+      }
+    },
+    {
+      "zona": "Z-B",
+      "hora": 13,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-B",
+      "hora": 14,
+      "personas": 4,
+      "prob": 0.000125,
+      "ic95": [
+        0.000115,
+        0.000135
+      ],
+      "prob_caida": 8.6e-05,
+      "prob_golpe": 3.8e-05,
+      "indice": 1.78,
+      "aportes": {
+        "altura": 0.473,
+        "fatiga": 0.078
+      }
+    },
+    {
+      "zona": "Z-B",
+      "hora": 15,
+      "personas": 4,
+      "prob": 0.000125,
+      "ic95": [
+        0.000115,
+        0.000135
+      ],
+      "prob_caida": 8.6e-05,
+      "prob_golpe": 3.8e-05,
+      "indice": 1.78,
+      "aportes": {
+        "altura": 0.473,
+        "fatiga": 0.078
+      }
+    },
+    {
+      "zona": "Z-B",
+      "hora": 16,
+      "personas": 4,
+      "prob": 0.000125,
+      "ic95": [
+        0.000115,
+        0.000135
+      ],
+      "prob_caida": 8.6e-05,
+      "prob_golpe": 3.8e-05,
+      "indice": 1.78,
+      "aportes": {
+        "altura": 0.473,
+        "fatiga": 0.078
+      }
+    },
+    {
+      "zona": "Z-B",
+      "hora": 17,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {
+        "fatiga": 0.0
+      }
+    },
+    {
+      "zona": "Z-C",
+      "hora": 8,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-C",
+      "hora": 9,
+      "personas": 4,
+      "prob": 5.6e-05,
+      "ic95": [
+        5.2e-05,
+        6e-05
+      ],
+      "prob_caida": 2.4e-05,
+      "prob_golpe": 3.2e-05,
+      "indice": 0.8,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-C",
+      "hora": 10,
+      "personas": 5,
+      "prob": 0.000145,
+      "ic95": [
+        0.000133,
+        0.000157
+      ],
+      "prob_caida": 4.5e-05,
+      "prob_golpe": 0.0001,
+      "indice": 2.07,
+      "aportes": {
+        "desorden": 0.159,
+        "maquina_carga": 0.359
+      }
+    },
+    {
+      "zona": "Z-C",
+      "hora": 11,
+      "personas": 4,
+      "prob": 5.6e-05,
+      "ic95": [
+        5.2e-05,
+        6e-05
+      ],
+      "prob_caida": 2.4e-05,
+      "prob_golpe": 3.2e-05,
+      "indice": 0.8,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-C",
+      "hora": 12,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-C",
+      "hora": 13,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-C",
+      "hora": 14,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {
+        "fatiga": 0.0
+      }
+    },
+    {
+      "zona": "Z-C",
+      "hora": 15,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {
+        "fatiga": 0.0
+      }
+    },
+    {
+      "zona": "Z-C",
+      "hora": 16,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {
+        "fatiga": 0.0
+      }
+    },
+    {
+      "zona": "Z-C",
+      "hora": 17,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {
+        "fatiga": 0.0
+      }
+    },
+    {
+      "zona": "Z-D",
+      "hora": 8,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-D",
+      "hora": 9,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-D",
+      "hora": 10,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-D",
+      "hora": 11,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-D",
+      "hora": 12,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-D",
+      "hora": 13,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {}
+    },
+    {
+      "zona": "Z-D",
+      "hora": 14,
+      "personas": 6,
+      "prob": 0.000225,
+      "ic95": [
+        0.000207,
+        0.000243
+      ],
+      "prob_caida": 0.000156,
+      "prob_golpe": 6.9e-05,
+      "indice": 3.21,
+      "aportes": {
+        "altura": 0.47,
+        "calor_28": 0.078,
+        "fatiga": 0.078
+      }
+    },
+    {
+      "zona": "Z-D",
+      "hora": 15,
+      "personas": 6,
+      "prob": 0.000262,
+      "ic95": [
+        0.000241,
+        0.000283
+      ],
+      "prob_caida": 0.000181,
+      "prob_golpe": 8.1e-05,
+      "indice": 3.74,
+      "aportes": {
+        "altura": 0.462,
+        "calor_30": 0.141,
+        "fatiga": 0.077
+      }
+    },
+    {
+      "zona": "Z-D",
+      "hora": 16,
+      "personas": 6,
+      "prob": 0.000225,
+      "ic95": [
+        0.000207,
+        0.000243
+      ],
+      "prob_caida": 0.000156,
+      "prob_golpe": 6.9e-05,
+      "indice": 3.21,
+      "aportes": {
+        "altura": 0.47,
+        "calor_28": 0.078,
+        "fatiga": 0.078
+      }
+    },
+    {
+      "zona": "Z-D",
+      "hora": 17,
+      "personas": 0,
+      "prob": 0.0,
+      "ic95": [
+        0.0,
+        0.0
+      ],
+      "prob_caida": 0.0,
+      "prob_golpe": 0.0,
+      "indice": 0.0,
+      "aportes": {
+        "fatiga": 0.0
+      }
+    }
+  ],
+  "termino": {
+    "p50": "17:00",
+    "p90": "17:30"
+  },
+  "convergencia": [
+    {
+      "n": 250,
+      "ancho_ic95": 0.001036
+    },
+    {
+      "n": 500,
+      "ancho_ic95": 0.000733
+    },
+    {
+      "n": 1000,
+      "ancho_ic95": 0.000518
+    },
+    {
+      "n": 2000,
+      "ancho_ic95": 0.000366
+    },
+    {
+      "n": 5000,
+      "ancho_ic95": 0.000232
+    }
+  ]
+}

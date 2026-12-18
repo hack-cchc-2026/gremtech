@@ -1,0 +1,49 @@
+{
+  "tipo": "observacion",
+  "ts": "2026-12-19T11:42:05.120-03:00",
+  "camara": "cam-01",
+  "fuente": "webcam",
+  "zona": "Z-B",
+  "fps": 14.8,
+  "personas": [
+    {
+      "track": 7,
+      "trabajador": "W-001",
+      "rol": "constructor",
+      "consentimiento": true,
+      "casco": true,
+      "color_casco": "blanco",
+      "chaleco": true,
+      "cerca_de": [
+        "escalera"
+      ]
+    },
+    {
+      "track": 9,
+      "trabajador": null,
+      "rol": null,
+      "consentimiento": false,
+      "casco": false,
+      "color_casco": null,
+      "chaleco": false,
+      "cerca_de": [
+        "silla"
+      ]
+    }
+  ],
+  "peligros": [
+    {
+      "codigo": "silla",
+      "fuente": "detector"
+    },
+    {
+      "codigo": "escalera",
+      "fuente": "detector"
+    }
+  ],
+  "ambiente": {
+    "temperatura_c": 29.5,
+    "humedad": 38,
+    "fuente": "pronostico"
+  }
+}

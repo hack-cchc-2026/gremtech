@@ -1,0 +1,23 @@
+{
+  "tipo": "instruccion",
+  "id": "I-0001",
+  "recomendacion_id": "R-0001",
+  "accion": "restringir_zona",
+  "zona": "Z-B",
+  "desde": "10:00",
+  "hasta": "12:00",
+  "roles_permitidos": [
+    "operador_maquinaria",
+    "prevencionista",
+    "supervisor"
+  ],
+  "motivo": "Izaje de moldajes con grúa torre: nadie más bajo la carga",
+  "origen": "agente_general",
+  "destinatarios": [
+    "portador",
+    "supervisor"
+  ],
+  "mensaje_voz": "Zona B restringida de diez a doce por izaje. Solo operador y prevención.",
+  "estado": "enviada",
+  "ts": "2026-12-19T11:47:30.000-03:00"
+}

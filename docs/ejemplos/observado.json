@@ -1,0 +1,33 @@
+[
+  {
+    "zona": "Z-B",
+    "hora": 11,
+    "ts": "2026-12-19T11:42:05.120-03:00",
+    "personas": 6,
+    "no_identificadas": 1,
+    "sin_casco": 1,
+    "sin_chaleco": 0,
+    "cerca_de_peligro": 1,
+    "peligros": [
+      "silla",
+      "escalera"
+    ],
+    "temperatura_c": 29.5,
+    "humedad": 38
+  },
+  {
+    "zona": "Z-C",
+    "hora": 10,
+    "ts": "2026-12-19T10:20:11.000-03:00",
+    "personas": 5,
+    "no_identificadas": 0,
+    "sin_casco": 0,
+    "sin_chaleco": 0,
+    "cerca_de_peligro": 0,
+    "peligros": [
+      "material_desordenado"
+    ],
+    "temperatura_c": 23.0,
+    "humedad": 46
+  }
+]

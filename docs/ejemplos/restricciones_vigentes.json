@@ -1,0 +1,30 @@
+{
+  "ts": "2026-12-19T11:48:00.000-03:00",
+  "restricciones": [
+    {
+      "id": "RZ-0001",
+      "zona": "Z-B",
+      "desde": "10:00",
+      "hasta": "12:00",
+      "roles_permitidos": [
+        "operador_maquinaria",
+        "prevencionista",
+        "supervisor"
+      ],
+      "motivo": "Izaje de moldajes con grúa torre: nadie más bajo la carga",
+      "origen": "agente_general"
+    },
+    {
+      "id": "RZ-0002",
+      "zona": "Z-C",
+      "desde": "13:00",
+      "hasta": "14:00",
+      "roles_permitidos": [
+        "operador_maquinaria",
+        "supervisor"
+      ],
+      "motivo": "Descarga de fierro con grúa horquilla durante la colación",
+      "origen": "agente_general"
+    }
+  ]
+}

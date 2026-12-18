@@ -1,0 +1,46 @@
+{
+  "tipo": "riesgo",
+  "ts": "2026-12-19T11:42:07.000-03:00",
+  "motivo": "observacion",
+  "antes": [
+    {
+      "zona": "Z-B",
+      "hora": 11,
+      "personas": 7,
+      "prob": 0.000266,
+      "ic95": [
+        0.000245,
+        0.000287
+      ],
+      "prob_caida": 0.000126,
+      "prob_golpe": 0.00014,
+      "indice": 3.8,
+      "aportes": {
+        "altura": 0.344,
+        "maquina_carga": 0.287
+      }
+    }
+  ],
+  "despues": [
+    {
+      "zona": "Z-B",
+      "hora": 11,
+      "personas": 6,
+      "prob": 0.000864,
+      "ic95": [
+        0.000795,
+        0.000933
+      ],
+      "prob_caida": 0.000324,
+      "prob_golpe": 0.00054,
+      "indice": 12.34,
+      "aportes": {
+        "altura": 0.282,
+        "cercania": 0.178,
+        "maquina_carga": 0.235,
+        "no_identificada": 0.104,
+        "sin_epp": 0.104
+      }
+    }
+  ]
+}

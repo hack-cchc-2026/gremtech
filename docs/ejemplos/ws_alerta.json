@@ -1,0 +1,14 @@
+{
+  "tipo": "alerta",
+  "id": "A-0001",
+  "codigo": "PERSONA_NO_IDENTIFICADA",
+  "zona": "Z-B",
+  "severidad": "alta",
+  "track": 9,
+  "mensaje": "Persona no identificada en Zona B",
+  "destinatarios": [
+    "supervisor",
+    "portador"
+  ],
+  "ts": "2026-12-19T11:42:05.400-03:00"
+}

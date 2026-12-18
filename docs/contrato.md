@@ -1,0 +1,168 @@
+# Contrato de datos · v1.1
+
+Cómo se hablan las piezas. Cada mensaje tiene un ejemplo en `docs/ejemplos/`: programa contra ese archivo y no esperes a la pieza vecina.
+
+**Regla:** este contrato está congelado. Un cambio se acuerda antes de subirlo, se anota aquí y se regeneran los ejemplos (`python docs/generar_ejemplos.py`).
+
+## Convenciones
+
+- JSON en UTF-8, campos en español y `snake_case`.
+- Horas del día como `"HH:MM"`; marcas de tiempo ISO 8601 con zona de Chile (`2026-12-19T11:42:05.120-03:00`).
+- En las matrices de riesgo, `hora` es un entero de 8 a 17 que representa el bloque `HH:00` a `HH:59`. La colación (13) tiene riesgo cero.
+- Ids: zonas `Z-A`, cuadrillas `C-XXX`, máquinas `M-XX`, tareas `T-XXX`, trabajadores `W-001`, escenarios `E-00` (el `E-00` es siempre el plan base), alertas `A-0001`, recomendaciones `R-0001`, instrucciones `I-0001`, restricciones `RZ-0001`.
+- `es_ejemplo: true` marca respuestas de ejemplo. El motor real lo quita.
+- Probabilidades entre 0 y 1. `indice` es relativo: 1,0 = 5 personas trabajando sin agravantes.
+
+## Puertos (local)
+
+| Servicio | Puerto |
+|---|---|
+| Motor (FastAPI) | 8000 |
+| Backend (Spring Boot, incluye el agente general) | 8080 |
+| App web (React) | 5173 |
+| Postgres con PGVector | 5432 |
+| Visión (agente de terreno) | sin puerto: solo envía |
+
+## Códigos QR
+
+| Tipo | Contenido | Uso |
+|---|---|---|
+| Zona | `ZONA:Z-B` | Fija la zona del portador hasta leer otro cartel |
+| Trabajador | `TRAB:W-001` | Identifica; con consentimiento vigente deja de censurar |
+| Peligro (opcional) | `PELIGRO:CARGA`, `PELIGRO:CAIDA`, `PELIGRO:DESORDEN` | Activa ese peligro en la zona y hora actual |
+
+## Objetos de la demo
+
+La utilería es simple: cascos, chalecos, QR, sillas y una escalera.
+
+| Lo que ve el detector | `codigo` en el evento | Representa | Factor del motor |
+|---|---|---|---|
+| `ladder` | `escalera` | Trabajo en altura | `altura` (caídas x3,0) |
+| `chair` | `silla` | Objeto peligroso o carga | `maquina_carga` (golpes x2,5) |
+| QR `PELIGRO:CARGA` | `PELIGRO:CARGA` | Igual que silla | `maquina_carga` |
+| QR `PELIGRO:CAIDA` | `PELIGRO:CAIDA` | Igual que escalera | `altura` |
+| 3 o más de `wooden planks`, `bricks`, `box` en el suelo | `material_desordenado` | Materiales desordenados en el paso | `desorden` (caídas x1,5) |
+| QR `PELIGRO:DESORDEN` | `PELIGRO:DESORDEN` | Igual que material desordenado | `desorden` |
+
+Una persona está "cerca" de un objeto si la distancia horizontal entre centros es menor que 1,5 veces la altura de la persona en la imagen.
+
+## Roles del trabajador
+
+El rol sale del QR (`TRAB:W-001` → ficha del trabajador), nunca de la apariencia. Valores: `constructor`, `soldador`, `operador_maquinaria`, `ingeniero`, `prevencionista`, `supervisor`. El color del casco (`color_casco`) es solo una pista para personas sin QR; no decide nada.
+
+## Dos agentes
+
+- **Agente de terreno** (visión + reglas de alerta del backend + voz en el celular del portador): ve, alerta al instante y cumple restricciones. Sin modelo de lenguaje o con `claude-haiku-5-5` solo para redactar.
+- **Agente general** (`claude-sonnet-5-5` con el motor): planifica el día, recomienda y propone instrucciones.
+
+Cómo se hablan:
+1. Terreno → general: una alerta de severidad `alta` dispara `POST /api/recomendaciones` con `origen: "escalamiento"` y `alerta_id` (`recomendacion_peticion.json`).
+2. General → persona: la recomendación trae `instrucciones[]` en `borrador`. Nada sale sin aprobación del jefe de obra.
+3. General → terreno: al aprobar, el backend envía cada instrucción por WS (`ws_instruccion.json`) y la deja vigente en `GET /api/restricciones/vigentes` (`restricciones_vigentes.json`).
+4. Terreno → general: visión confirma con `POST /api/instrucciones/{id}/acuse` (`instruccion_acuse.json`) y, si alguien sin rol permitido entra a la zona restringida, alerta `ZONA_RESTRINGIDA` (`ws_alerta_restringida.json`).
+
+## 1. Visión → backend
+
+`POST /api/eventos`, cada 1 s o cuando algo cambia. Ejemplo: `observacion.json`.
+
+| Campo | Tipo | Nota |
+|---|---|---|
+| `tipo` | `"observacion"` | |
+| `ts`, `camara`, `zona`, `fps` | texto, texto, texto o null, número | `zona` es null si aún no se lee un cartel |
+| `fuente` | `webcam`, `video` o `fija` | `video` = archivo de una obra real procesado con el mismo código |
+| `personas[]` | `track`, `trabajador` (id o null), `rol` (o null), `consentimiento`, `casco`, `color_casco` (o null), `chaleco`, `cerca_de[]` | `cerca_de` usa los `codigo` de la tabla de objetos |
+| `peligros[]` | `codigo`, `fuente` (`detector` o `qr`) | |
+| `ambiente` | `temperatura_c`, `humedad`, `fuente` (`pronostico`, `sensor`, `manual`) | Opcional |
+
+Nunca viaja una imagen en el evento. El video censurado va aparte, de visión a la app (formato por definir: MJPEG por HTTP es lo más simple).
+
+Visión consulta cada 10 s:
+- `GET /api/consentimientos/vigentes` (`consentimientos_vigentes.json`): solo esos `codigos` se muestran sin censura.
+- `GET /api/restricciones/vigentes` (`restricciones_vigentes.json`): zonas restringidas, horario y roles permitidos.
+
+## 2. Backend → app y celular
+
+`WS /ws/obra`. Todos los mensajes tienen `tipo`:
+
+| `tipo` | Cuándo | Ejemplo |
+|---|---|---|
+| `alerta` | Persona no identificada, sin EPP, cerca de peligro, zona sobre capacidad, riesgo alto | `ws_alerta.json` |
+| `riesgo` | El riesgo cambió por una observación (celdas antes y después) | `ws_riesgo.json` |
+| `observacion` | Reenvío del evento de visión, para el panel En vivo | `observacion.json` |
+| `instruccion` | El jefe aprobó una recomendación con instrucciones; el celular lee `mensaje_voz` | `ws_instruccion.json` |
+
+Códigos de alerta: `PERSONA_NO_IDENTIFICADA`, `SIN_CASCO`, `SIN_CHALECO`, `CERCA_DE_PELIGRO`, `ZONA_SOBRE_CAPACIDAD`, `ZONA_RESTRINGIDA`, `MATERIAL_DESORDENADO`, `RIESGO_ALTO_PROXIMA_HORA`, `ZONA_SIN_REVISAR`. Severidad: `baja`, `media`, `alta`. Como máximo una alerta por persona cada 30 s.
+
+## 3. Backend → motor
+
+El backend convierte el Excel en `plan` (`plan.json`) y agrupa los eventos de la última hora por zona en `observado` (`observado.json`, una fila por zona y hora observada).
+
+### `plan`
+Mismas hojas y columnas que `obra_ejemplo.xlsx`: `obra`, `zonas`, `cuadrillas`, `maquinas`, `tareas`, `trabajadores` (con `rol`; `cuadrilla` puede ir vacía para ingeniero o prevencionista). En JSON, los sí/no son `true`/`false` y `depende_de` es una lista.
+
+### `observado[]`
+| Campo | Nota |
+|---|---|
+| `zona`, `hora`, `ts` | Bloque observado |
+| `personas` | Reemplaza a las personas planificadas en ese bloque |
+| `no_identificadas`, `sin_casco`, `sin_chaleco`, `cerca_de_peligro` | Conteos |
+| `peligros[]` | `codigo` de la tabla de objetos |
+| `temperatura_c`, `humedad` | Opcional |
+
+### `POST /simular`
+Petición: `{plan, observado, n_sim, semilla}` (`simular_peticion.json`).
+Respuesta (`simular_respuesta.json`):
+- `riesgo_jornada`: `prob` de al menos un incidente en la jornada, `ic95`, `incidentes_cada_1000`.
+- `celdas[]`: una por zona y hora, con `personas`, `prob`, `ic95`, `prob_caida`, `prob_golpe`, `indice` y `aportes`. `aportes` es la fracción del riesgo de la celda que explica cada factor; suman 1 o menos, y el resto es la base.
+- `termino`: hora de término `p50` y `p90`.
+- `convergencia[]`: `n` y `ancho_ic95`.
+
+`GET /api/riesgo?fecha=` del backend devuelve esta misma respuesta.
+
+### `POST /optimizar`
+Petición: `{plan, observado, atraso_max_h, n_sim, semilla}` (`optimizar_peticion.json`).
+Respuesta (`optimizar_respuesta.json`): `recomendado` (id) y `escenarios[]` con `id`, `nombre`, `cambios[]`, `riesgo`, `ic95`, `reduccion_pct`, `atraso_h`, `termino_p50` y `no_dominado`.
+
+Tipos de `cambios`:
+| `tipo` | Campos |
+|---|---|
+| `mover_hora` | `tarea`, `de`, `a` (horas) |
+| `cambiar_zona` | `cuadrilla`, `de`, `a` (zonas) |
+
+### `GET /salud`
+`{estado, modo, version, ultima_simulacion_ms}` (`salud.json`). `modo` es `ejemplo` o `real` (variable `MOTOR_MODO`).
+
+## 4. App y agente → backend
+
+| Ruta | Quién | Petición | Respuesta |
+|---|---|---|---|
+| `POST /api/recomendaciones` | App (botón), tarea horaria o escalamiento | `{origen, alerta_id}` (`recomendacion_peticion.json`); `origen`: `boton`, `horaria`, `escalamiento` | `recomendacion.json` (estado `borrador`, con `instrucciones[]`) |
+| `GET /api/recomendaciones/{id}` | App | — | `recomendacion.json` |
+| `POST /api/recomendaciones/{id}/decision` | Jefe de obra | `decision_peticion.json` | Recomendación con estado `aprobada` o `rechazada`; si se aprueba, envía sus instrucciones |
+| `GET /api/restricciones/vigentes` | Visión | — | `restricciones_vigentes.json` |
+| `POST /api/instrucciones/{id}/acuse` | Visión o celular | `instruccion_acuse.json`; `estado`: `recibida`, `cumplida`, `no_aplica` | Instrucción actualizada |
+| `POST /api/alertas/{id}/falso-positivo` | Supervisor | `{motivo}` | Alerta marcada |
+| `POST /api/trabajadores` | Prevencionista | `trabajador_peticion.json` | Trabajador |
+| `POST /api/trabajadores/{id}/consentimiento` | Prevencionista | `consentimiento_peticion.json` | Trabajador con consentimiento |
+| `DELETE /api/trabajadores/{id}/consentimiento` | Prevencionista | — | Revoca: vuelve a censurarse |
+| `GET /api/trabajadores/{id}/qr` | App | — | Imagen PNG con `TRAB:{id}` |
+| `GET /api/consentimientos/vigentes` | Visión | — | `consentimientos_vigentes.json` |
+| `POST /api/plan` | Oficina técnica | Excel (multipart, campo `archivo`) | `{ok, errores[], plan}` |
+
+Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragmento`, y salen de `buscar_normativa`. Ningún número de la recomendación lo escribe el modelo: vienen del motor.
+
+## 5. Herramientas del agente
+
+| Herramienta | Llama a |
+|---|---|
+| `consultar_estado_obra` | Datos del backend (eventos y alertas recientes) |
+| `simular_escenario` | `POST /simular` del motor |
+| `optimizar` | `POST /optimizar` del motor |
+| `buscar_normativa` | RAG en PGVector |
+| `proponer_plan` | Guarda la recomendación como `borrador`, con sus `instrucciones[]` (por ahora solo `restringir_zona`) |
+
+## Lo que todavía no está fijo
+
+- Formato del video censurado de visión a la app.
+- Video de obra real para la segunda demo: solo con permiso de la obra y de quienes aparecen, o con licencia pública que lo permita.
+- Valores de la obra de ejemplo y de los factores: son provisionales hasta la mentoría.

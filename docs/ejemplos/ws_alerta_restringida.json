@@ -1,0 +1,16 @@
+{
+  "tipo": "alerta",
+  "id": "A-0002",
+  "codigo": "ZONA_RESTRINGIDA",
+  "zona": "Z-B",
+  "severidad": "alta",
+  "track": 7,
+  "trabajador": "W-001",
+  "rol": "constructor",
+  "mensaje": "Constructor en Zona B durante el izaje: solo operador, prevencionista y supervisor",
+  "destinatarios": [
+    "supervisor",
+    "portador"
+  ],
+  "ts": "2026-12-19T11:49:02.000-03:00"
+}
