@@ -48,7 +48,10 @@ def simular(peticion: SimularPeticion) -> dict:
 @app.post("/optimizar")
 def optimizar(peticion: OptimizarPeticion) -> dict:
     if MODO == "real":
-        return simulador.optimizar(peticion)
+        try:
+            return simulador.optimizar(peticion)
+        except NotImplementedError:
+            pass  # mientras el optimizador real no exista, el equipo sigue con el ejemplo
     respuesta = _ejemplo("optimizar_respuesta.json")
     respuesta.update(n_sim=peticion.n_sim, semilla=peticion.semilla, atraso_max_h=peticion.atraso_max_h)
     return respuesta

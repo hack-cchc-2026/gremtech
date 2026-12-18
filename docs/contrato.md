@@ -1,4 +1,4 @@
-# Contrato de datos · v1.1
+# Contrato de datos · v1.2
 
 Cómo se hablan las piezas. Cada mensaje tiene un ejemplo en `docs/ejemplos/`: programa contra ese archivo y no esperes a la pieza vecina.
 
@@ -109,8 +109,11 @@ Mismas hojas y columnas que `obra_ejemplo.xlsx`: `obra`, `zonas`, `cuadrillas`, 
 | `peligros[]` | `codigo` de la tabla de objetos |
 | `temperatura_c`, `humedad` | Opcional |
 
+### `clima[]` (opcional, v1.2)
+Pronóstico por hora: `{hora, temperatura_c, humedad}`, de 8 a 17. Lo trae el backend de Open-Meteo (Las Condes, sin clave). Si falta, el motor usa un perfil típico de verano. Si una celda tiene observación con temperatura, manda la observación.
+
 ### `POST /simular`
-Petición: `{plan, observado, n_sim, semilla}` (`simular_peticion.json`).
+Petición: `{plan, observado, clima, n_sim, semilla}` (`simular_peticion.json`).
 Respuesta (`simular_respuesta.json`):
 - `riesgo_jornada`: `prob` de al menos un incidente en la jornada, `ic95`, `incidentes_cada_1000`.
 - `celdas[]`: una por zona y hora, con `personas`, `prob`, `ic95`, `prob_caida`, `prob_golpe`, `indice` y `aportes`. `aportes` es la fracción del riesgo de la celda que explica cada factor; suman 1 o menos, y el resto es la base.
@@ -120,7 +123,7 @@ Respuesta (`simular_respuesta.json`):
 `GET /api/riesgo?fecha=` del backend devuelve esta misma respuesta.
 
 ### `POST /optimizar`
-Petición: `{plan, observado, atraso_max_h, n_sim, semilla}` (`optimizar_peticion.json`).
+Petición: `{plan, observado, clima, atraso_max_h, n_sim, semilla}` (`optimizar_peticion.json`).
 Respuesta (`optimizar_respuesta.json`): `recomendado` (id) y `escenarios[]` con `id`, `nombre`, `cambios[]`, `riesgo`, `ic95`, `reduccion_pct`, `atraso_h`, `termino_p50` y `no_dominado`.
 
 Tipos de `cambios`:

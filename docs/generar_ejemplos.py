@@ -85,6 +85,7 @@ PLAN = {"obra": OBRA, "zonas": ZONAS, "cuadrillas": CUADRILLAS, "maquinas": MAQU
 # Pronóstico por hora (ejemplo; en el evento viene de Open-Meteo para Las Condes)
 TEMP = {8: 18, 9: 20, 10: 23, 11: 25, 12: 28, 13: 30, 14: 33, 15: 34, 16: 33, 17: 30}
 HUM = {8: 55, 9: 50, 10: 46, 11: 43, 12: 40, 13: 38, 14: 35, 15: 33, 16: 33, 17: 35}
+CLIMA = [{"hora": h, "temperatura_c": TEMP[h], "humedad": HUM[h]} for h in TEMP]
 
 # En la demo: escalera = peligro de caída, silla = objeto peligroso / carga (golpes)
 OBSERVADO = [{
@@ -328,7 +329,7 @@ def main():
         "track": 9, "mensaje": "Persona no identificada en Zona B",
         "destinatarios": ["supervisor", "portador"], "ts": f"{FECHA}T11:42:05.400{TZ}"})
 
-    sim_peticion = {"plan": PLAN, "observado": OBSERVADO, "n_sim": 5000, "semilla": 42}
+    sim_peticion = {"plan": PLAN, "observado": OBSERVADO, "clima": CLIMA, "n_sim": 5000, "semilla": 42}
     guardar("simular_peticion.json", sim_peticion)
     sim = simular(PLAN, OBSERVADO)
     guardar("simular_respuesta.json", sim)
@@ -338,7 +339,7 @@ def main():
     guardar("ws_riesgo.json", {"tipo": "riesgo", "ts": f"{FECHA}T11:42:07.000{TZ}", "motivo": "observacion",
                                "antes": [antes], "despues": [despues]})
 
-    guardar("optimizar_peticion.json", {"plan": PLAN, "observado": OBSERVADO, "atraso_max_h": 0.5,
+    guardar("optimizar_peticion.json", {"plan": PLAN, "observado": OBSERVADO, "clima": CLIMA, "atraso_max_h": 0.5,
                                         "n_sim": 2000, "semilla": 42})
     opt = optimizar(PLAN, OBSERVADO, atraso_max_h=0.5)
     guardar("optimizar_respuesta.json", opt)

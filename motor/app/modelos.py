@@ -136,9 +136,16 @@ class Observado(BaseModel):
     humedad: float | None = None
 
 
+class Clima(BaseModel):
+    hora: int = Field(ge=8, le=17)
+    temperatura_c: float
+    humedad: float = Field(ge=0, le=100)
+
+
 class SimularPeticion(BaseModel):
     plan: Plan
     observado: list[Observado] = []
+    clima: list[Clima] = []  # pronóstico por hora; si falta, el motor usa un perfil típico
     n_sim: int = Field(5000, ge=100, le=100_000)
     semilla: int | None = None
 
@@ -146,6 +153,7 @@ class SimularPeticion(BaseModel):
 class OptimizarPeticion(BaseModel):
     plan: Plan
     observado: list[Observado] = []
+    clima: list[Clima] = []
     atraso_max_h: float = Field(1.0, ge=0)
     n_sim: int = Field(2000, ge=100, le=100_000)
     semilla: int | None = None

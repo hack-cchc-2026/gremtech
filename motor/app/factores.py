@@ -48,3 +48,10 @@ def tgbh(temperatura_c: float, humedad: float) -> float:
 def factor_calor(temperatura_c: float, humedad: float) -> str | None:
     w = tgbh(temperatura_c, humedad)
     return "calor_30" if w >= 30 else "calor_28" if w >= 28 else None
+
+
+# Perfil típico de un día de verano en Santiago, por si la petición no trae clima.
+PERFIL_CLIMA = {
+    8: (18, 55), 9: (20, 50), 10: (23, 46), 11: (25, 43), 12: (28, 40),
+    13: (30, 38), 14: (33, 35), 15: (34, 33), 16: (33, 33), 17: (30, 35),
+}  # hora: (temperatura_c, humedad)

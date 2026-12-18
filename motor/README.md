@@ -1,13 +1,14 @@
 # Motor de riesgo
 
-FastAPI en el puerto 8000. Con `MOTOR_MODO=ejemplo` (por defecto) valida cada petición contra el contrato y devuelve las respuestas de `docs/ejemplos/`. Con `MOTOR_MODO=real` usa `app/simulador.py` (pendiente) y debe devolver la misma forma.
+FastAPI en el puerto 8000. Con `MOTOR_MODO=ejemplo` (por defecto) valida cada petición contra el contrato y devuelve las respuestas de `docs/ejemplos/`. Con `MOTOR_MODO=real`, `/simular` usa el Monte Carlo de `app/simulador.py` (misma forma de respuesta); `/optimizar` sigue con el ejemplo hasta que exista el optimizador real.
 
 | Archivo | Qué hay |
 |---|---|
 | `app/modelos.py` | El contrato de entrada en Pydantic |
 | `app/factores.py` | Tasas base, multiplicadores, peligro → factor, TGBH (provisionales) |
-| `app/simulador.py` | Monte Carlo y optimizador reales, con el plan paso a paso |
-| `tests/test_contrato.py` | Ejemplos válidos, rechazos 422 y forma de la respuesta |
+| `app/simulador.py` | Monte Carlo vectorizado: calendario con incertidumbre, exposición por zona y hora, factores, probabilidad y aportes |
+| `tests/` | Contrato (ejemplos, rechazos 422, forma) y simulador (caso a mano, semilla, conflictos, observación) |
+| `verificar.py` | Velocidad, reproducibilidad, convergencia, 3 conflictos, efecto de la cámara y sensibilidad ±50% |
 
 | Ruta | Petición de ejemplo | Respuesta de ejemplo |
 |---|---|---|
@@ -24,7 +25,9 @@ python -m venv .venv
 .venv/Scripts/activate            # Mac/Linux: source .venv/bin/activate
 pip install -r requirements-dev.txt
 uvicorn app.main:app --reload --port 8000
-python -m pytest                  # pruebas del contrato
+python -m pytest                  # pruebas
+python verificar.py               # verificación del simulador
+MOTOR_MODO=real uvicorn app.main:app --port 8000   # motor real (PowerShell: $env:MOTOR_MODO="real")
 ```
 
 Probar con el ejemplo:
