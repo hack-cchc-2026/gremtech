@@ -1,0 +1,42 @@
+# Secretos: nunca al repo (es público para siempre)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Modelos, videos y capturas (pesan y pueden tener personas)
+*.pt
+*.onnx
+*.engine
+*.mp4
+*.avi
+*.mov
+capturas/
+grabaciones/
+
+# Java / Spring
+target/
+build/
+.gradle/
+*.class
+
+# Node / React
+node_modules/
+dist/
+.vite/
+
+# Editores y sistema
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+~$*

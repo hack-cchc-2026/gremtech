@@ -1,0 +1,39 @@
+# Levanta la base de datos y el motor:  docker compose up -d
+# Backend y app se agregan aquí cuando tengan su Dockerfile.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gremtech}
+      POSTGRES_USER: ${POSTGRES_USER:-gremtech}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cambiar-en-local}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gremtech}"]
+      interval: 5s
+      retries: 10
+
+  motor:
+    build:
+      context: .
+      dockerfile: motor/Dockerfile
+    ports:
+      - "${MOTOR_PORT:-8000}:8000"
+    environment:
+      MOTOR_MODO: ${MOTOR_MODO:-ejemplo}
+
+  # backend:
+  #   build: ./backend
+  #   ports: ["${BACKEND_PORT:-8080}:8080"]
+  #   env_file: .env
+  #   depends_on: [db, motor]
+
+  # web:
+  #   build: ./web
+  #   ports: ["${WEB_PORT:-5173}:5173"]
+
+volumes:
+  db-data:
