@@ -88,6 +88,12 @@ class TestEscenas(unittest.TestCase):
         self.assertEqual(codigo, 400)
         self.assertIn("peligros[0].codigo", " ".join(cuerpo["detalle"]))
 
+    def test_peligros_vacio_400(self):
+        codigo, cuerpo = self.crear(peligros=[])
+        self.assertEqual(codigo, 400)
+        self.assertIn("peligros: no puede estar vacía", " ".join(cuerpo["detalle"]))
+        self.assertEqual(pedir(f"{self.base}/api/escenas")[1], [])
+
     def test_claves_faltantes_o_sobrantes_400(self):
         codigo, cuerpo = self.crear(profundidad_png=None, de_mas=1)
         self.assertEqual(codigo, 400)

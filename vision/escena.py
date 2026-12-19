@@ -31,6 +31,8 @@ CODIGOS = frozenset(OBJETO_A_CODIGO.values())  # {"silla", "escalera"}: lo que l
 ESPERA_S = 3.0  # el peligro debe verse seguido este tiempo antes de capturar (criterio, a ajustar)
 REPETIR_S = 120.0  # una escena por zona y peligro cada 2 min (criterio)
 OLVIDO_S = 1.5  # un peligro que falla en algunos cuadros no reinicia la espera
+REINTENTO_S = 2.0  # si el cuadro permitido no trae el peligro, se reintenta este tiempo y luego se descarta (criterio)
+CONF_ESCENA = 0.4  # confianza mínima para que un peligro dispare y entre a la escena (criterio; los eventos no cambian)
 ANCHO_PROF = 384
 CALIDAD_JPG = 80
 MODELO_PROF = "depth-anything/Depth-Anything-V2-Small-hf"
@@ -41,19 +43,21 @@ TIMEOUT_S = 15.0
 
 
 def peligros_de(detecciones) -> list[dict]:
-    """Peligros de este cuadro que la simulación sabe dibujar: `codigo`, `confianza`, `caja`."""
+    """Peligros de este cuadro que la simulación sabe dibujar (`codigo`, `confianza`, `caja`), con confianza >= CONF_ESCENA."""
     return [
         {"codigo": OBJETO_A_CODIGO[d.clase], "confianza": round(float(d.conf), 2), "caja": [round(float(v), 1) for v in d.caja]}
         for d in detecciones
-        if d.clase in OBJETO_A_CODIGO
+        if d.clase in OBJETO_A_CODIGO and float(d.conf) >= CONF_ESCENA
     ]
 
 
 class Disparador:
     """Decide cuándo vale la pena capturar una escena. Sin modelo ni cámara: se prueba con tiempos."""
 
-    def __init__(self, espera_s: float = ESPERA_S, repetir_s: float = REPETIR_S, olvido_s: float = OLVIDO_S):
-        self.espera_s, self.repetir_s, self.olvido_s = espera_s, repetir_s, olvido_s
+    def __init__(self, espera_s: float = ESPERA_S, repetir_s: float = REPETIR_S, olvido_s: float = OLVIDO_S,
+                 reintento_s: float = REINTENTO_S):
+        self.espera_s, self.repetir_s, self.olvido_s, self.reintento_s = espera_s, repetir_s, olvido_s, reintento_s
+        self._intento: dict[tuple, float] = {}  # (zona, codigo) -> primer cuadro permitido que no lo trajo
         self._desde: dict[tuple, float] = {}  # (zona, codigo) -> desde cuándo se ve seguido
         self._visto: dict[tuple, float] = {}  # (zona, codigo) -> última vez que se vio
         self._ultima: dict[tuple, float] = {}  # (zona, codigo) -> última captura
@@ -66,9 +70,12 @@ class Disparador:
             clave = (zona, codigo)
             self._visto[clave] = t
             self._desde.setdefault(clave, t)
-        for clave in [k for k, visto in self._visto.items() if t - visto > self.olvido_s]:
+        # Mientras dura un reintento (`faltante`), el olvido no borra ese peligro: manda el plazo de 2 s.
+        en_reintento = {k for k, inicio in self._intento.items() if t - inicio <= self.reintento_s}
+        for clave in [k for k, visto in self._visto.items() if t - visto > self.olvido_s and k not in en_reintento]:
             del self._visto[clave]
             self._desde.pop(clave, None)
+            self._intento.pop(clave, None)
         salida = []
         for clave, desde in self._desde.items():
             if clave[0] == zona and t - desde >= self.espera_s and t - self._ultima.get(clave, float("-inf")) >= self.repetir_s:
@@ -80,6 +87,57 @@ class Disparador:
         """La escena no se pudo enviar: que el siguiente cuadro vuelva a intentarlo."""
         for codigo in codigos:
             self._ultima.pop((zona, codigo), None)
+
+    def faltante(self, zona: str, codigos, t: float) -> list[str]:
+        """El cuadro permitido no trae el peligro que disparó: se reintenta hasta `reintento_s`.
+
+        Pasado ese plazo se descarta sin consumir la espera de 2 min: se olvida cuándo empezó a
+        verse, así que volver a disparar exige otros 3 s seguidos. Devuelve los descartados.
+        """
+        descartados = []
+        for codigo in codigos:
+            clave = (zona, codigo)
+            self._ultima.pop(clave, None)
+            if t - self._intento.setdefault(clave, t) > self.reintento_s:
+                for d in (self._intento, self._desde, self._visto):
+                    d.pop(clave, None)
+                descartados.append(codigo)
+        return descartados
+
+    def confirmar(self, zona: str, codigos) -> None:
+        """La escena quedó pedida con estos peligros."""
+        for codigo in codigos:
+            self._intento.pop((zona, codigo), None)
+
+
+def intentar(disparador: Disparador, capturador, zona, peligros: list[dict], permitido: bool,
+             cuadro_censurado, fuente: str, t: float) -> list[str]:
+    """Decide y pide la escena de este cuadro. Devuelve los códigos pedidos ([] si no se pidió).
+
+    `peligros`: los de este cuadro (`peligros_de`). `permitido`: `main.escena_permitida`.
+    Nunca pide una escena con `peligros` vacío: solo entran los peligros que dispararon y
+    que este mismo cuadro trae.
+    """
+    codigos = disparador.evaluar(zona, [p["codigo"] for p in peligros], t)
+    if not codigos:
+        return []
+    if not permitido:
+        disparador.cancelar(zona, codigos)  # siluetas viejas: se intenta en el cuadro siguiente
+        return []
+    elegidos = [p for p in peligros if p["codigo"] in codigos]
+    presentes = sorted({p["codigo"] for p in elegidos})
+    faltan = [c for c in codigos if c not in presentes]
+    if faltan:
+        for codigo in disparador.faltante(zona, faltan, t):
+            print(f"[vision] escenas: {codigo} en {zona} no volvió a verse en {disparador.reintento_s:.0f} s; descartada",
+                  file=sys.stderr, flush=True)
+    if not elegidos:
+        return []
+    if not capturador.pedir(cuadro_censurado, elegidos, zona, fuente):
+        disparador.cancelar(zona, presentes)  # el hilo está ocupado
+        return []
+    disparador.confirmar(zona, presentes)
+    return presentes
 
 
 class Profundidad:
@@ -160,7 +218,9 @@ class Capturador:
         self._avisos: set[str] = set()
 
     def pedir(self, cuadro_censurado: np.ndarray, peligros: list[dict], zona: str, fuente: str) -> bool:
-        """Copia el cuadro ya censurado y lo deja para el hilo. False si el hilo está ocupado."""
+        """Copia el cuadro ya censurado y lo deja para el hilo. False si el hilo está ocupado o no hay peligros."""
+        if not peligros:
+            return False  # una escena sin peligros no se envía ni se guarda
         trabajo = (cuadro_censurado.copy(), peligros, zona, fuente, evento.marca_tiempo())
         with self._cond:
             if self._trabajo is not None:

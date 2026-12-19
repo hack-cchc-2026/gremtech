@@ -83,6 +83,8 @@ def validar_escena(escena) -> list[str]:
     peligros = escena.get("peligros")
     if "peligros" in escena and not isinstance(peligros, list):
         errores.append("peligros: debe ser una lista")
+    elif isinstance(peligros, list) and not peligros:
+        errores.append("peligros: no puede estar vacía (una escena es de un peligro)")
     for i, p in enumerate(peligros if isinstance(peligros, list) else []):
         _claves(p, ejemplo["peligros"][0], f"peligros[{i}]", errores)
         if isinstance(p, dict) and p.get("codigo") not in CODIGOS_PELIGRO:
