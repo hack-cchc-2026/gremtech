@@ -24,6 +24,11 @@ def es_webcam(fuente: str) -> bool:
     return str(fuente).isdigit()
 
 
+def es_url(fuente: str) -> bool:
+    """Cámara por red, p. ej. un celular en altura con una app de cámara IP (http://... o rtsp://...)."""
+    return str(fuente).lower().startswith(("http://", "https://", "rtsp://", "rtsps://"))
+
+
 class Captura:
     """Entrega cuadros BGR con `leer()`.
 
@@ -33,8 +38,11 @@ class Captura:
     """
 
     def __init__(self, fuente: str, resolucion: tuple[int, int] = (ANCHO, ALTO), ancho_max: int = ANCHO_MAX):
-        self.tipo = "webcam" if es_webcam(fuente) else "video"
-        if self.tipo == "webcam":
+        # Una URL es en vivo como la webcam: se entrega siempre el cuadro más reciente.
+        self.tipo = "webcam" if es_webcam(fuente) or es_url(fuente) else "video"
+        if es_url(fuente):
+            self.cap = cv2.VideoCapture(str(fuente))
+        elif self.tipo == "webcam":
             api = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
             self.cap = cv2.VideoCapture(int(fuente), api)
             # MJPG primero: con DirectShow muchas webcams USB solo dan 720p a 30 fps en MJPG.

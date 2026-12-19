@@ -24,6 +24,7 @@ import cv2
 import numpy as np
 import requests
 
+import empresa
 import evento
 from reglas import OBJETO_A_CODIGO
 
@@ -210,7 +211,7 @@ class Capturador:
         self.carpeta = Path(carpeta) if carpeta else None
         if self.carpeta:
             self.carpeta.mkdir(parents=True, exist_ok=True)
-        self._post = post or (lambda url, escena: requests.post(url, json=escena, timeout=TIMEOUT_S))
+        self._post = post or (lambda url, escena: requests.post(url, json=escena, headers=empresa.cabeceras(), timeout=TIMEOUT_S))
         self.enviar = enviar
         self.al_fallar = al_fallar  # al_fallar(zona, codigos)
         self._trabajo = None
