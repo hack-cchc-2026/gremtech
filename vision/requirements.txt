@@ -11,3 +11,6 @@ clip @ git+https://github.com/ultralytics/CLIP.git@7ffa84b3bfa40c42ecc1c77147a85
 requests==2.34.2
 websockets==17.4
 # Opcional, más rápido para ByteTrack: lap>=0.5.12 (sin él se usa el solver en NumPy de ultralytics)
+# Opcional, solo con --escenas (simulación 3D, contrato v1.3). torch ya está arriba.
+transformers==5.27.1
+pillow==13.0.0
