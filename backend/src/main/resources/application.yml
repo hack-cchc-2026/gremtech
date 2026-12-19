@@ -68,3 +68,9 @@ gremtech:
     persistir-en-bd: ${PLAN_PERSISTIR_EN_BD:true}
   ws:
     ping-interval-ms: ${WS_PING_INTERVAL_MS:25000}
+  claude:
+    # Sin clave, la lectura de planos responde 503 (nunca datos inventados).
+    api-key: ${ANTHROPIC_API_KEY:}
+    modelo-recomendacion: ${CLAUDE_MODELO_RECOMENDACION:claude-sonnet-5-5}
+    modelo-desarrollo: ${CLAUDE_MODELO_DESARROLLO:claude-haiku-5-5}
+    timeout-segundos: ${CLAUDE_TIMEOUT_SEGUNDOS:120}

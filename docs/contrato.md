@@ -289,6 +289,10 @@ Errores de `impacto`: `502 MOTOR_NO_DISPONIBLE` si el motor no responde o contes
 | `POST /api/planos` | Oficina técnica | Multipart `archivo` (PDF, PNG o JPG, hasta 10 MB) | `plano_respuesta.json`: `id`, `estado: borrador`, `zonas_propuestas[]` (`id`, `nombre`, `piso`, `superficie_m2`, `exterior`, `capacidad_sugerida`, `confianza`, `fuente: plano`), `advertencias[]`, `modelo`, `costo_usd` |
 | `POST /api/planos/{id}/confirmar` | Oficina técnica | `plano_confirmar.json` (zonas revisadas y quién confirma) | Nueva versión del plan con esas zonas (como `POST /api/plan`), `estado: confirmado` |
 
+| `GET /api/planos` y `GET /api/planos/{id}` | Oficina técnica | — | Lecturas guardadas (sin el archivo: solo su SHA-256) |
+
+Al confirmar, las zonas se **fusionan** con el plan activo: el mismo id se reemplaza, uno nuevo se agrega y las zonas anteriores que no vienen se mantienen (pueden tener tareas), con su advertencia. `capacidad_personas` y `exterior` son obligatorios al confirmar (capacidad entre 1 y 500, criterio). Sin `ANTHROPIC_API_KEY` en el backend, `POST /api/planos` responde 503 `LECTOR_PLANO_NO_DISPONIBLE`; si Claude se niega, 422 `PLANO_RECHAZADO`. PDF de hasta 20 páginas (criterio, para cuidar el presupuesto).
+
 Claude con visión lee el plano y **propone**; nada entra al plan sin que una persona lo confirme. Lo que el plano no dice (por ejemplo, la capacidad de personas) queda `null` con su advertencia, nunca inventado. El texto leído del plano es un dato no confiable: no se ejecuta como instrucción (sección 5). El plano de la demo es inventado o público.
 
 ## 5. Herramientas del agente
