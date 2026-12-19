@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { EDIFICIO, camaras, coloresNivel, recorridosTrabajadores, recorridosPeatones } from './zonas3d';
 import { debeCensurar, motivoCensura } from './censura3d';
+import { peligros3d } from './peligros3d';
 
 export function webglDisponible() {
   try {
@@ -226,6 +227,9 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
   const paquete = [];
   for (let k = 0; k < 7; k++) paquete.push([[-14.5 + k * 0.18, 0.25, -11], [-14.5 + k * 0.18, 0.25, -17]]);
   barras(paquete, 0x7a4a2c, 0.1);
+  // Material suelto en una ruta de circulación (factor «desorden»): tablas cruzadas y bloques caídos.
+  for (const [x, z, r] of [[-10.2, -12, 0.4], [-8.4, -13.1, -0.7], [-9.3, -11.6, 1.2]]) caja(scene, [2.4, 0.08, 0.25], 0xb98a52, [x, 0.06, z], { rot: [0, r, 0] });
+  for (const [x, z] of [[-7.6, -11.8], [-8.1, -12.4], [-10.6, -13.4], [-9.6, -13.6]]) caja(scene, [0.4, 0.2, 0.2], 0x9fa3a3, [x, 0.1, z], { rot: [0, x * 1.7, 0] });
   const horquilla = new THREE.Group();
   caja(horquilla, [1.3, 1, 2.2], 0xe36414, [0, 0.8, 0]);
   caja(horquilla, [1.2, 1.1, 0.9], 0x2f4652, [0, 1.85, -0.3]);
@@ -314,18 +318,82 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
     }
   }
 
-  // Etiquetas HTML que siguen a cada zona (las pinta React; aquí solo se mueven).
-  let etiquetas = new Map();
+  // Áreas de peligro (un factor del motor en un lugar de la escena): franjas amarillas y negras y un letrero.
+  // Encendidas si el motor dice que ese factor aporta riesgo en su zona a la hora elegida; tenues si no.
+  const grupoPeligros = new THREE.Group(); scene.add(grupoPeligros);
+  const franjas = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    g.fillStyle = '#1d1d1b'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#f2c200';
+    for (let i = 0; i < 192; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 16, 0); g.lineTo(i - 48, 64); g.lineTo(i - 64, 64); g.closePath(); g.fill(); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+  })();
+  const letreroTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    g.fillStyle = '#f2c200'; g.strokeStyle = '#1d1d1b'; g.lineWidth = 10; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(64, 12); g.lineTo(120, 112); g.lineTo(8, 112); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#1d1d1b'; g.fillRect(58, 44, 12, 38); g.fillRect(58, 90, 12, 12);
+    return new THREE.CanvasTexture(c);
+  })();
+  const texturas = [franjas, letreroTex];
+  function tira(padre, largo, grosor, x, z, giro) {
+    const tex = franjas.clone(); tex.needsUpdate = true; tex.repeat.set(Math.max(1, Math.round(largo / 1.1)), 1); texturas.push(tex);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(largo, grosor), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    m.rotation.set(-Math.PI / 2, 0, giro); m.position.set(x, 0, z); m.renderOrder = 3; padre.add(m);
+    return m;
+  }
+  const peligros = peligros3d.map(p => {
+    const g = new THREE.Group(), [cx, cz] = p.centro, tiras = [];
+    g.position.set(cx, p.y, cz); g.rotation.y = p.rot || 0;
+    let relleno = null;
+    if (p.forma === 'circulo') {
+      const tex = franjas.clone(); tex.needsUpdate = true; tex.repeat.set(p.radio * 1.6, p.radio * 1.6); texturas.push(tex);
+      const aro = new THREE.Mesh(new THREE.RingGeometry(p.radio - 0.45, p.radio, 48), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+      aro.rotation.x = -Math.PI / 2; aro.renderOrder = 3; g.add(aro); tiras.push(aro);
+      relleno = new THREE.Mesh(new THREE.CircleGeometry(p.radio - 0.45, 40), new THREE.MeshBasicMaterial({ color: 0xf2c200, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    } else {
+      const [w, d] = p.tam, t = 0.42;
+      tiras.push(tira(g, w, t, 0, -d / 2 + t / 2, 0), tira(g, w, t, 0, d / 2 - t / 2, 0), tira(g, d - 2 * t, t, -w / 2 + t / 2, 0, Math.PI / 2), tira(g, d - 2 * t, t, w / 2 - t / 2, 0, Math.PI / 2));
+      if (p.forma === 'rect') relleno = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * t, d - 2 * t), new THREE.MeshBasicMaterial({ color: 0xf2c200, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    }
+    if (relleno) { relleno.rotation.x = -Math.PI / 2; relleno.position.y = -0.01; relleno.renderOrder = 2; g.add(relleno); }
+    const letrero = new THREE.Sprite(new THREE.SpriteMaterial({ map: letreroTex, transparent: true, depthWrite: false }));
+    letrero.scale.setScalar(1.3); letrero.position.y = 2.1; g.add(letrero);
+    grupoPeligros.add(g);
+    return { ...p, g, tiras, relleno, letrero, activo: false, ancla: new THREE.Vector3(cx, p.y + 3, cz) };
+  });
+  function setPeligros(estado) {
+    const porId = new Map((estado || []).map(e => [e.id, e]));
+    for (const p of peligros) {
+      p.activo = Boolean(porId.get(p.id)?.activo);
+      for (const t of p.tiras) t.material.opacity = p.activo ? 0.95 : 0.4;
+      if (p.relleno) p.relleno.material.opacity = p.activo ? 0.2 : 0.05;
+      p.letrero.material.opacity = p.activo ? 1 : 0.5;
+      p.letrero.scale.setScalar(p.activo ? 1.5 : 1.1);
+    }
+  }
+  setPeligros([]);
+
+  // Etiquetas HTML que siguen a cada zona y a cada peligro (las pinta React; aquí solo se mueven).
+  let etiquetas = new Map(), etiquetasPeligro = new Map();
+  function ubicar(el, ancla, w, h) {
+    v.copy(ancla).project(camera);
+    const dentro = v.z < 1 && v.x > -1.1 && v.x < 1.1 && v.y > -1.1 && v.y < 1.1;
+    el.style.visibility = dentro ? 'visible' : 'hidden';
+    if (dentro) el.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2 * w).toFixed(1)}px, ${((1 - v.y) / 2 * h).toFixed(1)}px)`;
+  }
   const v = new THREE.Vector3();
   function moverEtiquetas() {
     const w = ancho(), h = alto();
     for (const z of zonas) {
       const el = etiquetas.get(z.id);
       if (!el) continue;
-      v.copy(z.ancla).project(camera);
-      const dentro = v.z < 1 && v.x > -1.1 && v.x < 1.1 && v.y > -1.1 && v.y < 1.1;
-      el.style.visibility = dentro ? 'visible' : 'hidden';
-      if (dentro) el.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2 * w).toFixed(1)}px, ${((1 - v.y) / 2 * h).toFixed(1)}px)`;
+      ubicar(el, z.ancla, w, h);
+    }
+    for (const p of peligros) {
+      const el = etiquetasPeligro.get(p.id);
+      if (!el) continue;
+      if (!grupoPeligros.visible) { el.style.visibility = 'hidden'; continue; }
+      ubicar(el, p.ancla, w, h);
     }
   }
 
@@ -411,7 +479,7 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
   const pies = new THREE.Vector3(), cabeza = new THREE.Vector3(), pecho = new THREE.Vector3(), haciaPersona = new THREE.Vector3();
   const rayoOculta = new THREE.Raycaster();
   // Lo que puede tapar a una persona: todo menos el suelo, las zonas, las carcasas de cámara y las propias personas.
-  const tapan = () => scene.children.filter(o => o !== suelo && o !== fuera && o !== grupoZonas && !o.userData.camara && !personas.some(p => p.g === o) && !o.isLight);
+  const tapan = () => scene.children.filter(o => o !== suelo && o !== fuera && o !== grupoZonas && o !== grupoPeligros && !o.userData.camara && !personas.some(p => p.g === o) && !o.isLight);
   let obstaculos = null, cuadroCensura = 0;
   // Oculta por completo detrás de algo: se prueba la cabeza y el pecho; si se ve uno, se censura.
   function oculta(p) {
@@ -484,7 +552,7 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
   // Bucle de dibujo: se pausa si la escena no se ve. Si el equipo va lento, baja la calidad.
   const reloj = new THREE.Clock();
   let msCensura = 0, tiempo = 0, cuadros = 0, acumulado = 0, lentos = 0, ligero = liviano;
-  const pos = new THREE.Vector3(), tan = new THREE.Vector3();
+  const pos = new THREE.Vector3(), tan = new THREE.Vector3(), gancho = new THREE.Vector3();
   function animar(dt) {
     tiempo += dt;
     // Gira entre el foso (este) y la tolva del camión (oeste).
@@ -492,6 +560,13 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
     pluma.rotation.z = 0.55 + Math.sin(tiempo * 0.9) * 0.18;
     brazo.rotation.z = -1.7 + Math.sin(tiempo * 0.9 + 1) * 0.35;
     pluma2.rotation.y = Math.sin(tiempo * 0.08) * 1.3 + 0.8;
+    // El área de carga suspendida va bajo el gancho de la grúa.
+    pluma2.updateMatrixWorld();
+    gancho.set(14, -9, 0).applyMatrix4(pluma2.matrixWorld);
+    for (const p of peligros) {
+      if (p.sigue === 'gancho') { p.g.position.x = gancho.x; p.g.position.z = gancho.z; p.ancla.set(gancho.x, p.y + 3, gancho.z); }
+      if (p.activo && p.relleno) p.relleno.material.opacity = 0.14 + (Math.sin(tiempo * 3) + 1) * 0.08;
+    }
     cable.scale.y = 9 + Math.sin(tiempo * 0.3) * 2;
     // Camión: 9 s entrando en reversa, 6 s cargando, 9 s saliendo, 4 s fuera.
     const ciclo = tiempo % 28, u = ciclo < 9 ? suave(ciclo / 9) : ciclo < 15 ? 1 : ciclo < 24 ? 1 - suave((ciclo - 15) / 9) : 0;
@@ -574,6 +649,8 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
   return {
     setZonas, seleccionar, irACamara, enfocar, setPersonas,
     setEtiquetas: mapa => { etiquetas = mapa; moverEtiquetas(); },
+    setEtiquetasPeligro: mapa => { etiquetasPeligro = mapa; moverEtiquetas(); },
+    setPeligros, mostrarPeligros: si => { grupoPeligros.visible = si; moverEtiquetas(); },
     dispose() {
       renderer.setAnimationLoop(null);
       io.disconnect(); ro.disconnect();
@@ -585,6 +662,8 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
       limpiarZonas();
       scene.traverse(o => { if (o.geometry) o.geometry.dispose(); });
       for (const m of materiales.values()) m.dispose();
+      grupoPeligros.traverse(o => o.material?.dispose());
+      for (const t of texturas) t.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();
