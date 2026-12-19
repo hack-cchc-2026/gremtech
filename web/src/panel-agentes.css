@@ -1,0 +1,37 @@
+.agentpanel { max-width:1400px; margin:0 auto; }
+.agentheading,.agentloghead { display:flex; align-items:flex-end; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+.agentheading h1,.agentloghead h2 { margin:0; }
+.agentheading p,.agentroles p,.agentloghead p { color:#496572; line-height:1.5; }
+.agentheading .areaeyebrow { margin-bottom:4px; }
+.agentlink { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:40px; padding:8px 12px; border:1px solid #b6cdd7; border-radius:7px; background:#fff; color:#18536a; font-weight:650; }
+.agentroles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.agentroles article { margin:0; }
+.agentroles h2 { font-size:18px; margin:0; }
+.agentroles p { margin:6px 0 0; }
+.agentloghead { align-items:center; padding-bottom:12px; border-bottom:1px solid #c4d5dc; }
+.agentloghead h2 { display:flex; align-items:center; gap:8px; }
+.agentloghead p { margin:5px 0 0; font-size:13px; }
+.agentloghead label { margin:0; font-size:13px; color:#385664; }
+.agentloghead select { display:block; margin-top:4px; min-height:38px; }
+.agenttimeline { list-style:none; padding:0; margin:16px 0 0; display:grid; gap:10px; }
+.agentmessage { border:1px solid #c4d5dc; border-radius:8px; padding:14px; background:#fff; }
+.agentmeta,.agentrefs { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.agentmeta { justify-content:space-between; color:#496572; font-size:12px; }
+.agentaction,.agentrefs span { padding:4px 8px; border-radius:5px; background:#e3f0f4; color:#244b5d; font-size:12px; }
+.agentaction { font-weight:700; }
+.agentdirection { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:10px; }
+.agentmessage p { line-height:1.5; overflow-wrap:anywhere; }
+.agentempty { display:grid; justify-items:center; gap:8px; text-align:center; padding:28px 10px; color:#496572; }
+.agentempty p { margin:0; }
+.agentlink:focus-visible,.agentlog select:focus-visible { outline:3px solid #126782; outline-offset:3px; }
+@media(max-width:700px) {
+  .agentroles { grid-template-columns:1fr; gap:8px; }
+  .agentloghead { align-items:stretch; }
+  .agentloghead > div { width:100%; }
+  .agentloghead label { flex:1; min-width:100px; }
+  .agentloghead select { width:100%; }
+}
+
+.agentheading { height:auto; padding:0; border:0; background:transparent; font-size:inherit; font-weight:inherit; margin-bottom:18px; }
+.agentheading > div { flex:1 1 320px; min-width:0; }
+.agentheading p:last-child { margin:8px 0 0; }

@@ -1,4 +1,5 @@
 import { riskChanges } from './riskData';
+import { appendAgentMessage } from './agentData';
 import { useEffect, useState } from 'react';
 
 export async function api(path, options = {}) {
@@ -10,7 +11,7 @@ export async function api(path, options = {}) {
   return response.json();
 }
 
-const empty = () => ({ cells: [], riskExample: null, alerts: [], workers: [], plan: null, recommendation: null, recommendations: [], instruction: null, riskChanges: [] });
+const empty = () => ({ cells: [], riskExample: null, alerts: [], workers: [], plan: null, recommendation: null, recommendations: [], instruction: null, riskChanges: [], area: null, areaReceivedAt: null, agentMessages: [], observation: null, observationReceivedAt: null });
 export function useBackend(active) {
   const [data, setData] = useState(empty);
   const [status, setStatus] = useState('Desconectado');
@@ -21,7 +22,7 @@ export function useBackend(active) {
     const update = patch => { if (!disposed) setData(old => ({ ...old, ...patch })); };
     async function load() {
       const requests = [
-        ['/riesgo', r => ({ cells: r.celdas || [], riskExample: Array.isArray(r.celdas) ? r.es_ejemplo === true : null })],
+        ['/riesgo', r => ({ cells: r.celdas || [], riskExample: typeof r.es_ejemplo === 'boolean' ? r.es_ejemplo : null })],
         ['/alertas', r => ({ alerts: r })],
         ['/trabajadores', r => ({ workers: r })],
         ['/plan', r => ({ plan: r })],
@@ -41,6 +42,12 @@ export function useBackend(active) {
           const msg = JSON.parse(event.data);
           if (msg.tipo === 'alerta') setData(old => ({ ...old, alerts: [msg, ...old.alerts.filter(a => a.id !== msg.id)] }));
           if (msg.tipo === 'instruccion') update({ instruction: msg });
+          if (msg.tipo === 'agente') setData(old => ({ ...old, agentMessages: appendAgentMessage(old.agentMessages, msg) }));
+          if (msg.tipo === 'observacion' && msg.fuente !== 'area' && Array.isArray(msg.personas))
+            update({ observation: msg, observationReceivedAt: Date.now() });
+          // El contrato reenvía las observaciones por WS. La vista de área no contiene identidades.
+          const area = msg.tipo === 'area' || (msg.tipo === 'observacion' && msg.fuente === 'area') ? msg : null;
+          if (area && Array.isArray(area.zonas)) update({ area, areaReceivedAt: Date.now() });
           if (msg.tipo === 'riesgo' && Array.isArray(msg.despues)) {
             setData(old => {
               const key = c => c.zona + '#' + c.hora;

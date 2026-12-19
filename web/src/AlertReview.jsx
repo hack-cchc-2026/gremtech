@@ -71,6 +71,7 @@ export function AlertReview({ alert, reviews, escenas = [] }) {
   const labels = { alto: 'Alto', medio: 'Medio', bajo: 'Bajo', descartada: 'Descartada', 'sin dato': 'Sin dato' };
   return <div className={'reviewalert review-' + level.replaceAll(' ', '-')}>
     <div className="reviewalerthead"><div><strong>{alert.mensaje}</strong>
+      {alert.es_ejemplo && <span className="datasourcelabel">Alerta de ejemplo</span>}
       <small>{alert.zona} · {manual && level !== 'descartada' ? 'Criterio local · Sistema: ' + (alert.severidad || 'sin dato') : 'Alerta ' + alert.id}</small></div>
       <span className="reviewlevel" title={manual ? 'Evaluación del prevencionista' : 'Severidad del sistema'}>{labels[level]}</span></div>
     {escenaId && <button type="button" className="verSimulacion" onClick={() => setViendo(true)}>Ver simulación</button>}

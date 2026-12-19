@@ -1,0 +1,33 @@
+.areaview { max-width:1400px; margin:0 auto; color:#193746; }
+.areaheading { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; height:auto; padding:0; border:0; background:transparent; }
+.areaheading h1 { margin:0; }
+.areaheading p,.areamap > p,.areaimage > p,.areadetail p { line-height:1.5; color:#496572; }
+.areaeyebrow { margin:0 0 4px; color:#126782!important; font-size:12px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; }
+.areamode { margin:0; color:#385664; }
+.areamode select { margin-top:4px; min-width:175px; }
+.areastatus { display:inline-block; padding:7px 11px; border:1px solid #b6cdd7; border-radius:6px; background:#e3f0f4; color:#244b5d; font-size:13px; }
+.arealayout { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr); gap:16px; align-items:start; }
+.areagrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.areazone { display:flex; flex-direction:column; align-items:flex-start; gap:5px; min-height:112px; padding:12px; border:1px solid #b6cdd7; border-radius:8px; color:#193746; text-align:left; background:#eef3f5; }
+.areazone.low { background:#e0f0e7; }
+.areazone.medium { background:#fff0c6; }
+.areazone.high { background:#f9dfdb; }
+.areazone[aria-pressed=true] { outline:2px solid #126782; outline-offset:1px; }
+.areazone:focus-visible,.areainspection button:focus-visible { outline:3px solid #086788; outline-offset:3px; }
+.areazone span,.areazone small { font-size:13px; color:#385664; }
+.areadetail dl { margin:12px 0; }
+.areadetail dl > div { display:flex; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid #d2e0e5; }
+.areadetail dt { color:#496572; }
+.areadetail dd { margin:0; font-weight:700; text-align:right; }
+.areavisibility,.areainspection { padding:10px 12px; border-radius:6px; background:#e5f0f4; color:#244b5d; }
+.areainspection { display:flex; align-items:center; gap:10px; margin-bottom:16px; border:1px solid #b6cdd7; }
+.areainspection > div { flex:1; }
+.areainspection p { margin:4px 0 0; }
+.areainspection button { padding:9px 12px; background:#fff; border:1px solid #b6cdd7; border-radius:6px; color:#18536a; }
+@media(max-width:800px) { .arealayout { grid-template-columns:1fr; } }
+@media(max-width:480px) {
+  .areagrid { grid-template-columns:1fr; }
+  .areazone { min-height:76px; }
+  .areamode,.areamode select { width:100%; }
+  .areainspection { align-items:flex-start; flex-wrap:wrap; }
+}

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AlertTriangle, Camera, ChevronRight, Volume2, LayoutDashboard, Radio, Map, Layers, Users, Smartphone, HardHat } from 'lucide-react';
+import { AlertTriangle, Camera, ChevronRight, Volume2, LayoutDashboard, Radio, Map, Layers, Users, Smartphone, HardHat, MessagesSquare } from 'lucide-react';
 import planExample from '../../docs/ejemplos/plan.json';
 import observationExample from '../../docs/ejemplos/observacion.json';
 import escenaEjemplo from '../../docs/ejemplos/escena.json';
@@ -11,6 +11,10 @@ import RiskDelayChart from './RiskDelayChart';
 import { api, useBackend } from './backend';
 import { useEscenas } from './escenas';
 import { InfoHelp } from './UiHelp';
+import ObraDesdeArriba from './ObraDesdeArriba';
+import MobileMenu from './MobileMenu';
+import PanelAgentes from './PanelAgentes';
+import PanelEpp from './PanelEpp';
 import './ux-claridad.css';
 import './style.css';
 import './portada.css';
@@ -18,11 +22,13 @@ import './panel.css';
 import './acceso.css';
 import './obra-ui.css';
 import './panel-prevencionista.css';
+import './mobile-menu.css';
 
-const pages = [['home','Inicio'], ['live','En vivo'], ['risk','Mapa de riesgo'],
+const pages = [['home','Inicio'], ['area','Obra desde arriba'], ['agents','Agentes'], ['live','En vivo'], ['risk','Mapa de riesgo'],
   ['scenarios','Escenarios'], ['workers','Trabajadores'], ['mobile','Vista del portador']];
-const pageIcons = { home: LayoutDashboard, live: Radio, risk: Map, scenarios: Layers, workers: Users, mobile: Smartphone };
+const pageIcons = { home: LayoutDashboard, area: Map, agents: MessagesSquare, live: Radio, risk: Map, scenarios: Layers, workers: Users, mobile: Smartphone };
 const entryActions = [
+  ['area', 'Ver obra desde arriba', 'Consulta zonas, personas y solicitudes de inspección.'],
   ['risk', 'Consultar riesgos', 'Revisa el índice y los factores por zona y hora.'],
   ['live', 'Revisar alertas', 'Consulta la cámara censurada disponible y evalúa avisos.'],
   ['scenarios', 'Comparar escenarios', 'Explora el riesgo y atraso antes de decidir.']
@@ -55,6 +61,11 @@ function App() {
   const connected = backend.status === 'WebSocket conectado';
   const escenasVivo = useEscenas(connected && page === 'live', undefined, backend.alerts);
   const go = id => { setPage(id); setNotice(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  useEffect(() => {
+    if (backend.instruction?.accion === 'inspeccionar' && backend.instruction?.id) {
+      setPage('live'); setNotice(''); window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [backend.instruction?.id]);
   async function run(action, success) {
     try { await action(); setNotice(success); }
     catch (e) { setNotice(e.message); }
@@ -98,7 +109,7 @@ function App() {
       {page === 'welcome' ? <section className="welcome"><div className="welcomeinner">
         <div className="welcomekicker"><HardHat size={17}/> Prevención en obra</div><h1>Acceso a la obra</h1>
         <p>Desde aquí puedes revisar riesgos, atender alertas y comparar acciones para la obra.</p>
-        <div className="companyline"><span>Obra del prototipo</span><strong>{obra}</strong></div>
+        <div className="companyline"><span>{backend.plan ? 'Obra del prototipo' : 'Obra de ejemplo · plan de referencia'}</span><strong>{obra}</strong></div>
         <button className="enterwork" onClick={()=>go('home')}>Entrar a la obra <ChevronRight size={19}/></button>
         <div className="entryactions" aria-label="Accesos a la aplicación">
           <p>También puedes ir directamente a</p>
@@ -112,10 +123,11 @@ function App() {
         <header className="topbar"><nav aria-label="Secciones de la aplicación">{pages.map(([id,label]) => {
           const Icon = pageIcons[id];
           return <button key={id} aria-current={page===id?'page':undefined} className={page===id?'current':''} onClick={()=>go(id)}><Icon size={17} aria-hidden="true"/>{label}</button>;
-        })}</nav></header>
+        })}</nav><MobileMenu pages={pages} icons={pageIcons} current={page} onNavigate={go}/></header>
         <div className="connectionbar" role="status" hidden={page==='home' && !backend.error}>{backend.status} · {obra}
           {backend.error && <strong> · {backend.error}</strong>}
         </div>
+        {!backend.plan && <p className="datasourcelabel">Plan de ejemplo · esperando plan del backend</p>}
         {notice && <p className="testnotice" role="status">{notice}</p>}
         {page === 'home' && <PanelPrevencionista cells={backend.cells} alerts={backend.alerts} go={go}
           riskExample={backend.riskExample} planFallback={!backend.plan}
@@ -123,6 +135,9 @@ function App() {
           changes={backend.riskChanges} backendStatus={backend.status} backendError={backend.error} fecha={plan.obra?.fecha} reviews={reviews}
           openRisk={(z,h)=>{setZone(z);setHour(h);go('risk');}}/>}
         {page !== 'home' && <section className="content">
+          {page === 'area' && <ObraDesdeArriba area={backend.area} receivedAt={backend.areaReceivedAt}
+            cells={backend.cells} zones={zones} connected={connected} instruction={backend.instruction} onLive={() => go('live')}/>}
+          {page === 'agents' && <PanelAgentes messages={backend.agentMessages} connected={connected} onArea={() => go('area')}/>}
           {page === 'risk' && <>
             <h1>Mapa de riesgo</h1><p className="intro">Esquema de zonas y riesgo por hora. Selecciona una celda para ver el detalle.</p>
             <p className="uisource">Origen · {backend.riskExample === true ? 'Motor en modo ejemplo' : backend.riskExample === false ? 'Motor Monte Carlo vía backend' : 'Sin datos del motor'}.</p>
@@ -151,18 +166,22 @@ function App() {
           </>}
           {page === 'live' && <>
             <h1>Monitoreo en vivo</h1><p className="intro">Consulta la transmisión censurada disponible y revisa los avisos enviados por el backend.</p>
+            {backend.instruction?.accion === 'inspeccionar' && <aside className="areainspection" role="status">
+              <strong>Inspección solicitada · {backend.instruction.zona}</strong><p>{backend.instruction.motivo || backend.instruction.mensaje_voz}</p>
+            </aside>}
             <div className="grid2"><article><h2><Camera size={20}/> Cámara</h2><CensoredCamera/></article>
               <article><h2><AlertTriangle size={20}/> Alertas</h2>
-                <button className="primary" onClick={sendObservation}>Enviar observación del contrato</button>
+                <button className="primary" onClick={sendObservation}>Enviar observación de ejemplo</button>
                 {backend.alerts.map(a=><AlertReview key={a.id} alert={a} reviews={reviews} escenas={escenasVivo.escenas}/>)}
                 {!backend.alerts.length && <p>Sin alertas recibidas.</p>}
               </article></div>
+            <PanelEpp observation={backend.observation} receivedAt={backend.observationReceivedAt} connected={connected}/>
           </>}
           {page === 'scenarios' && <>
             <h1>Escenarios y recomendaciones</h1><p className="intro">Genera una recomendación para comparar el riesgo estimado con el atraso y registrar una decisión.</p>
             <button className="primary" onClick={()=>run(()=>backend.createRecommendation(),'Recomendación generada.')}>Generar recomendación</button>
             <RiskDelayChart recommendations={backend.recommendations} current={rec}/>
-            <article><h2>Recomendación</h2>{rec ? <>
+            <article><h2>Recomendación {rec?.es_ejemplo && <span className="datasourcelabel">Ejemplo</span>}</h2>{rec ? <>
               <p>{rec.resumen}</p><p>{rec.explicacion}</p>
               <p>Escenario {rec.escenario?.nombre} · Atraso {fmt(rec.escenario?.atraso_h)} h</p>
               {(rec.citas || []).map((c,i)=><p key={i}>{c.fuente} · {c.referencia}</p>)}
