@@ -1,0 +1,33 @@
+server:
+  port: ${BACKEND_PORT:8080}
+
+spring:
+  application:
+    name: gremtech-backend
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:gremtech}}
+    username: ${SPRING_DATASOURCE_USERNAME:${POSTGRES_USER:gremtech}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${POSTGRES_PASSWORD:cambiar-en-local}}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+gremtech:
+  motor:
+    base-url: ${MOTOR_URL:http://localhost:8000}
+  docs-dir: ${DOCS_DIR:../docs}
+  alertas:
+    cooldown-segundos: 30
+  eventos:
+    solo-horario-jornada: false
