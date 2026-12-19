@@ -22,3 +22,25 @@ La app consulta `GET /api/empresas` según el contrato v1.4. Envía `X-Empresa` 
 Al cambiar de empresa se descartan las vistas y solicitudes anteriores. Para asociar un video local, configura `GREMTECH_CENSORED_EMPRESA` o `GREMTECH_AREA_CENSORED_EMPRESA` con el ID correspondiente y reinicia Vite. Las fuentes sin asociación se bloquean en modo multiempresa.
 
 El backend debe autorizar las empresas de la sesión y aislar consultas, escrituras y mensajes WebSocket. La cabecera seleccionada por la app no concede permisos.
+
+## Navegación
+
+- Bienvenida con dos entradas, «Entrar a la obra» y «Tutorial». Las secciones se muestran por pantallas, una idea a la vez (`src/Slides.jsx`).
+- Barra inferior fija con Riesgos, Alertas, Cámara y Escenarios. Arriba a la derecha, alertas pendientes y tareas del día (`src/Accesos.jsx`, `src/pendientes.js`).
+- El mapa de riesgo se dibuja como plano (`src/PlanoObra.jsx`). Es un esquema sin escala: el contrato no entrega la ubicación de las zonas.
+- El agente explica cada sección y lleva a «Agentes» (`src/Agente.jsx`).
+- La evaluación manual de una alerta y la marca de leída se guardan solo en el navegador.
+
+## Datos guardados (contrato v1.4)
+
+Al conectar y al reconectar, la app consulta además:
+
+| Ruta | Uso |
+|---|---|
+| `GET /api/agentes/conversacion?limit=100` | Historial de agentes. Se une con los mensajes en vivo sin repetirlos |
+| `GET /api/eventos/area` | Última observación de cada zona, con su propia hora |
+| `GET /api/epp/por-rol` | Elementos de protección por rol. Si falta, se usa la copia de `docs/ejemplos` |
+
+Un backend anterior responde 404 en estas rutas y la app sigue con lo que llega por WebSocket. Los mensajes con `es_ejemplo: true` se muestran etiquetados.
+
+Para elegir el backend, define `GREMTECH_BACKEND_URL` en `web/.env.local` (por defecto `http://127.0.0.1:8080`) y reinicia Vite.
