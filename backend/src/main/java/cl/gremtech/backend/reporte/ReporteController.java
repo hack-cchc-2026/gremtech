@@ -8,6 +8,7 @@ import cl.gremtech.backend.plan.PlanActivoStore;
 import cl.gremtech.backend.recomendacion.RecomendacionEntity;
 import cl.gremtech.backend.recomendacion.RecomendacionRepository;
 import cl.gremtech.backend.restriccion.RestriccionRepository;
+import cl.gremtech.backend.trabajador.TrabajadorRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,19 +32,22 @@ public class ReporteController {
     private final AlertaRepository alertaRepository;
     private final RecomendacionRepository recomendacionRepository;
     private final RestriccionRepository restriccionRepository;
+    private final TrabajadorRepository trabajadorRepository;
 
     public ReporteController(
             PlanActivoStore planActivoStore,
             ObservacionRepository observacionRepository,
             AlertaRepository alertaRepository,
             RecomendacionRepository recomendacionRepository,
-            RestriccionRepository restriccionRepository
+            RestriccionRepository restriccionRepository,
+            TrabajadorRepository trabajadorRepository
     ) {
         this.planActivoStore = planActivoStore;
         this.observacionRepository = observacionRepository;
         this.alertaRepository = alertaRepository;
         this.recomendacionRepository = recomendacionRepository;
         this.restriccionRepository = restriccionRepository;
+        this.trabajadorRepository = trabajadorRepository;
     }
 
     @GetMapping("/recordatorios")
@@ -104,6 +108,11 @@ public class ReporteController {
                 .filter(r -> "rechazada".equalsIgnoreCase(r.getEstado()))
                 .count();
 
+        long totalTrabajadores = trabajadorRepository.count();
+        long consentimientosVigentes = trabajadorRepository.countByConsentimientoTrue();
+        long consentimientosRevocados = trabajadorRepository.countByConsentimientoFalseAndRevocadoEnIsNotNull();
+        long trabajadoresPendientes = Math.max(0L, totalTrabajadores - consentimientosVigentes - consentimientosRevocados);
+
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("ts", ContratoConstantes.nowIso());
         response.put("total_observaciones", observacionRepository.count());
@@ -113,6 +122,10 @@ public class ReporteController {
         response.put("recomendaciones_aprobadas", aprobadas);
         response.put("recomendaciones_rechazadas", rechazadas);
         response.put("restricciones_activas", restriccionRepository.findByActivaTrueOrderByIdAsc().size());
+        response.put("trabajadores_registrados", totalTrabajadores);
+        response.put("consentimientos_vigentes", consentimientosVigentes);
+        response.put("consentimientos_revocados", consentimientosRevocados);
+        response.put("trabajadores_pendientes", trabajadoresPendientes);
         return response;
     }
 }

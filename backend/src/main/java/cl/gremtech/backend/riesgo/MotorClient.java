@@ -1,5 +1,6 @@
 package cl.gremtech.backend.riesgo;
 
+import cl.gremtech.backend.clima.ClimaService;
 import cl.gremtech.backend.common.ContratoConstantes;
 import cl.gremtech.backend.evento.ObservacionEntity;
 import cl.gremtech.backend.evento.ObservacionRepository;
@@ -8,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import tools.jackson.core.type.TypeReference;
@@ -16,6 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -37,17 +40,28 @@ public class MotorClient {
     private final ObjectMapper objectMapper;
     private final PlanActivoStore planActivoStore;
     private final ObservacionRepository observacionRepository;
+    private final ClimaService climaService;
 
     public MotorClient(
             ObjectMapper objectMapper,
             PlanActivoStore planActivoStore,
             ObservacionRepository observacionRepository,
-            @Value("${gremtech.motor.base-url:http://localhost:8000}") String motorBaseUrl
+            ClimaService climaService,
+            @Value("${gremtech.motor.base-url:http://localhost:8000}") String motorBaseUrl,
+            @Value("${gremtech.motor.connect-timeout-ms:3000}") int connectTimeoutMs,
+            @Value("${gremtech.motor.read-timeout-ms:10000}") int readTimeoutMs
     ) {
-        this.restClient = RestClient.builder().baseUrl(motorBaseUrl).build();
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(Duration.ofMillis(Math.max(100, connectTimeoutMs)));
+        requestFactory.setReadTimeout(Duration.ofMillis(Math.max(100, readTimeoutMs)));
+        this.restClient = RestClient.builder()
+                .baseUrl(motorBaseUrl)
+                .requestFactory(requestFactory)
+                .build();
         this.objectMapper = objectMapper;
         this.planActivoStore = planActivoStore;
         this.observacionRepository = observacionRepository;
+        this.climaService = climaService;
     }
 
     public List<Map<String, Object>> construirObservado() {
@@ -64,25 +78,12 @@ public class MotorClient {
             }
         }
 
-        List<ObservacionEntity> recientes = observacionRepository.findTop50ByOrderByTsDesc();
-        Map<String, ObservacionEntity> ultimaPorZonaHora = new LinkedHashMap<>();
-
-        for (ObservacionEntity obs : recientes) {
-            if (obs.getZona() == null || obs.getHora() == null) {
-                continue;
-            }
-            if (obs.getHora() < 8 || obs.getHora() > 17) {
-                continue;
-            }
-            if (fechaObjetivo != null && obs.getFecha() != null && !fechaObjetivo.equals(obs.getFecha())) {
-                continue;
-            }
-            String key = obs.getZona() + "#" + obs.getHora();
-            ultimaPorZonaHora.putIfAbsent(key, obs);
-        }
+        List<ObservacionEntity> ultimas = (fechaObjetivo != null)
+                ? observacionRepository.findUltimasPorZonaYHoraPorFecha(fechaObjetivo)
+                : observacionRepository.findUltimasPorZonaYHora();
 
         List<Map<String, Object>> observado = new ArrayList<>();
-        for (ObservacionEntity obs : ultimaPorZonaHora.values()) {
+        for (ObservacionEntity obs : ultimas) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("zona", obs.getZona());
             item.put("hora", obs.getHora());
@@ -101,9 +102,23 @@ public class MotorClient {
     }
 
     public Map<String, Object> simular(Map<String, Object> plan, List<Map<String, Object>> observado) {
+        return simular(plan, observado, null);
+    }
+
+    public Map<String, Object> simular(
+            Map<String, Object> plan,
+            List<Map<String, Object>> observado,
+            String fecha
+    ) {
+        if (plan == null || plan.isEmpty()) {
+            log.warn("Plan nulo o vacio en /simular. Usando fallback simular_respuesta.json");
+            return leerEjemploJson("simular_respuesta.json");
+        }
+
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("plan", plan);
         payload.put("observado", observado == null ? List.of() : observado);
+        payload.put("clima", climaService.obtenerClimaParaMotor(fecha));
         payload.put("n_sim", SIMULAR_N_SIM);
         payload.put("semilla", SEMILLA_DEFAULT);
 
@@ -130,9 +145,24 @@ public class MotorClient {
             List<Map<String, Object>> observado,
             double atrasoMaxH
     ) {
+        return optimizar(plan, observado, atrasoMaxH, null);
+    }
+
+    public Map<String, Object> optimizar(
+            Map<String, Object> plan,
+            List<Map<String, Object>> observado,
+            double atrasoMaxH,
+            String fecha
+    ) {
+        if (plan == null || plan.isEmpty()) {
+            log.warn("Plan nulo o vacio en /optimizar. Usando fallback optimizar_respuesta.json");
+            return leerEjemploJson("optimizar_respuesta.json");
+        }
+
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("plan", plan);
         payload.put("observado", observado == null ? List.of() : observado);
+        payload.put("clima", climaService.obtenerClimaParaMotor(fecha));
         payload.put("atraso_max_h", atrasoMaxH);
         payload.put("n_sim", OPTIMIZAR_N_SIM);
         payload.put("semilla", SEMILLA_DEFAULT);
@@ -167,16 +197,14 @@ public class MotorClient {
             }
             Set<String> codigos = new LinkedHashSet<>();
             for (JsonNode item : peligrosNode) {
+                String normalizado = null;
                 if (item.isString()) {
-                    String codigo = item.asString();
-                    if (!codigo.isBlank()) {
-                        codigos.add(codigo);
-                    }
+                    normalizado = normalizarCodigoPeligro(item.asString());
                 } else if (item.isObject() && item.hasNonNull("codigo")) {
-                    String codigo = item.get("codigo").asString();
-                    if (!codigo.isBlank()) {
-                        codigos.add(codigo);
-                    }
+                    normalizado = normalizarCodigoPeligro(item.get("codigo").asString());
+                }
+                if (normalizado != null) {
+                    codigos.add(normalizado);
                 }
             }
             return new ArrayList<>(codigos);
@@ -184,6 +212,19 @@ public class MotorClient {
             log.debug("No se pudieron extraer peligros de payloadJson: {}", ex.getMessage());
             return List.of();
         }
+    }
+
+    private String normalizarCodigoPeligro(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String codigo = raw.trim();
+        if ("PELIGRO:ZANJA".equals(codigo)) {
+            codigo = "PELIGRO:CAIDA";
+        } else if ("MAQ:EXCAVADORA".equals(codigo)) {
+            codigo = "PELIGRO:CARGA";
+        }
+        return ContratoConstantes.PELIGROS_V1_1.contains(codigo) ? codigo : null;
     }
 
     private Map<String, Object> leerEjemploJson(String filename) {

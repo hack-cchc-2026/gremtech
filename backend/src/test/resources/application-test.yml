@@ -17,3 +17,14 @@ gremtech:
     cooldown-segundos: 30
   eventos:
     solo-horario-jornada: false
+  clima:
+    cache-ttl-minutos: 15
+    open-meteo:
+      enabled: false
+  riesgo:
+    recalculo-debounce-ms: 150
+    umbral-indice-alto: 3.0
+  seed:
+    consentimientos-demo: true
+  ws:
+    ping-interval-ms: 60000

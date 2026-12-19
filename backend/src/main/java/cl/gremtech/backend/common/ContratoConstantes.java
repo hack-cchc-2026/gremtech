@@ -5,7 +5,9 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 public final class ContratoConstantes {
 
@@ -49,6 +51,15 @@ public final class ContratoConstantes {
     public static final Set<String> ORIGENES_RECOMENDACION = Set.of("boton", "horaria", "escalamiento");
     public static final Set<String> ESTADOS_ACUSE = Set.of("recibida", "cumplida", "no_aplica");
 
+    public static final String QR_PREFIJO_TRABAJADOR = "TRAB:";
+    public static final String QR_PREFIJO_ZONA = "ZONA:";
+
+    public static final Pattern TRABAJADOR_ID_PATTERN = Pattern.compile("^W-\\d{3,}$");
+    public static final Pattern QR_TRABAJADOR_PATTERN = Pattern.compile("^TRAB:(W-\\d{3,})$");
+    public static final Pattern QR_ZONA_PATTERN = Pattern.compile("^ZONA:(Z-[A-Z0-9]+)$");
+    public static final Pattern QR_PELIGRO_PATTERN = Pattern.compile("^(PELIGRO:[A-Z_]+|MAQ:[A-Z_]+)$");
+    public static final Pattern RUT_CHILENO_PATTERN = Pattern.compile("^\\d{1,2}\\.?\\d{3}\\.?\\d{3}-[\\dkK]$");
+
     public static final ZoneOffset ZONA_CHILE = ZoneOffset.of("-03:00");
     public static final DateTimeFormatter ISO_FORMATTER =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSXXX");
@@ -62,5 +73,26 @@ public final class ContratoConstantes {
             return null;
         }
         return dateTime.withOffsetSameInstant(ZONA_CHILE).format(ISO_FORMATTER);
+    }
+
+    public static String normalizarTrabajadorId(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String normalized = raw.trim().toUpperCase(Locale.ROOT);
+        if (normalized.isEmpty()) {
+            return null;
+        }
+        if (normalized.startsWith(QR_PREFIJO_TRABAJADOR)) {
+            normalized = normalized.substring(QR_PREFIJO_TRABAJADOR.length()).trim();
+        }
+        return normalized.isEmpty() ? null : normalized;
+    }
+
+    public static String estadoConsentimiento(boolean consentimiento, OffsetDateTime revocadoEn) {
+        if (consentimiento) {
+            return "vigente";
+        }
+        return revocadoEn != null ? "revocado" : "pendiente";
     }
 }

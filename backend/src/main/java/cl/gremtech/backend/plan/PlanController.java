@@ -1,7 +1,7 @@
 package cl.gremtech.backend.plan;
 
-import cl.gremtech.backend.trabajador.TrabajadorEntity;
-import cl.gremtech.backend.trabajador.TrabajadorRepository;
+import cl.gremtech.backend.riesgo.RiesgoRealtimeService;
+import cl.gremtech.backend.trabajador.TrabajadorService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,16 +25,19 @@ public class PlanController {
 
     private final PlanActivoStore planActivoStore;
     private final ExcelPlanParser excelPlanParser;
-    private final TrabajadorRepository trabajadorRepository;
+    private final TrabajadorService trabajadorService;
+    private final RiesgoRealtimeService riesgoRealtimeService;
 
     public PlanController(
             PlanActivoStore planActivoStore,
             ExcelPlanParser excelPlanParser,
-            TrabajadorRepository trabajadorRepository
+            TrabajadorService trabajadorService,
+            RiesgoRealtimeService riesgoRealtimeService
     ) {
         this.planActivoStore = planActivoStore;
         this.excelPlanParser = excelPlanParser;
-        this.trabajadorRepository = trabajadorRepository;
+        this.trabajadorService = trabajadorService;
+        this.riesgoRealtimeService = riesgoRealtimeService;
     }
 
     @GetMapping
@@ -61,51 +64,14 @@ public class PlanController {
             }
 
             planActivoStore.actualizarPlan(result.plan());
-            sincronizarTrabajadores(result.plan());
+            trabajadorService.sincronizarDesdePlan(result.plan());
+            LocalDate fechaPlan = extraerFechaPlan(result.plan());
+            riesgoRealtimeService.invalidarYRecalcular("plan", fechaPlan);
 
             return ResponseEntity.ok(buildResponse(true, List.of(), result.plan()));
         } catch (IOException ex) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body(buildResponse(false, List.of("Error al leer el archivo subido: " + ex.getMessage()), null));
-        }
-    }
-
-    private void sincronizarTrabajadores(Map<String, Object> plan) {
-        Object trabajadoresObj = plan.get("trabajadores");
-        if (!(trabajadoresObj instanceof List<?> lista)) {
-            return;
-        }
-        for (Object item : lista) {
-            if (!(item instanceof Map<?, ?> map)) {
-                continue;
-            }
-            String id = asString(map.get("id"));
-            if (id == null || id.isBlank()) {
-                continue;
-            }
-            TrabajadorEntity entity = trabajadorRepository.findById(id).orElseGet(TrabajadorEntity::new);
-            entity.setId(id);
-            entity.setAlias(asString(map.get("alias")));
-            entity.setRol(asString(map.get("rol")));
-            entity.setCuadrilla(asString(map.get("cuadrilla")));
-            Object consObj = map.get("consentimiento");
-            boolean consentimiento = consObj instanceof Boolean b && b;
-            entity.setConsentimiento(consentimiento);
-            if (entity.getFirmadoPor() == null) {
-                entity.setFirmadoPor("carga_plan");
-            }
-            if (entity.getAlcanceConsentimiento() == null) {
-                entity.setAlcanceConsentimiento("seguridad_y_asistencia_obra");
-            }
-            String fechaStr = asString(map.get("fecha_consentimiento"));
-            if (fechaStr != null && !fechaStr.isBlank()) {
-                try {
-                    entity.setFechaConsentimiento(LocalDate.parse(fechaStr));
-                } catch (DateTimeParseException ignored) {
-                    // Fecha opcional en Excel
-                }
-            }
-            trabajadorRepository.save(entity);
         }
     }
 
@@ -115,6 +81,25 @@ public class PlanController {
         resp.put("errores", errores);
         resp.put("plan", plan);
         return resp;
+    }
+
+    private LocalDate extraerFechaPlan(Map<String, Object> plan) {
+        if (plan == null) {
+            return null;
+        }
+        Object obraObj = plan.get("obra");
+        if (!(obraObj instanceof Map<?, ?> obraMap)) {
+            return null;
+        }
+        String fechaStr = asString(obraMap.get("fecha"));
+        if (fechaStr == null || fechaStr.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(fechaStr.trim());
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
     }
 
     private String asString(Object value) {

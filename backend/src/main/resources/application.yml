@@ -26,8 +26,27 @@ management:
 gremtech:
   motor:
     base-url: ${MOTOR_URL:http://localhost:8000}
+    connect-timeout-ms: ${MOTOR_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${MOTOR_READ_TIMEOUT_MS:10000}
   docs-dir: ${DOCS_DIR:../docs}
   alertas:
     cooldown-segundos: 30
   eventos:
     solo-horario-jornada: false
+  clima:
+    cache-ttl-minutos: ${CLIMA_CACHE_TTL_MINUTOS:15}
+    open-meteo:
+      enabled: ${OPEN_METEO_ENABLED:true}
+      base-url: ${OPEN_METEO_BASE_URL:https://api.open-meteo.com}
+      latitud: ${OPEN_METEO_LATITUD:-33.4086}
+      longitud: ${OPEN_METEO_LONGITUD:-70.5673}
+      timezone: ${OPEN_METEO_TIMEZONE:America/Santiago}
+      connect-timeout-ms: ${OPEN_METEO_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${OPEN_METEO_READ_TIMEOUT_MS:5000}
+  riesgo:
+    recalculo-debounce-ms: ${RIESGO_DEBOUNCE_MS:2000}
+    umbral-indice-alto: ${RIESGO_UMBRAL_INDICE_ALTO:3.0}
+  seed:
+    consentimientos-demo: ${SEED_CONSENTIMIENTOS_DEMO:false}
+  ws:
+    ping-interval-ms: ${WS_PING_INTERVAL_MS:25000}

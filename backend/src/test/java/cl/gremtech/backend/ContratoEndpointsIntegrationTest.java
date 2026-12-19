@@ -188,11 +188,11 @@ class ContratoEndpointsIntegrationTest {
                 .andExpect(jsonPath("$.estado", is("aprobada")))
                 .andExpect(jsonPath("$.usuario_decision", is("jefe_obra")));
 
-        // 4. Verificar restricciones vigentes con RZ-* para Z-B
+        // 4. Verificar restricciones vigentes con RZ-* para Z-C (derivada del escenario recomendado E-03: T-DESC-FIERRO 13:00-14:00)
         mockMvc.perform(get("/api/restricciones/vigentes"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.restricciones[*].id", hasItem(startsWith("RZ-"))))
-                .andExpect(jsonPath("$.restricciones[*].zona", hasItem("Z-B")));
+                .andExpect(jsonPath("$.restricciones[*].zona", hasItem("Z-C")));
 
         // 5. Enviar acuse de instruccion
         String acuseReq = """
@@ -206,14 +206,14 @@ class ContratoEndpointsIntegrationTest {
                 .andExpect(jsonPath("$.estado", is("recibida")))
                 .andExpect(jsonPath("$.camara", is("cam-01")));
 
-        // 6. Enviar observacion con un constructor en Z-B a las 11:00 -> dispara ZONA_RESTRINGIDA
+        // 6. Enviar observacion con un constructor en Z-C a las 13:30 -> dispara ZONA_RESTRINGIDA
         String eventoRestringido = """
                 {
                   "tipo": "observacion",
-                  "ts": "2026-12-19T11:00:00.000-03:00",
+                  "ts": "2026-12-19T13:30:00.000-03:00",
                   "camara": "cam-01",
                   "fuente": "webcam",
-                  "zona": "Z-B",
+                  "zona": "Z-C",
                   "fps": 15.0,
                   "personas": [
                     {

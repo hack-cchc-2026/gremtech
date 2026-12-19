@@ -30,6 +30,14 @@ public class TrabajadorEntity {
 
     private OffsetDateTime revocadoEn;
 
+    private String motivoRevocacion;
+
+    private String versionConsentimiento;
+
+    private OffsetDateTime creadoEn;
+
+    private OffsetDateTime actualizadoEn;
+
     public TrabajadorEntity() {
     }
 
@@ -103,5 +111,37 @@ public class TrabajadorEntity {
 
     public void setRevocadoEn(OffsetDateTime revocadoEn) {
         this.revocadoEn = revocadoEn;
+    }
+
+    public String getMotivoRevocacion() {
+        return motivoRevocacion;
+    }
+
+    public void setMotivoRevocacion(String motivoRevocacion) {
+        this.motivoRevocacion = motivoRevocacion;
+    }
+
+    public String getVersionConsentimiento() {
+        return versionConsentimiento;
+    }
+
+    public void setVersionConsentimiento(String versionConsentimiento) {
+        this.versionConsentimiento = versionConsentimiento;
+    }
+
+    public OffsetDateTime getCreadoEn() {
+        return creadoEn;
+    }
+
+    public void setCreadoEn(OffsetDateTime creadoEn) {
+        this.creadoEn = creadoEn;
+    }
+
+    public OffsetDateTime getActualizadoEn() {
+        return actualizadoEn;
+    }
+
+    public void setActualizadoEn(OffsetDateTime actualizadoEn) {
+        this.actualizadoEn = actualizadoEn;
     }
 }

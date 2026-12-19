@@ -47,6 +47,12 @@ public class GlobalExceptionHandler {
                 .body(ApiErrorResponse.of("NOT_FOUND", ex.getMessage(), List.of()));
     }
 
+    @ExceptionHandler(ConflictoRecursoException.class)
+    public ResponseEntity<ApiErrorResponse> handleConflictoRecurso(ConflictoRecursoException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiErrorResponse.of("CONFLICTO", ex.getMessage(), ex.getErrores()));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiErrorResponse> handleIllegalArgument(IllegalArgumentException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)

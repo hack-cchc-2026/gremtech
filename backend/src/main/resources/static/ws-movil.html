@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#060b14">
+  <title>Gremtech — Portador Móvil WS</title>
+  <style>
+    :root {
+      --bg: #050a12;
+      --surface: #0e1726;
+      --surface-2: #142136;
+      --border: #253652;
+      --text: #f8fafc;
+      --text-dim: #94a3b8;
+      --text-muted: #64748b;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.16);
+      --green-border: rgba(34, 197, 94, 0.5);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.18);
+      --amber-border: rgba(245, 158, 11, 0.65);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.2);
+      --red-border: rgba(239, 68, 68, 0.72);
+      --cyan: #38bdf8;
+      --cyan-bg: rgba(14, 165, 233, 0.16);
+      --cyan-border: rgba(56, 189, 248, 0.65);
+      --violet: #a78bfa;
+      --radius: 16px;
+      --radius-sm: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 16px;
+      line-height: 1.4;
+      min-height: 100vh;
+    }
+
+    .app {
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 12px 12px calc(24px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Header compacto */
+    .header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--red);
+    }
+
+    .status-pill.online {
+      color: #86efac;
+      background: var(--green-bg);
+      border-color: var(--green-border);
+    }
+    .status-pill.online .status-dot { background: var(--green); }
+
+    .status-pill.reconnecting {
+      color: #fde68a;
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+    }
+    .status-pill.reconnecting .status-dot { background: var(--amber); }
+
+    .status-pill.offline {
+      color: #fca5a5;
+      background: var(--red-bg);
+      border-color: var(--red-border);
+    }
+
+    .chip {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .header-link {
+      font-size: 13px;
+      font-weight: 700;
+      color: #7dd3fc;
+      text-decoration: none;
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.1);
+    }
+
+    /* Botones grandes mobile-first */
+    button {
+      font-family: var(--sans);
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid #354c73;
+      border-radius: 12px;
+      min-height: 50px;
+      padding: 12px 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      transition: transform 0.06s, background 0.15s, border-color 0.15s;
+    }
+
+    button:active {
+      transform: scale(0.99);
+    }
+
+    button:disabled {
+      opacity: 0.65;
+      cursor: default;
+      transform: none;
+    }
+
+    .btn-activate {
+      background: linear-gradient(135deg, #0284c7, #16a34a);
+      border-color: #7dd3fc;
+      font-size: 17px;
+      min-height: 56px;
+      color: #ffffff;
+      box-shadow: 0 6px 20px rgba(2, 132, 199, 0.28);
+    }
+
+    .btn-activate.ready {
+      background: linear-gradient(135deg, #15803d, #0f766e);
+      border-color: #4ade80;
+    }
+
+    .btn-acuse {
+      background: #0284c7;
+      border-color: #7dd3fc;
+      min-height: 54px;
+      font-size: 17px;
+      color: #ffffff;
+    }
+
+    .btn-acuse.confirmed {
+      background: #15803d;
+      border-color: #4ade80;
+      color: #f0fdf4;
+    }
+
+    .btn-amber {
+      background: #b45309;
+      border-color: #fbbf24;
+      color: #fffbeb;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn-grid button {
+      font-size: 14px;
+      min-height: 46px;
+      padding: 10px 10px;
+    }
+
+    /* Hardware status chips */
+    .hw-status {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .hw-pill {
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-dim);
+    }
+
+    .hw-pill.ok {
+      color: #86efac;
+      background: var(--green-bg);
+      border-color: var(--green-border);
+    }
+
+    .hw-pill.warn {
+      color: #fde68a;
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+    }
+
+    .hw-note {
+      font-size: 12px;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 8px;
+      padding: 7px 10px;
+      display: none;
+    }
+
+    /* Suscripción */
+    .sub-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sub-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .sub-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-dim);
+      min-width: 34px;
+    }
+
+    select {
+      flex: 1;
+      min-width: 150px;
+      min-height: 44px;
+      font-family: var(--sans);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      background: #09101d;
+      border: 1px solid #354c73;
+      border-radius: 10px;
+      padding: 8px 12px;
+    }
+
+    .check-label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      padding: 6px 2px;
+      cursor: pointer;
+    }
+
+    .check-label input[type="checkbox"] {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    /* Tarjeta principal ALERTA */
+    .alert-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: background 0.2s, border-color 0.2s;
+    }
+
+    .alert-card.sev-alta {
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.28), rgba(127, 29, 29, 0.28));
+      border-color: var(--red);
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25);
+    }
+
+    .alert-card.sev-media {
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.26), rgba(120, 53, 15, 0.25));
+      border-color: var(--amber);
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.2);
+    }
+
+    .alert-card.sev-baja {
+      background: linear-gradient(180deg, rgba(34, 197, 94, 0.18), rgba(20, 83, 45, 0.2));
+      border-color: var(--green);
+    }
+
+    .card-kicker {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+    }
+
+    .big-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .badge-alta { background: #dc2626; border-color: #fca5a5; color: #ffffff; }
+    .badge-media { background: #d97706; border-color: #fde68a; color: #ffffff; }
+    .badge-baja { background: #16a34a; border-color: #86efac; color: #ffffff; }
+    .badge-cyan { background: #0284c7; border-color: #7dd3fc; color: #ffffff; }
+    .badge-ok { background: #15803d; border-color: #86efac; color: #ffffff; }
+
+    .hero-code {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .hero-msg {
+      font-size: 21px;
+      font-weight: 800;
+      line-height: 1.28;
+      color: #ffffff;
+      word-break: break-word;
+    }
+
+    .hero-meta {
+      font-size: 13px;
+      color: #e2e8f0;
+      opacity: 0.9;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+    }
+
+    /* Tarjeta destacada INSTRUCCIÓN */
+    .inst-card {
+      background: linear-gradient(180deg, rgba(14, 165, 233, 0.2), rgba(12, 74, 110, 0.25));
+      border: 2px solid var(--cyan-border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .inst-card.empty {
+      background: var(--surface);
+      border-color: var(--border);
+    }
+
+    .inst-msg {
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.35;
+      color: #f0f9ff;
+      word-break: break-word;
+    }
+
+    .feedback {
+      font-size: 13px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(9, 16, 29, 0.85);
+      color: var(--text-dim);
+      word-break: break-word;
+    }
+
+    .feedback.ok { color: #86efac; border-color: var(--green-border); background: var(--green-bg); }
+    .feedback.err { color: #fca5a5; border-color: var(--red-border); background: var(--red-bg); }
+
+    /* Resumen compacto */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 420px) {
+      .summary-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .mini-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .mini-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+    }
+
+    .mini-value {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .mini-sub {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-dim);
+    }
+
+    /* Historial reciente */
+    .history-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+
+    .history-item {
+      background: #09101d;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 13px;
+    }
+
+    .tag {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .tag-alerta { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .tag-instruccion { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
+    .tag-riesgo { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .tag-observacion { background: rgba(167, 139, 250, 0.2); color: #ddd6fe; }
+    .tag-sistema { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+
+    .history-body {
+      flex: 1;
+      min-width: 0;
+      word-break: break-word;
+    }
+
+    .history-time {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- HEADER COMPACTO -->
+    <header class="header">
+      <div class="header-row">
+        <span class="status-pill offline" id="wsStatusPill">
+          <span class="status-dot"></span>
+          <span id="wsStatusText">Sin conexión</span>
+        </span>
+        <span class="chip" id="rttChip">RTT: — ms</span>
+        <span class="chip" id="zonaChip">Zona: —</span>
+        <a class="header-link" href="/ws-web.html">Panel Web</a>
+      </div>
+    </header>
+
+    <!-- ACTIVAR AUDIO Y VIBRACIÓN -->
+    <button type="button" class="btn-activate" id="btnActivar">
+      Activar Audio y Vibración
+    </button>
+    <div class="hw-status">
+      <div class="hw-pill" id="audioStatus">Audio: sin activar</div>
+      <div class="hw-pill" id="vibStatus">Vibración: sin probar</div>
+    </div>
+    <div class="hw-note" id="httpNote">
+      Nota: estás en HTTP no seguro (LAN). Algunos navegadores móviles pueden limitar vibración o voz; el WebSocket seguirá funcionando igual.
+    </div>
+
+    <!-- SUSCRIPCIÓN -->
+    <section class="sub-card">
+      <div class="sub-row">
+        <span class="sub-label">Rol</span>
+        <select id="selectRol" aria-label="Rol del portador">
+          <option value="portador" selected>portador</option>
+          <option value="supervisor">supervisor</option>
+          <option value="constructor">constructor</option>
+        </select>
+      </div>
+      <label class="check-label">
+        <input type="checkbox" id="chkSoloDest">
+        <span>Solo mis destinatarios</span>
+      </label>
+    </section>
+
+    <!-- ÚLTIMA ALERTA -->
+    <section class="alert-card" id="alertCard">
+      <div class="card-kicker">
+        <span>Última Alerta</span>
+        <span class="big-badge" id="alertSevBadge">En espera</span>
+      </div>
+      <div class="hero-code">
+        <span id="alertCodigo">—</span>
+        <span class="big-badge" id="alertZonaBadge" style="display:none;"></span>
+      </div>
+      <div class="hero-msg" id="alertMensaje">Esperando alertas de seguridad en tiempo real.</div>
+      <div class="hero-meta">
+        <span id="alertHora">Hora: —</span>
+        <span id="alertDest">Dest: —</span>
+      </div>
+    </section>
+
+    <!-- INSTRUCCIÓN VIGENTE -->
+    <section class="inst-card empty" id="instCard">
+      <div class="card-kicker">
+        <span style="color:#7dd3fc;">Instrucción Vigente</span>
+        <span class="big-badge badge-cyan" id="instEstadoBadge">Sin instrucción</span>
+      </div>
+      <div class="hero-code">
+        <span class="big-badge" id="instZonaBadge" style="display:none;"></span>
+        <span id="instHorario">—</span>
+      </div>
+      <div class="inst-msg" id="instMensaje">No hay instrucción activa recibida todavía.</div>
+      <div class="hero-meta">
+        <span id="instRoles">Roles permitidos: —</span>
+        <span id="instId">ID: —</span>
+      </div>
+      <button type="button" class="btn-acuse" id="btnAcuse" disabled>
+        Confirmar Acuse
+      </button>
+      <div class="feedback" id="acuseFeedback" style="display:none;"></div>
+    </section>
+
+    <!-- BOTONES DE PRUEBA / SYNC -->
+    <section class="btn-grid">
+      <button type="button" class="btn-amber" id="btnTestLocal">Probar alerta local</button>
+      <button type="button" id="btnSync">Sync</button>
+    </section>
+    <button type="button" id="btnReconnect" style="min-height:42px;font-size:14px;">Reconectar WebSocket</button>
+
+    <!-- RESÚMENES COMPACTOS -->
+    <section class="summary-grid">
+      <div class="mini-card">
+        <div class="mini-title">Último cambio de riesgo</div>
+        <div class="mini-value" id="riesgoResumen">—</div>
+        <div class="mini-sub" id="riesgoSub">Sin datos aún</div>
+      </div>
+      <div class="mini-card">
+        <div class="mini-title">Última zona observada</div>
+        <div class="mini-value" id="obsResumen">—</div>
+        <div class="mini-sub" id="obsSub">Sin datos aún</div>
+      </div>
+    </section>
+
+    <!-- HISTORIAL RECIENTE (15) -->
+    <section class="history-card">
+      <div class="card-kicker">
+        <span>Historial reciente</span>
+        <span class="chip" id="historyCount">0 / 15</span>
+      </div>
+      <div class="history-list" id="historyList">
+        <div style="color:#64748b;font-size:13px;text-align:center;padding:14px 4px;">
+          Aún no hay eventos registrados.
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var MAX_HISTORY = 15;
+      var PING_INTERVAL_MS = 20000;
+
+      var ws = null;
+      var pingTimer = null;
+      var reconnectTimer = null;
+      var reconnectAttempt = 0;
+      var manualClose = false;
+      var lastPingAt = null;
+
+      var audioUnlocked = false;
+      var selectedRole = 'portador';
+      var soloDestinatario = false;
+      var hasCustomSubParams = false;
+      var currentInstruccion = null;
+      var confirmedInstruccionIds = Object.create(null);
+      var history = [];
+
+      var el = {
+        wsStatusPill: document.getElementById('wsStatusPill'),
+        wsStatusText: document.getElementById('wsStatusText'),
+        rttChip: document.getElementById('rttChip'),
+        zonaChip: document.getElementById('zonaChip'),
+        btnActivar: document.getElementById('btnActivar'),
+        audioStatus: document.getElementById('audioStatus'),
+        vibStatus: document.getElementById('vibStatus'),
+        httpNote: document.getElementById('httpNote'),
+        selectRol: document.getElementById('selectRol'),
+        chkSoloDest: document.getElementById('chkSoloDest'),
+        alertCard: document.getElementById('alertCard'),
+        alertSevBadge: document.getElementById('alertSevBadge'),
+        alertCodigo: document.getElementById('alertCodigo'),
+        alertZonaBadge: document.getElementById('alertZonaBadge'),
+        alertMensaje: document.getElementById('alertMensaje'),
+        alertHora: document.getElementById('alertHora'),
+        alertDest: document.getElementById('alertDest'),
+        instCard: document.getElementById('instCard'),
+        instEstadoBadge: document.getElementById('instEstadoBadge'),
+        instZonaBadge: document.getElementById('instZonaBadge'),
+        instHorario: document.getElementById('instHorario'),
+        instMensaje: document.getElementById('instMensaje'),
+        instRoles: document.getElementById('instRoles'),
+        instId: document.getElementById('instId'),
+        btnAcuse: document.getElementById('btnAcuse'),
+        acuseFeedback: document.getElementById('acuseFeedback'),
+        btnTestLocal: document.getElementById('btnTestLocal'),
+        btnSync: document.getElementById('btnSync'),
+        btnReconnect: document.getElementById('btnReconnect'),
+        riesgoResumen: document.getElementById('riesgoResumen'),
+        riesgoSub: document.getElementById('riesgoSub'),
+        obsResumen: document.getElementById('obsResumen'),
+        obsSub: document.getElementById('obsSub'),
+        historyCount: document.getElementById('historyCount'),
+        historyList: document.getElementById('historyList')
+      };
+
+      function escapeHtml(value) {
+        if (value === null || value === undefined) return '';
+        return String(value)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function pad2(n) {
+        return n < 10 ? '0' + n : String(n);
+      }
+
+      function pad3(n) {
+        if (n < 10) return '00' + n;
+        if (n < 100) return '0' + n;
+        return String(n);
+      }
+
+      function nowIsoChile() {
+        var chileMs = Date.now() - 3 * 3600 * 1000;
+        var d = new Date(chileMs);
+        return (
+          d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()) +
+          'T' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds()) +
+          '.' + pad3(d.getUTCMilliseconds()) + '-03:00'
+        );
+      }
+
+      function shortTime(ts) {
+        if (!ts) return '—';
+        var s = String(ts);
+        var idx = s.indexOf('T');
+        if (idx >= 0 && s.length >= idx + 9) {
+          return s.slice(idx + 1, idx + 9);
+        }
+        return s;
+      }
+
+      function apiUrl(path) {
+        return window.location.origin + path;
+      }
+
+      function buildWsUrl() {
+        var proto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+        var qs = 'cliente=movil&rol=' + encodeURIComponent(selectedRole);
+        if (hasCustomSubParams || soloDestinatario) {
+          qs += '&solo_destinatario=' + (soloDestinatario ? 'true' : 'false');
+        }
+        return proto + window.location.host + '/ws/obra?' + qs;
+      }
+
+      /* ---------------- Audio & Vibración (seguros en HTTP LAN) ---------------- */
+      function initHardwareIndicators() {
+        if (!window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+          el.httpNote.style.display = 'block';
+        }
+        var hasVib = false;
+        try {
+          hasVib = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+        } catch (e) {
+          hasVib = false;
+        }
+        el.vibStatus.textContent = hasVib ? 'Vibración: soportada' : 'Vibración: no soportada';
+        el.vibStatus.className = 'hw-pill ' + (hasVib ? 'ok' : 'warn');
+
+        var hasSpeech = false;
+        try {
+          hasSpeech = typeof window !== 'undefined' && 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function';
+          if (hasSpeech && window.speechSynthesis.getVoices) {
+            window.speechSynthesis.getVoices();
+            if ('onvoiceschanged' in window.speechSynthesis) {
+              window.speechSynthesis.onvoiceschanged = function () {
+                try { window.speechSynthesis.getVoices(); } catch (err) { /* noop */ }
+              };
+            }
+          }
+        } catch (e) {
+          hasSpeech = false;
+        }
+        if (!hasSpeech) {
+          el.audioStatus.textContent = 'Audio: no soportado';
+          el.audioStatus.className = 'hw-pill warn';
+        }
+      }
+
+      function vibrar(pattern) {
+        try {
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            return Boolean(navigator.vibrate(pattern));
+          }
+        } catch (e) {
+          /* navegador restringió vibrate (ej. HTTP LAN o sin gesto previo) */
+        }
+        return false;
+      }
+
+      function pickSpanishVoice() {
+        try {
+          var voices = window.speechSynthesis.getVoices() || [];
+          var exact = voices.find(function (v) { return v.lang && v.lang.toLowerCase() === 'es-cl'; });
+          if (exact) return exact;
+          var anyEs = voices.find(function (v) { return v.lang && v.lang.toLowerCase().indexOf('es') === 0; });
+          return anyEs || null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function hablar(texto, cancelPrev) {
+        if (!texto) return false;
+        try {
+          if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') {
+            return false;
+          }
+          if (cancelPrev !== false) {
+            window.speechSynthesis.cancel();
+          }
+          var utter = new SpeechSynthesisUtterance(String(texto));
+          var voice = pickSpanishVoice();
+          if (voice) {
+            utter.voice = voice;
+            utter.lang = voice.lang;
+          } else {
+            utter.lang = 'es-CL';
+          }
+          utter.rate = 1.0;
+          utter.pitch = 1.0;
+          utter.volume = 1.0;
+          window.speechSynthesis.speak(utter);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      el.btnActivar.addEventListener('click', function () {
+        var vibOk = vibrar([120, 60, 120]);
+        var speechOk = hablar('Audio de seguridad activado', true);
+        audioUnlocked = speechOk;
+
+        if (speechOk) {
+          el.audioStatus.textContent = 'Audio: listo';
+          el.audioStatus.className = 'hw-pill ok';
+        } else {
+          el.audioStatus.textContent = 'Audio: no soportado / bloqueado';
+          el.audioStatus.className = 'hw-pill warn';
+        }
+
+        if (vibOk) {
+          el.vibStatus.textContent = 'Vibración: activa';
+          el.vibStatus.className = 'hw-pill ok';
+        } else {
+          el.vibStatus.textContent = 'Vibración: no disponible';
+          el.vibStatus.className = 'hw-pill warn';
+        }
+
+        el.btnActivar.classList.add('ready');
+        el.btnActivar.textContent = speechOk ? 'Audio y Vibración activos' : 'Reintentar Audio y Vibración';
+        addHistory('sistema', 'Prueba de audio (' + (speechOk ? 'ok' : 'no') + ') y vibración (' + (vibOk ? 'ok' : 'no') + ')', nowIsoChile());
+      });
+
+      /* ---------------- Historial ---------------- */
+      function addHistory(tag, summary, ts) {
+        history.unshift({ tag: tag, summary: summary, ts: ts || nowIsoChile() });
+        if (history.length > MAX_HISTORY) {
+          history.length = MAX_HISTORY;
+        }
+        renderHistory();
+      }
+
+      function renderHistory() {
+        el.historyCount.textContent = history.length + ' / ' + MAX_HISTORY;
+        if (history.length === 0) {
+          el.historyList.innerHTML = '<div style="color:#64748b;font-size:13px;text-align:center;padding:14px 4px;">Aún no hay eventos registrados.</div>';
+          return;
+        }
+
+        el.historyList.innerHTML = history.map(function (item) {
+          var cls = 'tag-sistema';
+          if (item.tag === 'alerta') cls = 'tag-alerta';
+          else if (item.tag === 'instruccion') cls = 'tag-instruccion';
+          else if (item.tag === 'riesgo') cls = 'tag-riesgo';
+          else if (item.tag === 'observacion') cls = 'tag-observacion';
+
+          return (
+            '<div class="history-item">' +
+              '<span class="tag ' + cls + '">' + escapeHtml(item.tag) + '</span>' +
+              '<span class="history-body">' + escapeHtml(item.summary) + '</span>' +
+              '<span class="history-time">' + escapeHtml(shortTime(item.ts)) + '</span>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      function updateZonaActual(zona) {
+        if (zona) {
+          el.zonaChip.textContent = 'Zona: ' + zona;
+        }
+      }
+
+      /* ---------------- Render Alerta / Instrucción / Resúmenes ---------------- */
+      function showAlerta(msg, isLocal) {
+        var sev = String(msg.severidad || 'media').toLowerCase();
+        var cardCls = 'alert-card ' + (sev === 'alta' ? 'sev-alta' : (sev === 'baja' ? 'sev-baja' : 'sev-media'));
+        var badgeCls = 'big-badge ' + (sev === 'alta' ? 'badge-alta' : (sev === 'baja' ? 'badge-baja' : 'badge-media'));
+
+        el.alertCard.className = cardCls;
+        el.alertSevBadge.className = badgeCls;
+        el.alertSevBadge.textContent = isLocal ? (sev + ' · LOCAL') : sev;
+        el.alertCodigo.textContent = msg.codigo || 'ALERTA';
+        if (msg.zona) {
+          el.alertZonaBadge.style.display = 'inline-flex';
+          el.alertZonaBadge.textContent = msg.zona;
+          updateZonaActual(msg.zona);
+        } else {
+          el.alertZonaBadge.style.display = 'none';
+        }
+        el.alertMensaje.textContent = msg.mensaje || 'Alerta recibida sin mensaje.';
+        el.alertHora.textContent = 'Hora: ' + shortTime(msg.ts);
+        var dest = Array.isArray(msg.destinatarios) && msg.destinatarios.length ? msg.destinatarios.join(', ') : '—';
+        el.alertDest.textContent = 'Dest: ' + dest;
+
+        if (sev === 'alta') {
+          vibrar([250, 100, 250]);
+        } else {
+          vibrar([150]);
+        }
+        if (msg.mensaje) {
+          hablar(msg.mensaje, true);
+        }
+      }
+
+      function renderInstruccion(ins) {
+        if (!ins) return;
+        currentInstruccion = ins;
+        var id = ins.id || '';
+        var isConfirmed = Boolean(id && (confirmedInstruccionIds[id] || ins.estado === 'recibida' || ins.estado === 'cumplida'));
+
+        el.instCard.className = 'inst-card';
+        el.instEstadoBadge.className = isConfirmed ? 'big-badge badge-ok' : 'big-badge badge-cyan';
+        el.instEstadoBadge.textContent = isConfirmed ? 'Acuse confirmado' : (ins.estado || 'vigente');
+
+        if (ins.zona) {
+          el.instZonaBadge.style.display = 'inline-flex';
+          el.instZonaBadge.textContent = ins.zona;
+          updateZonaActual(ins.zona);
+        } else {
+          el.instZonaBadge.style.display = 'none';
+        }
+
+        el.instHorario.textContent = (ins.desde || '—') + ' – ' + (ins.hasta || '—');
+        el.instMensaje.textContent = ins.mensaje_voz || ins.motivo || 'Instrucción sin texto de voz.';
+        var roles = Array.isArray(ins.roles_permitidos) && ins.roles_permitidos.length ? ins.roles_permitidos.join(', ') : 'ninguno';
+        el.instRoles.textContent = 'Roles permitidos: ' + roles;
+        el.instId.textContent = 'ID: ' + (id || '—');
+
+        if (isConfirmed) {
+          el.btnAcuse.disabled = true;
+          el.btnAcuse.className = 'btn-acuse confirmed';
+          el.btnAcuse.textContent = 'Acuse confirmado ✓';
+        } else {
+          el.btnAcuse.disabled = !id;
+          el.btnAcuse.className = 'btn-acuse';
+          el.btnAcuse.textContent = id ? 'Confirmar Acuse' : 'Sin ID para acuse';
+        }
+      }
+
+      function updateRiesgoSummary(msg) {
+        var antes = Array.isArray(msg.antes) ? msg.antes : [];
+        var despues = Array.isArray(msg.despues) ? msg.despues : [];
+        var beforeMap = Object.create(null);
+        antes.forEach(function (c) { beforeMap[c.zona + '#' + c.hora] = c; });
+
+        var best = null;
+        despues.forEach(function (c) {
+          var b = beforeMap[c.zona + '#' + c.hora];
+          var diff = (b && typeof b.prob === 'number' && typeof c.prob === 'number') ? (c.prob - b.prob) : 0;
+          if (!best || Math.abs(diff) > Math.abs(best.diff)) {
+            best = {
+              zona: c.zona,
+              hora: c.hora,
+              after: c.prob,
+              before: b ? b.prob : null,
+              diff: diff
+            };
+          }
+        });
+
+        var ejemploTag = msg.es_ejemplo === true ? ' · EJEMPLO' : (msg.es_ejemplo === false ? ' · REAL' : '');
+        if (best) {
+          var pctAfter = (typeof best.after === 'number') ? (best.after * 100).toFixed(2) + '%' : '—';
+          var sign = best.diff > 0 ? '+' : '';
+          var deltaTxt = Math.abs(best.diff) >= 0.00005 ? (sign + (best.diff * 100).toFixed(2) + ' pp') : 'sin Δ';
+          el.riesgoResumen.textContent = best.zona + ' ' + pad2(Number(best.hora)) + ':00 → ' + pctAfter;
+          el.riesgoSub.textContent = (msg.motivo || 'riesgo') + ejemploTag + ' · ' + deltaTxt + ' · ' + shortTime(msg.ts);
+        } else {
+          el.riesgoResumen.textContent = msg.motivo || 'Riesgo actualizado';
+          el.riesgoSub.textContent = shortTime(msg.ts) + ejemploTag;
+        }
+      }
+
+      function updateObsSummary(msg) {
+        var pCount = Array.isArray(msg.personas) ? msg.personas.length : 0;
+        var pelCount = Array.isArray(msg.peligros) ? msg.peligros.length : 0;
+        el.obsResumen.textContent = (msg.zona || '—') + ' · ' + pCount + ' pers / ' + pelCount + ' pel';
+        el.obsSub.textContent = (msg.camara || 'camara') + ' · ' + (typeof msg.fps === 'number' ? msg.fps.toFixed(1) + ' fps' : '—') + ' · ' + shortTime(msg.ts);
+        updateZonaActual(msg.zona);
+      }
+
+      /* ---------------- WebSocket ---------------- */
+      function setWsStatus(mode, text) {
+        el.wsStatusPill.className = 'status-pill ' + mode;
+        el.wsStatusText.textContent = text;
+      }
+
+      function stopTimers() {
+        if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+        if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      }
+
+      function sendWs(obj) {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+        try {
+          ws.send(JSON.stringify(obj));
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function sendPing() {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        lastPingAt = (window.performance && performance.now) ? performance.now() : Date.now();
+        sendWs({ tipo: 'ping' });
+      }
+
+      function scheduleReconnect() {
+        if (manualClose) return;
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        var delay = Math.min(15000, 1000 * Math.pow(2, Math.min(reconnectAttempt, 4)));
+        reconnectAttempt += 1;
+        setWsStatus('reconnecting', 'Reconectando');
+        reconnectTimer = setTimeout(connectWs, delay);
+      }
+
+      function connectWs() {
+        stopTimers();
+        if (ws) {
+          try { ws.onclose = null; ws.close(); } catch (e) { /* noop */ }
+          ws = null;
+        }
+        manualClose = false;
+        setWsStatus('reconnecting', 'Reconectando');
+
+        try {
+          ws = new WebSocket(buildWsUrl());
+        } catch (e) {
+          setWsStatus('offline', 'Sin conexión');
+          scheduleReconnect();
+          return;
+        }
+
+        ws.onopen = function () {
+          reconnectAttempt = 0;
+          setWsStatus('online', 'En línea');
+          sendWs({ tipo: 'sync' });
+          if (hasCustomSubParams) {
+            sendWs({
+              tipo: 'suscribir',
+              cliente: 'movil',
+              rol: selectedRole,
+              solo_destinatario: soloDestinatario
+            });
+          }
+          sendPing();
+          pingTimer = setInterval(sendPing, PING_INTERVAL_MS);
+        };
+
+        ws.onmessage = function (ev) {
+          var msg;
+          try {
+            msg = JSON.parse(ev.data);
+          } catch (e) {
+            return;
+          }
+          if (!msg || typeof msg !== 'object') return;
+          handleMessage(msg);
+        };
+
+        ws.onerror = function () {
+          /* manejado en onclose */
+        };
+
+        ws.onclose = function () {
+          if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+          if (manualClose) {
+            setWsStatus('offline', 'Sin conexión');
+          } else {
+            scheduleReconnect();
+          }
+        };
+      }
+
+      function handleMessage(msg) {
+        if (msg.tipo === 'pong') {
+          if (lastPingAt !== null) {
+            var now = (window.performance && performance.now) ? performance.now() : Date.now();
+            el.rttChip.textContent = 'RTT: ' + Math.max(0, Math.round(now - lastPingAt)) + ' ms';
+            lastPingAt = null;
+          }
+          return;
+        }
+
+        if (msg.tipo === 'alerta') {
+          showAlerta(msg, false);
+          addHistory('alerta', (msg.zona ? msg.zona + ' · ' : '') + (msg.codigo || 'ALERTA') + ': ' + (msg.mensaje || ''), msg.ts);
+          return;
+        }
+
+        if (msg.tipo === 'instruccion') {
+          renderInstruccion(msg);
+          el.acuseFeedback.style.display = 'none';
+          vibrar([200, 100, 200, 100, 200]);
+          if (msg.mensaje_voz) {
+            hablar(msg.mensaje_voz, true);
+          }
+          addHistory('instruccion', (msg.zona || '—') + ' (' + (msg.desde || '—') + '-' + (msg.hasta || '—') + '): ' + (msg.mensaje_voz || msg.motivo || ''), msg.ts);
+          return;
+        }
+
+        if (msg.tipo === 'riesgo') {
+          updateRiesgoSummary(msg);
+          addHistory('riesgo', 'Riesgo actualizado (' + (msg.motivo || 'sync') + ')', msg.ts);
+          return;
+        }
+
+        if (msg.tipo === 'observacion') {
+          updateObsSummary(msg);
+          var nPers = Array.isArray(msg.personas) ? msg.personas.length : 0;
+          var nPel = Array.isArray(msg.peligros) ? msg.peligros.length : 0;
+          addHistory('observacion', (msg.zona || '—') + ' · ' + nPers + ' pers, ' + nPel + ' pel', msg.ts);
+        }
+      }
+
+      /* ---------------- Suscripción / Acciones ---------------- */
+      function sendSubscription() {
+        selectedRole = el.selectRol.value;
+        soloDestinatario = Boolean(el.chkSoloDest.checked);
+        hasCustomSubParams = true;
+        var ok = sendWs({
+          tipo: 'suscribir',
+          cliente: 'movil',
+          rol: selectedRole,
+          solo_destinatario: soloDestinatario
+        });
+        addHistory(
+          'sistema',
+          'Suscripción: rol=' + selectedRole + ', solo_destinatario=' + soloDestinatario + (ok ? '' : ' (se aplicará al reconectar)'),
+          nowIsoChile()
+        );
+      }
+
+      el.selectRol.addEventListener('change', sendSubscription);
+      el.chkSoloDest.addEventListener('change', sendSubscription);
+
+      el.btnAcuse.addEventListener('click', async function () {
+        if (!currentInstruccion || !currentInstruccion.id) return;
+        var id = currentInstruccion.id;
+        el.btnAcuse.disabled = true;
+        el.btnAcuse.textContent = 'Enviando acuse...';
+        el.acuseFeedback.style.display = 'none';
+
+        try {
+          var res = await fetch(apiUrl('/api/instrucciones/' + encodeURIComponent(id) + '/acuse'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              estado: 'recibida',
+              camara: 'movil-portador',
+              ts: nowIsoChile()
+            })
+          });
+          if (!res.ok) {
+            var errText = await res.text();
+            throw new Error('HTTP ' + res.status + (errText ? ' — ' + errText.slice(0, 120) : ''));
+          }
+          confirmedInstruccionIds[id] = true;
+          currentInstruccion.estado = 'recibida';
+          renderInstruccion(currentInstruccion);
+          el.acuseFeedback.textContent = 'Acuse confirmado para instrucción ' + id + '.';
+          el.acuseFeedback.className = 'feedback ok';
+          el.acuseFeedback.style.display = 'block';
+          vibrar([100, 50, 100]);
+          addHistory('instruccion', 'Acuse confirmado (' + id + ')', nowIsoChile());
+        } catch (e) {
+          el.btnAcuse.disabled = false;
+          el.btnAcuse.textContent = 'Confirmar Acuse';
+          el.acuseFeedback.textContent = 'Error enviando acuse: ' + e.message;
+          el.acuseFeedback.className = 'feedback err';
+          el.acuseFeedback.style.display = 'block';
+        }
+      });
+
+      el.btnTestLocal.addEventListener('click', function () {
+        var fake = {
+          tipo: 'alerta',
+          codigo: 'EPP_CASCO_LOCAL',
+          zona: 'Z-B',
+          severidad: 'alta',
+          mensaje: 'Alerta local de prueba: trabajador sin casco cerca de escalera en zona Z-B.',
+          destinatarios: [selectedRole],
+          ts: nowIsoChile()
+        };
+        showAlerta(fake, true);
+        addHistory('alerta', '[LOCAL] ' + fake.zona + ' · ' + fake.codigo, fake.ts);
+      });
+
+      el.btnSync.addEventListener('click', function () {
+        var ok = sendWs({ tipo: 'sync' });
+        addHistory('sistema', ok ? 'Sync enviado al servidor' : 'Sin conexión WS para sync', nowIsoChile());
+      });
+
+      el.btnReconnect.addEventListener('click', function () {
+        reconnectAttempt = 0;
+        connectWs();
+      });
+
+      // Inicio
+      initHardwareIndicators();
+      connectWs();
+    })();
+  </script>
+</body>
+</html>

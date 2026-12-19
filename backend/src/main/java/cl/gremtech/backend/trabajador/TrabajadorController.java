@@ -1,15 +1,7 @@
 package cl.gremtech.backend.trabajador;
 
 import cl.gremtech.backend.common.ContratoConstantes;
-import cl.gremtech.backend.common.EventoValidacionException;
-import cl.gremtech.backend.common.RecursoNoEncontradoException;
-import cl.gremtech.backend.common.ValidationFieldError;
-import com.google.zxing.BarcodeFormat;
-import com.google.zxing.WriterException;
-import com.google.zxing.client.j2se.MatrixToImageWriter;
-import com.google.zxing.common.BitMatrix;
-import com.google.zxing.qrcode.QRCodeWriter;
-import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -17,76 +9,79 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
 public class TrabajadorController {
 
-    private static final int QR_SIZE = 320;
-    private static final String ALCANCE_DEFAULT = "Demo Hack CChC 2026, sin grabación de video";
+    private static final String HEADER_QR_CONTENT = "X-QR-Content";
+    private static final String HEADER_CONSENTIMIENTO_VERSION = "X-Consentimiento-Version";
+    private static final String SVG_UTF8_MEDIA_TYPE = "image/svg+xml;charset=UTF-8";
+    private static final String CACHE_NO_STORE_VIGENTES = "no-store, no-cache, must-revalidate, max-age=0";
 
+    private final TrabajadorService trabajadorService;
+    private final QrCodeService qrCodeService;
+    private final ConsentimientoVisionSyncService visionSyncService;
+    private final QrConsultaService qrConsultaService;
     private final TrabajadorRepository trabajadorRepository;
 
-    public TrabajadorController(TrabajadorRepository trabajadorRepository) {
+    public TrabajadorController(
+            TrabajadorService trabajadorService,
+            QrCodeService qrCodeService,
+            ConsentimientoVisionSyncService visionSyncService,
+            QrConsultaService qrConsultaService,
+            TrabajadorRepository trabajadorRepository
+    ) {
+        this.trabajadorService = trabajadorService;
+        this.qrCodeService = qrCodeService;
+        this.visionSyncService = visionSyncService;
+        this.qrConsultaService = qrConsultaService;
         this.trabajadorRepository = trabajadorRepository;
     }
 
     @GetMapping("/trabajadores")
-    public List<TrabajadorResponse> listarTrabajadores() {
-        return trabajadorRepository.findAll(Sort.by(Sort.Direction.ASC, "id")).stream()
-                .map(TrabajadorResponse::fromEntity)
-                .toList();
+    public List<TrabajadorResponse> listarTrabajadores(
+            @RequestParam(required = false) Boolean consentimiento,
+            @RequestParam(required = false) String rol,
+            @RequestParam(required = false) String cuadrilla,
+            @RequestParam(required = false) String q
+    ) {
+        return trabajadorService.listar(consentimiento, rol, cuadrilla, q);
+    }
+
+    @GetMapping("/trabajadores/siguiente-id")
+    public Map<String, Object> previsualizarSiguienteId() {
+        return trabajadorService.previsualizarSiguienteId();
+    }
+
+    @GetMapping("/trabajadores/{id}")
+    public TrabajadorResponse obtenerTrabajador(@PathVariable String id) {
+        return trabajadorService.obtenerPorId(id);
     }
 
     @PostMapping("/trabajadores")
-    public ResponseEntity<TrabajadorResponse> crearTrabajador(@RequestBody CrearTrabajadorRequest request) {
-        List<ValidationFieldError> errores = new ArrayList<>();
-        if (request == null) {
-            errores.add(new ValidationFieldError("body", null, "El cuerpo de la solicitud es obligatorio"));
-            throw new EventoValidacionException(errores);
-        }
-        String id = request.id() == null ? null : request.id().trim();
-        String alias = request.alias() == null ? null : request.alias().trim();
-        String rol = request.rol() == null ? null : request.rol().trim();
-        String cuadrilla = (request.cuadrilla() == null || request.cuadrilla().isBlank())
-                ? null : request.cuadrilla().trim();
+    public ResponseEntity<TrabajadorResponse> crearTrabajador(
+            @RequestBody(required = false) CrearTrabajadorRequest request
+    ) {
+        TrabajadorResponse created = trabajadorService.crear(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
 
-        if (id == null || id.isBlank()) {
-            errores.add(new ValidationFieldError("id", request.id(), "El campo 'id' es obligatorio"));
-        }
-        if (alias == null || alias.isBlank()) {
-            errores.add(new ValidationFieldError("alias", request.alias(), "El campo 'alias' es obligatorio"));
-        }
-        if (rol == null || rol.isBlank() || !ContratoConstantes.ROLES_VALIDOS.contains(rol)) {
-            errores.add(new ValidationFieldError(
-                    "rol",
-                    request.rol(),
-                    "Rol invalido. Valores permitidos: " + ContratoConstantes.ROLES_VALIDOS
-            ));
-        }
-        if (!errores.isEmpty()) {
-            throw new EventoValidacionException("Error de validacion en trabajador", errores);
-        }
-
-        TrabajadorEntity entity = trabajadorRepository.findById(id).orElseGet(TrabajadorEntity::new);
-        entity.setId(id);
-        entity.setAlias(alias);
-        entity.setRol(rol);
-        entity.setCuadrilla(cuadrilla);
-
-        TrabajadorEntity saved = trabajadorRepository.save(entity);
-        return ResponseEntity.status(HttpStatus.CREATED).body(TrabajadorResponse.fromEntity(saved));
+    @PutMapping("/trabajadores/{id}")
+    public TrabajadorResponse actualizarTrabajador(
+            @PathVariable String id,
+            @RequestBody(required = false) ActualizarTrabajadorRequest request
+    ) {
+        return trabajadorService.actualizar(id, request);
     }
 
     @PostMapping("/trabajadores/{id}/consentimiento")
@@ -94,77 +89,120 @@ public class TrabajadorController {
             @PathVariable String id,
             @RequestBody(required = false) ConsentimientoRequest request
     ) {
-        TrabajadorEntity entity = trabajadorRepository.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Trabajador no encontrado: " + id));
-
-        String firmadoPor = (request != null && request.firmadoPor() != null && !request.firmadoPor().isBlank())
-                ? request.firmadoPor().trim()
-                : (entity.getAlias() != null && !entity.getAlias().isBlank() ? entity.getAlias() : id);
-
-        String alcance = (request != null && request.alcance() != null && !request.alcance().isBlank())
-                ? request.alcance().trim()
-                : ALCANCE_DEFAULT;
-
-        LocalDate fecha;
-        if (request != null && request.fecha() != null && !request.fecha().isBlank()) {
-            try {
-                fecha = LocalDate.parse(request.fecha().trim());
-            } catch (DateTimeParseException ex) {
-                throw new EventoValidacionException(
-                        "Fecha de consentimiento invalida",
-                        List.of(new ValidationFieldError("fecha", request.fecha(), "Debe tener formato YYYY-MM-DD"))
-                );
-            }
-        } else {
-            fecha = LocalDate.now(ContratoConstantes.ZONA_CHILE);
-        }
-
-        entity.setConsentimiento(true);
-        entity.setFirmadoPor(firmadoPor);
-        entity.setAlcanceConsentimiento(alcance);
-        entity.setFechaConsentimiento(fecha);
-        entity.setRevocadoEn(null);
-
-        TrabajadorEntity saved = trabajadorRepository.save(entity);
-        return TrabajadorResponse.fromEntity(saved);
+        return trabajadorService.registrarConsentimiento(id, request);
     }
 
     @DeleteMapping("/trabajadores/{id}/consentimiento")
-    public TrabajadorResponse revocarConsentimiento(@PathVariable String id) {
-        TrabajadorEntity entity = trabajadorRepository.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Trabajador no encontrado: " + id));
+    public TrabajadorResponse revocarConsentimiento(
+            @PathVariable String id,
+            @RequestBody(required = false) RevocarConsentimientoRequest body,
+            @RequestParam(required = false) String motivo,
+            @RequestParam(required = false, name = "revocado_por") String revocadoPor
+    ) {
+        String motivoEfectivo = firstNonBlank(body == null ? null : body.motivo(), motivo);
+        String revocadoPorEfectivo = firstNonBlank(body == null ? null : body.revocadoPor(), revocadoPor);
+        return trabajadorService.revocarConsentimiento(
+                id,
+                new RevocarConsentimientoRequest(motivoEfectivo, revocadoPorEfectivo)
+        );
+    }
 
-        entity.setConsentimiento(false);
-        entity.setRevocadoEn(OffsetDateTime.now(ContratoConstantes.ZONA_CHILE));
-
-        TrabajadorEntity saved = trabajadorRepository.save(entity);
-        return TrabajadorResponse.fromEntity(saved);
+    @GetMapping("/trabajadores/{id}/consentimiento/historial")
+    public List<ConsentimientoHistorialResponse> obtenerHistorialConsentimiento(@PathVariable String id) {
+        return trabajadorService.obtenerHistorialConsentimiento(id);
     }
 
     @GetMapping(value = "/trabajadores/{id}/qr", produces = MediaType.IMAGE_PNG_VALUE)
-    public ResponseEntity<byte[]> obtenerQr(@PathVariable String id) {
-        if (!trabajadorRepository.existsById(id)) {
-            throw new RecursoNoEncontradoException("Trabajador no encontrado: " + id);
-        }
-        String contenido = "TRAB:" + id;
-        try {
-            QRCodeWriter writer = new QRCodeWriter();
-            BitMatrix matrix = writer.encode(contenido, BarcodeFormat.QR_CODE, QR_SIZE, QR_SIZE);
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            MatrixToImageWriter.writeToStream(matrix, "PNG", output);
-            return ResponseEntity.ok()
-                    .contentType(MediaType.IMAGE_PNG)
-                    .body(output.toByteArray());
-        } catch (WriterException | IOException ex) {
-            throw new IllegalStateException("No se pudo generar el codigo QR para " + id, ex);
-        }
+    public ResponseEntity<byte[]> obtenerQr(
+            @PathVariable String id,
+            @RequestParam(required = false) Integer size
+    ) {
+        TrabajadorEntity entity = trabajadorService.obtenerEntidadPorId(id);
+        int validatedSize = qrCodeService.validarTamano(size);
+        String contenido = ContratoConstantes.QR_PREFIJO_TRABAJADOR + entity.getId();
+        byte[] pngBytes = qrCodeService.generarQrPng(contenido, validatedSize);
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .header(HEADER_QR_CONTENT, contenido)
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
+                .body(pngBytes);
+    }
+
+    @GetMapping(value = "/trabajadores/{id}/qr/etiqueta", produces = SVG_UTF8_MEDIA_TYPE)
+    public ResponseEntity<String> obtenerEtiquetaQr(@PathVariable String id) {
+        TrabajadorEntity entity = trabajadorService.obtenerEntidadPorId(id);
+        String contenido = ContratoConstantes.QR_PREFIJO_TRABAJADOR + entity.getId();
+        String svg = qrCodeService.generarEtiquetaCascoSvg(entity);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_TYPE, SVG_UTF8_MEDIA_TYPE)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"qr-" + entity.getId() + ".svg\"")
+                .header(HEADER_QR_CONTENT, contenido)
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(svg);
     }
 
     @GetMapping("/consentimientos/vigentes")
-    public ConsentimientosVigentesResponse obtenerConsentimientosVigentes() {
-        List<String> codigos = trabajadorRepository.findByConsentimientoTrueOrderByIdAsc().stream()
-                .map(t -> "TRAB:" + t.getId())
+    public ResponseEntity<Object> obtenerConsentimientosVigentes(
+            @RequestParam(name = "incluir_detalle", defaultValue = "false") boolean incluirDetalle,
+            @RequestParam(required = false) String camara,
+            @RequestHeader(value = "X-Camara", required = false) String camaraHeader
+    ) {
+        String camaraEfectiva = firstNonBlank(camara, camaraHeader);
+        long version = visionSyncService.registrarPoll(camaraEfectiva);
+
+        String ts = ContratoConstantes.nowIso();
+        if (!incluirDetalle) {
+            List<String> codigos = trabajadorService.obtenerCodigosVigentes();
+            String etag = visionSyncService.generarEtag(version, codigos);
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CACHE_CONTROL, CACHE_NO_STORE_VIGENTES)
+                    .header(HttpHeaders.PRAGMA, "no-cache")
+                    .header(HEADER_CONSENTIMIENTO_VERSION, Long.toString(version))
+                    .header(HttpHeaders.ETAG, etag)
+                    .body(new ConsentimientosVigentesResponse(ts, codigos));
+        }
+
+        List<TrabajadorEntity> entidades = trabajadorService.obtenerEntidadesVigentes();
+        List<String> codigos = entidades.stream()
+                .map(t -> ContratoConstantes.QR_PREFIJO_TRABAJADOR + t.getId())
                 .toList();
-        return new ConsentimientosVigentesResponse(ContratoConstantes.nowIso(), codigos);
+        List<ConsentimientosVigentesDetalleResponse.TrabajadorVigenteDto> trabajadores = entidades.stream()
+                .map(ConsentimientosVigentesDetalleResponse.TrabajadorVigenteDto::fromEntity)
+                .toList();
+        String etag = visionSyncService.generarEtag(version, codigos);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, CACHE_NO_STORE_VIGENTES)
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .header(HEADER_CONSENTIMIENTO_VERSION, Long.toString(version))
+                .header(HttpHeaders.ETAG, etag)
+                .body(new ConsentimientosVigentesDetalleResponse(ts, version, codigos, trabajadores));
+    }
+
+    @GetMapping("/consentimientos/estado-vision")
+    public Map<String, Object> obtenerEstadoVision() {
+        long totalRegistrados = trabajadorRepository.count();
+        long totalVigentes = trabajadorRepository.countByConsentimientoTrue();
+        long totalRevocados = trabajadorRepository.countByConsentimientoFalseAndRevocadoEnIsNotNull();
+        return visionSyncService.obtenerEstadoVision(totalRegistrados, totalVigentes, totalRevocados);
+    }
+
+    @GetMapping("/qr/consultar")
+    public Map<String, Object> consultarQr(@RequestParam(required = false) String codigo) {
+        return qrConsultaService.consultar(codigo);
+    }
+
+    @PostMapping("/qr/consultar-lote")
+    public Map<String, Object> consultarQrLote(@RequestBody(required = false) QrConsultaLoteRequest request) {
+        return qrConsultaService.consultarLote(request == null ? null : request.codigos());
+    }
+
+    private String firstNonBlank(String primary, String fallback) {
+        if (primary != null && !primary.isBlank()) {
+            return primary.trim();
+        }
+        if (fallback != null && !fallback.isBlank()) {
+            return fallback.trim();
+        }
+        return null;
     }
 }
