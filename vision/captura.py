@@ -43,6 +43,7 @@ class Captura:
         self.fps_fuente = self.cap.get(cv2.CAP_PROP_FPS)
 
         self._cuadro = None
+        self._lock = threading.Lock()
         self._nuevo = threading.Event()
         self._activo = True
         self._hilo = None
@@ -56,7 +57,8 @@ class Captura:
             if not ok:
                 time.sleep(0.01)
                 continue
-            self._cuadro = cuadro
+            with self._lock:
+                self._cuadro = cuadro
             self._nuevo.set()
 
     def leer(self):
@@ -64,10 +66,17 @@ class Captura:
         if self.tipo == "video":
             ok, cuadro = self.cap.read()
             return cuadro if ok else None
-        if not self._nuevo.wait(timeout=5):
-            return None
-        self._nuevo.clear()
-        return self._cuadro
+        fin = time.monotonic() + 5
+        while True:
+            # Se entrega y se suelta: la captura no se queda con una copia sin censurar.
+            with self._lock:
+                cuadro, self._cuadro = self._cuadro, None
+            if cuadro is not None:
+                return cuadro
+            restante = fin - time.monotonic()
+            if restante <= 0 or not self._nuevo.wait(restante):
+                return None
+            self._nuevo.clear()
 
     def cerrar(self) -> None:
         self._activo = False

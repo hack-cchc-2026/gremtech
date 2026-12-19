@@ -5,6 +5,7 @@ Funciones puras sobre cajas (x1, y1, x2, y2) en píxeles: no dependen del modelo
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 
 # Tabla "Objetos de la demo" de docs/contrato.md
@@ -74,10 +75,12 @@ class Estado:
 
     zona: str | None = None
     trabajador_por_track: dict[int, str] = field(default_factory=dict)
+    qr_visto: dict[int, float] = field(default_factory=dict)  # track -> última lectura de su TRAB (monotonic)
     peligros_qr: set[str] = field(default_factory=set)
     _bloque: tuple | None = None  # (zona, hora) a la que pertenecen los peligros por QR
 
-    def aplicar_qr(self, lecturas, personas, hora: int, clasificar) -> None:
+    def aplicar_qr(self, lecturas, personas, hora: int, clasificar, t: float | None = None) -> None:
+        t = time.monotonic() if t is None else t
         bloque = (self.zona, hora)
         if bloque != self._bloque:
             self.peligros_qr.clear()
@@ -96,12 +99,16 @@ class Estado:
                 p = persona_del_qr(lectura.centro, personas)
                 if p is not None and p.track is not None:
                     self.trabajador_por_track[p.track] = valor
+                    self.qr_visto[p.track] = t
             elif tipo == "peligro":
                 self.peligros_qr.add(valor)
 
 
-def evaluar_personas(detecciones, estado: Estado) -> tuple[list[dict], list[dict]]:
-    """Devuelve (personas, peligros) con los campos del contrato."""
+def evaluar_personas(detecciones, estado: Estado, liberados=frozenset()) -> tuple[list[dict], list[dict]]:
+    """Devuelve (personas, peligros) con los campos del contrato.
+
+    `liberados`: tracks que la censura deja nítidos; solo ellos llevan consentimiento=true.
+    """
     personas = [d for d in detecciones if d.clase == "person" and d.track is not None]
     cascos = [d.caja for d in detecciones if d.clase == "hard hat"]
     chalecos = [d.caja for d in detecciones if d.clase == "safety vest"]
@@ -114,7 +121,7 @@ def evaluar_personas(detecciones, estado: Estado) -> tuple[list[dict], list[dict
                 "track": p.track,
                 "trabajador": estado.trabajador_por_track.get(p.track),
                 "rol": None,  # vendrá de la ficha del trabajador en el backend
-                "consentimiento": False,  # vendrá de /api/consentimientos/vigentes
+                "consentimiento": p.track in liberados,
                 "casco": tiene_casco(p.caja, cascos),
                 "color_casco": None,
                 "chaleco": tiene_chaleco(p.caja, chalecos),

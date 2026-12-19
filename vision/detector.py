@@ -3,19 +3,15 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 # Nunca instalar paquetes por cuenta propia (ultralytics lo intenta, p. ej. con `lap`).
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 
-import torch  # noqa: E402
-from ultralytics import YOLOWorld  # noqa: E402
-from ultralytics.trackers.utils import matching  # noqa: E402
-from ultralytics.utils import SETTINGS  # noqa: E402
-
 CLASES = ["person", "hard hat", "safety vest", "ladder", "chair", "wooden planks", "bricks", "box"]
 CONF = 0.25
+IOU_MISMA = 0.3  # una caja seguida y una cruda son la misma detección si su IoU supera esto
 
 
 @dataclass
@@ -26,8 +22,44 @@ class Deteccion:
     track: int | None = None
 
 
+def iou(a, b) -> float:
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def fusionar(crudas: list[Deteccion], seguidas: list[Deteccion]) -> list[Deteccion]:
+    """Une las detecciones del modelo con las que devolvió ByteTrack.
+
+    ByteTrack saca del resultado lo que aún no confirma (por ejemplo, una persona que
+    recién aparece). Para la censura toda persona cuenta, así que cada detección cruda
+    se conserva: si calza con una seguida de la misma clase toma su `track` (uno a uno,
+    por mayor IoU) y, si no, queda con `track=None`.
+    """
+    pares = sorted(
+        ((iou(c.caja, s.caja), i, j) for i, c in enumerate(crudas) for j, s in enumerate(seguidas) if c.clase == s.clase),
+        reverse=True,
+    )
+    track_de = {}
+    usadas = set()
+    for valor, i, j in pares:
+        if valor < IOU_MISMA:
+            break
+        if i in track_de or j in usadas:
+            continue
+        track_de[i] = seguidas[j].track
+        usadas.add(j)
+    salida = [replace(c, track=track_de.get(i)) for i, c in enumerate(crudas)]
+    salida += [s for j, s in enumerate(seguidas) if j not in usadas]
+    return salida
+
+
 def _sin_lap() -> None:
     """Si `lap` no está instalado, ByteTrack usa el solver en NumPy de ultralytics."""
+    from ultralytics.trackers.utils import matching
+
     try:
         import lap  # noqa: F401
     except ImportError:
@@ -46,13 +78,30 @@ def _pesos_clip_locales(modelo: Path) -> None:
     bajaría CLIP (350 MB) dentro del repo. Se cambia solo en memoria, sin tocar
     el archivo de configuración del usuario.
     """
+    from ultralytics.utils import SETTINGS
+
     pesos = modelo.parent / "weights"
     if (pesos / "clip").is_dir():
         dict.update(SETTINGS, {"weights_dir": str(pesos)})
 
 
+def _a_detecciones(xyxy, clases, confs, ids, nombres) -> list[Deteccion]:
+    return [
+        Deteccion(
+            clase=nombres[int(c)],
+            caja=tuple(float(v) for v in caja),
+            conf=float(cf),
+            track=None if t is None else int(t),
+        )
+        for caja, c, cf, t in zip(xyxy, clases, confs, ids)
+    ]
+
+
 class Detector:
     def __init__(self, modelo: str, imgsz: int = 640):
+        import torch
+        from ultralytics import YOLOWorld
+
         ruta = Path(modelo)
         if not ruta.is_file():
             raise FileNotFoundError(f"No existe el modelo {ruta}")
@@ -64,8 +113,22 @@ class Detector:
         self.imgsz = imgsz
         self.modelo = YOLOWorld(str(ruta))
         self.modelo.set_classes(CLASES)
+        self._crudas: list[Deteccion] = []
+        # Se registra antes que el callback del tracker, así ve las cajas antes de que las filtre.
+        self.modelo.add_callback("on_predict_postprocess_end", self._guardar_crudas)
+
+    def _guardar_crudas(self, predictor) -> None:
+        r = predictor.results[0]
+        b = r.boxes
+        if b is None or len(b) == 0:
+            self._crudas = []
+            return
+        self._crudas = _a_detecciones(
+            b.xyxy.cpu().numpy(), b.cls.cpu().numpy(), b.conf.cpu().numpy(), [None] * len(b), r.names
+        )
 
     def detectar(self, cuadro) -> list[Deteccion]:
+        self._crudas = []
         r = self.modelo.track(
             cuadro,
             persist=True,
@@ -77,18 +140,13 @@ class Detector:
             verbose=False,
         )[0]
         cajas = r.boxes
-        if cajas is None or len(cajas) == 0:
-            return []
-        xyxy = cajas.xyxy.cpu().numpy()
-        clases = cajas.cls.cpu().numpy().astype(int)
-        confs = cajas.conf.cpu().numpy()
-        ids = cajas.id.cpu().numpy().astype(int) if cajas.id is not None else [None] * len(cajas)
-        return [
-            Deteccion(
-                clase=r.names[c],
-                caja=tuple(float(v) for v in caja),
-                conf=float(cf),
-                track=None if t is None else int(t),
+        seguidas = []
+        if cajas is not None and len(cajas) > 0 and cajas.id is not None:
+            seguidas = _a_detecciones(
+                cajas.xyxy.cpu().numpy(),
+                cajas.cls.cpu().numpy(),
+                cajas.conf.cpu().numpy(),
+                cajas.id.cpu().numpy(),
+                r.names,
             )
-            for caja, c, cf, t in zip(xyxy, clases, confs, ids)
-        ]
+        return fusionar(self._crudas, seguidas)

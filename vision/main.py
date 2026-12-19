@@ -1,8 +1,9 @@
-"""Agente de terreno: cámara -> YOLO-World + ByteTrack + QR -> evento `observacion`.
+"""Agente de terreno: cámara -> YOLO-World + ByteTrack + QR -> censura -> evento `observacion`.
 
 Uso:
+    $env:VISION_MODELO = "C:\\ruta\\a\\yolov8s-worldv2.pt"
     python vision/main.py --fuente 0 --mostrar
-    python vision/main.py --fuente obra.mp4 --salida eventos.jsonl
+    python vision/main.py --fuente obra.mp4 --modelo C:\\ruta\\modelo.pt --salida eventos.jsonl
 """
 
 from __future__ import annotations
@@ -14,13 +15,13 @@ import time
 
 import cv2
 
+import censura
 import evento
 import qr
 import reglas
 from captura import Captura
+from consentimientos import Consentimientos
 from detector import Detector
-
-MODELO_POR_DEFECTO = r"C:\Users\Dacier\Documents\Dev_CChC\raw_gremtech\modelos\yolov8s-worldv2.pt"
 
 COLORES = {"person": (0, 200, 0), "hard hat": (0, 220, 255), "safety vest": (0, 140, 255)}
 COLOR_PELIGRO = (0, 0, 255)
@@ -29,11 +30,14 @@ COLOR_PELIGRO = (0, 0, 255)
 def argumentos(argv=None):
     p = argparse.ArgumentParser(description="Agente de terreno Gremtech")
     p.add_argument("--fuente", default="0", help="Índice de webcam (0, 1, ...) o ruta a un video")
-    p.add_argument("--modelo", default=os.environ.get("VISION_MODELO", MODELO_POR_DEFECTO))
+    p.add_argument("--modelo", default=os.environ.get("VISION_MODELO"), help="Pesos .pt de YOLO-World (o VISION_MODELO)")
     p.add_argument("--imgsz", type=int, default=640)
     p.add_argument("--mostrar", action="store_true", help="Ventana con recuadros (q o Esc para salir)")
     p.add_argument("--salida", help="Archivo .jsonl para los eventos; si no se indica, se imprimen")
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if not args.modelo:
+        p.error("falta el modelo: usa --modelo C:\\ruta\\yolov8s-worldv2.pt o define la variable VISION_MODELO")
+    return args
 
 
 def log(msg: str) -> None:
@@ -41,23 +45,59 @@ def log(msg: str) -> None:
     print(f"[vision] {msg}", file=sys.stderr, flush=True)
 
 
-def dibujar(cuadro, detecciones, personas, zona, fps):
+class Proceso:
+    """Un cuadro entra sin censura y sale censurado; el original no sale de `procesar`."""
+
+    def __init__(self, detector: Detector, consentimientos: Consentimientos, censor: censura.Censor):
+        self.detector = detector
+        self.consentimientos = consentimientos
+        self.censor = censor
+        self.lector = qr.LectorQR()
+        self.estado = reglas.Estado()
+
+    def procesar(self, cuadro):
+        t = time.monotonic()
+        detecciones = self.detector.detectar(cuadro)
+        personas_det = [d for d in detecciones if d.clase == "person"]
+        # El QR del casco se lee antes de pixelar: queda dentro del recuadro de la persona.
+        self.estado.aplicar_qr(self.lector.leer(cuadro), personas_det, evento.ahora().hour, qr.clasificar, t)
+        decision = self.censor.decidir(
+            detecciones, self.estado.trabajador_por_track, self.estado.qr_visto, self.consentimientos.vigentes(), t
+        )
+        # Sobre el mismo arreglo: desde aquí no queda una versión sin censura en memoria
+        # (ultralytics y la captura apuntan a este mismo arreglo, no a una copia).
+        censura.pixelar(cuadro, decision.cajas)
+        personas, peligros = reglas.evaluar_personas(detecciones, self.estado, decision.liberados)
+        return cuadro, detecciones, personas, peligros, decision
+
+
+def dibujar(cuadro, detecciones, personas, decision, zona, fps):
     por_track = {p["track"]: p for p in personas}
     for d in detecciones:
         x1, y1, x2, y2 = map(int, d.caja)
-        if d.clase == "person" and d.track in por_track:
-            p = por_track[d.track]
-            ok = p["casco"] and p["chaleco"]
-            color = (0, 200, 0) if ok else (0, 0, 255)
-            texto = f"#{d.track} {p['trabajador'] or '?'} casco:{'si' if p['casco'] else 'no'} chaleco:{'si' if p['chaleco'] else 'no'}"
-            if p["cerca_de"]:
-                texto += " cerca:" + ",".join(p["cerca_de"])
+        if d.clase == "person":
+            p = por_track.get(d.track)
+            if p is None:  # sin número de seguimiento
+                color, texto = (0, 0, 255), "censurada"
+            else:
+                ok = p["casco"] and p["chaleco"]
+                color = (0, 200, 0) if ok else (0, 0, 255)
+                # Solo una persona liberada muestra su código de trabajador.
+                quien = p["trabajador"] if p["consentimiento"] else "censurada"
+                texto = f"#{d.track} {quien} casco:{'si' if p['casco'] else 'no'} chaleco:{'si' if p['chaleco'] else 'no'}"
+                if p["cerca_de"]:
+                    texto += " cerca:" + ",".join(p["cerca_de"])
         else:
             color = COLORES.get(d.clase, COLOR_PELIGRO)
             texto = f"{d.clase} {d.conf:.2f}"
         cv2.rectangle(cuadro, (x1, y1), (x2, y2), color, 2)
         cv2.putText(cuadro, texto, (x1, max(15, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv2.LINE_AA)
-    cv2.putText(cuadro, f"zona {zona or '-'}  {fps:.1f} fps", (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
+    lineas = [
+        f"zona {zona or '-'}  {fps:.1f} fps",
+        f"censuradas {decision.censuradas}  liberadas {decision.liberadas}",
+    ]
+    for i, linea in enumerate(lineas):
+        cv2.putText(cuadro, linea, (10, 28 + 30 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
 
 
 def main(argv=None) -> int:
@@ -66,9 +106,11 @@ def main(argv=None) -> int:
     log(f"modelo {args.modelo} en {detector.device}, imgsz {args.imgsz}")
     captura = Captura(args.fuente)
     log(f"fuente {args.fuente} ({captura.tipo}) a {captura.ancho}x{captura.alto}, {captura.fps_fuente:.0f} fps")
+    consentimientos = Consentimientos().iniciar()
+    censor = censura.Censor()
+    log(f"consentimientos desde {consentimientos.url} cada {consentimientos.intervalo_s:.0f} s; margen de censura {censor.margen:.0%}")
 
-    lector = qr.LectorQR()
-    estado = reglas.Estado()
+    proceso = Proceso(detector, consentimientos, censor)
     emisor = evento.Emisor(args.salida)
 
     fps = 0.0
@@ -79,11 +121,7 @@ def main(argv=None) -> int:
             cuadro = captura.leer()
             if cuadro is None:
                 break
-
-            detecciones = detector.detectar(cuadro)
-            personas_det = [d for d in detecciones if d.clase == "person"]
-            estado.aplicar_qr(lector.leer(cuadro), personas_det, evento.ahora().hour, qr.clasificar)
-            personas, peligros = reglas.evaluar_personas(detecciones, estado)
+            cuadro, detecciones, personas, peligros, decision = proceso.procesar(cuadro)
 
             t = time.perf_counter()
             instantaneo = 1.0 / max(t - t_prev, 1e-6)
@@ -91,11 +129,11 @@ def main(argv=None) -> int:
             t_prev = t
             cuadros += 1
 
-            ev = evento.construir(fuente=captura.tipo, zona=estado.zona, fps=fps, personas=personas, peligros=peligros)
+            ev = evento.construir(fuente=captura.tipo, zona=proceso.estado.zona, fps=fps, personas=personas, peligros=peligros)
             emisor.quizas_emitir(ev)
 
             if args.mostrar:
-                dibujar(cuadro, detecciones, personas, estado.zona, fps)
+                dibujar(cuadro, detecciones, personas, decision, proceso.estado.zona, fps)
                 cv2.imshow("Gremtech vision", cuadro)
                 if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
                     break
@@ -105,6 +143,7 @@ def main(argv=None) -> int:
         total = time.perf_counter() - t_inicio
         if cuadros:
             log(f"{cuadros} cuadros en {total:.1f} s: {cuadros / total:.1f} fps promedio")
+        consentimientos.detener()
         captura.cerrar()
         emisor.cerrar()
         if args.mostrar:
