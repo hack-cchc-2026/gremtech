@@ -163,7 +163,8 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
       {page !== 'home' && page !== 'welcome' && <section className="content">
         {page === 'area' && <ObraDesdeArriba area={backend.area} receivedAt={backend.areaReceivedAt}
           cells={backend.cells} zones={zones} connected={connected} instruction={backend.instruction}
-          allowFallbackExample={!empresa} onLive={() => go('live')} go={go} destino={destino}/>}
+          allowFallbackExample={!empresa} onLive={() => go('live')} go={go} destino={destino}
+          alerts={backend.alerts} horaRiesgo={hour} onHoraRiesgo={setHour}/>}
         {page === 'agents' && <PanelAgentes messages={backend.agentMessages} historial={backend.agentHistory} connected={connected} go={go} destino={destino}/>}
         {page === 'risk' && <Slides id="risk" go={go} destino={destino} slides={[
           { id: 'zonas', titulo: 'Plano de riesgo', ayuda: 'Cada recinto es una zona del plan de trabajo. Es un esquema: no indica tamaño ni ubicación real. El color y la etiqueta muestran el nivel estimado para la hora elegida.',

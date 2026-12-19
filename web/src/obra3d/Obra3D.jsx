@@ -1,0 +1,115 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Box, ChevronRight, Radio, TriangleAlert } from 'lucide-react';
+import { Estado, Nivel } from '../Guia';
+import { nivelRiesgo } from '../mensajes.js';
+import { areaHazardName } from '../areaData';
+import { camaras, ubicarZonas } from './zonas3d';
+import { crearObra3D, webglDisponible } from './escena3d';
+import './obra-3d.css';
+
+const numero = (n, opciones) => Number.isFinite(n) ? n.toLocaleString('es-CL', opciones) : '—';
+const prob = n => numero(n, { maximumSignificantDigits: 3 });
+const horaDe = ts => typeof ts === 'string' && ts.length >= 16 ? ts.slice(11, 16) + ' h' : '';
+const fechaHora = ts => typeof ts === 'string' && ts.length >= 16 ? ts.slice(0, 10).split('-').reverse().join('-') + ' ' + ts.slice(11, 16) + ' h' : '';
+
+// Escena 3D simulada de la obra. Los niveles de riesgo y las alertas son los datos reales que llegan del backend
+// (o el ejemplo, cuando así se indica); el terreno, las máquinas y las personas son solo una representación.
+// `ejemplo`: el riesgo viene del ejemplo del motor. `observacionEjemplo`: lo observado desde arriba es de ejemplo.
+export default function Obra3D({ zonas, celdas, hora, alertas, ejemplo, observacionEjemplo = ejemplo, elegida, onElegir, onDetalle, onLive }) {
+  const caja = useRef(null), api = useRef(null), etiquetas = useRef(new Map()), elegir = useRef(onElegir);
+  elegir.current = id => elegirZona(id);
+  const [camara, setCamara] = useState('general');
+  const [sinWebgl, setSinWebgl] = useState(() => !webglDisponible());
+  const alertasReales = ejemplo ? [] : (Array.isArray(alertas) ? alertas : []);
+  const ubicadas = useMemo(() => ubicarZonas(zonas).map(z => {
+    const celda = (celdas || []).find(c => c.zona === z.id && c.hora === hora) || null;
+    return { ...z, celda, nivel: nivelRiesgo(celda?.indice), alertasZona: alertasReales.filter(a => a.zona === z.id) };
+  }), [zonas, celdas, hora, alertas, ejemplo]);
+  const actual = ubicadas.find(z => z.id === elegida) || null;
+  const hayRiesgo = (celdas || []).some(c => c.hora === hora);
+
+  useEffect(() => {
+    if (sinWebgl || !caja.current) return;
+    let escena;
+    try {
+      escena = crearObra3D(caja.current, { onElegir: id => elegir.current?.(id),
+        movimientoReducido: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches });
+    } catch { setSinWebgl(true); return; }
+    api.current = escena;
+    return () => { escena.dispose(); api.current = null; };
+  }, [sinWebgl]);
+  useEffect(() => {
+    api.current?.setZonas(ubicadas.map(({ id, name, nivel, pos }) => ({ id, name, nivel, pos })));
+    api.current?.setEtiquetas(etiquetas.current);
+  }, [ubicadas, sinWebgl]);
+  useEffect(() => { api.current?.seleccionar(elegida || null); }, [elegida, ubicadas]);
+
+  function irA(id) { setCamara(id); api.current?.irACamara(id); }
+  // Al elegir una zona la cámara se acerca a ella; al soltarla vuelve a la cámara elegida.
+  function elegirZona(id) {
+    onElegir(id);
+    if (id) { setCamara(''); api.current?.enfocar(id); } else irA(camara || 'general');
+  }
+  const camaraActual = camaras.find(c => c.id === camara);
+  const fuente = ejemplo ? 'Riesgo: datos de ejemplo, no la obra en vivo'
+    : hayRiesgo ? `Riesgo estimado por el motor Monte Carlo · ${hora}:00` : `Sin estimación del motor para las ${hora}:00`;
+
+  return <div className="obra3d">
+    <div className="obra3dbarra">
+      <div className="obra3dcamaras" role="group" aria-label="Cámaras virtuales de la escena">
+        {camaras.map(c => <button key={c.id} type="button" aria-pressed={camara === c.id} onClick={() => irA(c.id)}>
+          {c.id !== 'general' && <Box size={15} aria-hidden="true"/>}{c.etiqueta}</button>)}
+      </div>
+      <button type="button" className="obra3dvivo" onClick={onLive}><span className="obra3dpunto" aria-hidden="true"/><Radio size={17} aria-hidden="true"/>Abrir En vivo<small>cámara real</small></button>
+    </div>
+
+    <div className="obra3descenario">
+      <div className="obra3dlienzo">
+        {sinWebgl ? <Estado tono="error" titulo="Este navegador no puede mostrar la vista 3D">Usa la lista de zonas (pantalla siguiente): tiene los mismos datos.</Estado>
+          : <div ref={caja} className="obra3dcanvasbox" role="img" aria-label={'Representación 3D simulada de la obra. ' + (camaraActual?.descripcion || '')}/>}
+        <span className="obra3dsimulada"><Box size={14} aria-hidden="true"/>Representación 3D simulada</span>
+        <span className={'obra3dfuente' + (ejemplo ? ' ejemplo' : hayRiesgo ? '' : ' vacia')} role="status">{fuente}</span>
+        {!sinWebgl && <div className="obra3detiquetas">{ubicadas.map(z => <button key={z.id} type="button" ref={el => el ? etiquetas.current.set(z.id, el) : etiquetas.current.delete(z.id)}
+          className={'obra3detiqueta nivel3d-' + (z.nivel || 'sin')} aria-pressed={z.id === elegida} onClick={() => elegirZona(z.id)}
+          aria-label={`${z.name}: ${z.nivel ? 'riesgo ' + z.nivel : 'sin medición'}${z.alertasZona.length ? ', ' + z.alertasZona.length + ' alertas' : ''}`}>
+          <b>{z.id}</b><span>{z.nivel ? 'Riesgo ' + z.nivel : 'Sin medición'}</span>
+          {z.alertasZona.length > 0 && <em><TriangleAlert size={12} aria-hidden="true"/>{z.alertasZona.length}</em>}</button>)}</div>}
+        {!sinWebgl && <p className="obra3dayuda" aria-hidden="true">Arrastra para girar · rueda o pellizco para acercar · toca una zona</p>}
+      </div>
+      <p className="obra3dcamaratexto">{camaraActual ? <><strong>{camaraActual.etiqueta}:</strong> {camaraActual.descripcion}</> : actual && <><strong>Zona {actual.id} enfocada.</strong></>} Máquinas, personas y edificio son simulados; la posición de cada zona es ilustrativa, no el plano real.</p>
+    </div>
+
+    <div className="obra3dpanel" role="region" aria-label="Detalle de la zona" aria-live="polite">
+      {!ubicadas.length ? <Estado titulo="Todavía no hay zonas">Aparecerán cuando se cargue el plan de la obra. Mientras tanto la escena muestra solo la obra simulada.</Estado>
+        : !actual ? <>
+          <h3>Elige una zona</h3>
+          <p className="obra3dnota">Toca un recuadro o una etiqueta en la escena, o elige aquí.</p>
+          <ul className="obra3dlista">{ubicadas.map(z => <li key={z.id}><button type="button" onClick={() => elegirZona(z.id)}>
+            <span><b>{z.id}</b> {z.name}</span><Nivel indice={z.celda?.indice} corto/>{z.alertasZona.length > 0 && <em>{z.alertasZona.length} alerta{z.alertasZona.length === 1 ? '' : 's'}</em>}</button></li>)}</ul>
+        </> : <>
+          <div className="obra3dtitulo"><div><small>{actual.id}</small><h3>{actual.name}</h3></div><button type="button" className="obra3dcerrar" onClick={() => elegirZona('')} aria-label="Volver a la lista de zonas">×</button></div>
+          <Nivel indice={actual.celda?.indice}/>
+          {actual.celda ? <dl className="obra3ddatos">
+            <div><dt>Índice de riesgo · {hora}:00</dt><dd>{numero(actual.celda.indice, { maximumFractionDigits: 2 })}</dd></div>
+            <div><dt>Probabilidad de incidente</dt><dd>{prob(actual.celda.prob)}{Array.isArray(actual.celda.ic95) && <small>IC 95 %: {prob(actual.celda.ic95[0])} a {prob(actual.celda.ic95[1])}</small>}</dd></div>
+            {Number.isFinite(actual.celda.prob_caida) && <div><dt>Caída</dt><dd>{prob(actual.celda.prob_caida)}</dd></div>}
+            {Number.isFinite(actual.celda.prob_golpe) && <div><dt>Golpe</dt><dd>{prob(actual.celda.prob_golpe)}</dd></div>}
+            {Number.isFinite(actual.celda.personas) && <div><dt>Personas en el plan</dt><dd>{actual.celda.personas}</dd></div>}
+          </dl> : <p className="obra3dnota">El motor no tiene una estimación de esta zona para las {hora}:00.</p>}
+          <h4>Observado desde arriba</h4>
+          {actual.observation ? <p className="obra3dnota">{Number.isFinite(actual.observation.personas) ? actual.observation.personas + (actual.observation.personas === 1 ? ' persona' : ' personas') : 'Personas sin dato'}
+            {Object.keys(actual.observation.maquinaria || {}).length > 0 && ' · ' + Object.entries(actual.observation.maquinaria).map(([k, v]) => areaHazardName(k) + ' (' + v + ')').join(', ')}
+            {actual.observation.peligros?.length > 0 && ' · Peligros: ' + actual.observation.peligros.map(areaHazardName).join(', ')}
+            {actual.ts && <small> · {observacionEjemplo ? 'dato de ejemplo' : 'vista el ' + fechaHora(actual.ts)}</small>}</p>
+            : <p className="obra3dnota">La cámara superior todavía no informa esta zona.</p>}
+          <h4>Alertas de la zona</h4>
+          {ejemplo ? <p className="obra3dnota">Con datos de ejemplo no se muestran alertas reales.</p>
+            : actual.alertasZona.length ? <ul className="obra3dalertas">{actual.alertasZona.slice(0, 3).map(a => <li key={a.id} className={'sev-' + (a.severidad || 'sin')}>
+              <span>{a.mensaje || a.codigo || 'Alerta sin detalle'}</span><small>{[a.severidad && 'Severidad ' + a.severidad, horaDe(a.ts)].filter(Boolean).join(' · ')}</small></li>)}
+              {actual.alertasZona.length > 3 && <li className="obra3dmas">y {actual.alertasZona.length - 3} más en En vivo</li>}</ul>
+            : <p className="obra3dnota">Sin alertas registradas en esta zona.</p>}
+          <button type="button" className="secondary obra3ddetalle" onClick={() => onDetalle(actual.id)}>Ver detalle de la zona<ChevronRight size={16} aria-hidden="true"/></button>
+        </>}
+    </div>
+  </div>;
+}

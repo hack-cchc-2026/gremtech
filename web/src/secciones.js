@@ -4,7 +4,7 @@ import { Building2, LayoutDashboard, Map, MessagesSquare, Radio, Scale, Smartpho
 export const secciones = {
   home: { label: 'Inicio', icon: LayoutDashboard, resumen: 'Estado de la obra y tareas pendientes' },
   area: { label: 'Obra desde arriba', icon: Building2, resumen: 'Personas y maquinaria por zona',
-    intro: 'Mira cuántas personas y máquinas se observan en cada zona. Elige una zona para ver su detalle y saber si conviene inspeccionarla.',
+    intro: 'Recorre la obra en una escena 3D simulada y mira el riesgo y las alertas de cada zona. Elige una zona para ver su detalle y saber si conviene inspeccionarla.',
     siguiente: 'risk' },
   agents: { label: 'Agentes', icon: MessagesSquare, resumen: 'Conversación entre los asistentes digitales',
     intro: 'Los agentes son asistentes digitales. Uno mira la obra desde arriba y pide revisiones; el otro responde con lo que encuentra en terreno. Aquí puedes leer esa conversación.',

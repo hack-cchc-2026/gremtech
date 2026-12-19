@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { ClipboardList } from 'lucide-react';
 import areaExample from '../../docs/ejemplos/area.json';
 import riskExample from '../../docs/ejemplos/simular_respuesta.json';
@@ -8,16 +8,21 @@ import Slides from './Slides';
 import { areaHour, areaZones, areaRisk, areaHazardName } from './areaData';
 import './obra-desde-arriba.css';
 
+// La escena 3D se carga aparte para no pesar en las demás secciones.
+const Obra3D = lazy(() => import('./obra3d/Obra3D'));
+
 const fechaHora = ts => ts.slice(0, 10).split('-').reverse().join('-') + ' ' + ts.slice(11, 16) + ' h';
 const number = n => Number.isFinite(n) ? n.toLocaleString('es-CL', { maximumFractionDigits: 2 }) : '—';
 
-export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connected, instruction, onLive, go, destino, allowFallbackExample = true }) {
+export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connected, instruction, onLive, go, destino, allowFallbackExample = true, alerts = [], horaRiesgo = 11, onHoraRiesgo }) {
   const [mode, setMode] = useState('auto');
   const [selected, setSelected] = useState('');
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(timer); }, []);
   const example = mode === 'example' || (mode === 'auto' && !area && allowFallbackExample);
   const observation = example ? areaExample : area;
+  // En 3D el riesgo real del motor se usa aunque aún no haya observación desde arriba; el ejemplo solo si se pide o no hay nada.
+  const riesgoEjemplo = mode === 'example' || (example && !cells?.length);
   const rows = areaZones(observation, zones, example ? riskExample.celdas : cells);
   const current = rows.find(z => z.id === selected) || rows.find(z => z.observation?.detalle_suficiente === false) || rows.find(z => z.observation) || rows[0];
   const fresh = !example && connected && receivedAt && now - receivedAt < 15000;
@@ -30,6 +35,14 @@ export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connec
     aviso={inspect && <aside className="areainspection"><ClipboardList size={20} aria-hidden="true"/><div><strong>Te piden inspeccionar la zona {inspect.zona}</strong>
       <p>{inspect.motivo || inspect.mensaje_voz || 'Revisar la zona en terreno.'}</p></div><button type="button" onClick={onLive}>Ir a En vivo</button></aside>}
     slides={[
+    { id: 'escena', titulo: 'Obra en 3D', ayuda: 'Escena 3D simulada para orientarse: el edificio, las máquinas y las personas son una representación, y la posición de cada zona es ilustrativa. El color de cada zona y sus alertas sí son los datos que llegan del motor Monte Carlo y del backend' + (example ? ' (ahora, datos de ejemplo).' : '.'),
+      extra: <div className="obra3dfiltros">{onHoraRiesgo && <label className="areamode campohora">Hora<select value={horaRiesgo} onChange={e => onHoraRiesgo(Number(e.target.value))}>
+          {Array.from({ length: 10 }, (_, i) => <option key={i} value={i + 8}>{i + 8}:00</option>)}</select></label>}
+        <label className="areamode campohora">Datos<select value={mode} onChange={e => { setMode(e.target.value); setSelected(''); }}>
+          <option value="auto">Los más recientes</option><option value="example">De ejemplo</option></select></label></div>,
+      contenido: ir => <Suspense fallback={<Estado tono="cargando" titulo="Cargando la escena 3D"/>}>
+        <Obra3D zonas={rows} celdas={riesgoEjemplo ? riskExample.celdas : cells} hora={horaRiesgo} alertas={alerts} ejemplo={riesgoEjemplo} observacionEjemplo={example}
+          elegida={selected} onElegir={setSelected} onDetalle={id => { setSelected(id); ir('detalle'); }} onLive={onLive}/></Suspense> },
     { id: 'zonas', titulo: 'Elige una zona', ayuda: 'Cada tarjeta es una zona. Su posición en pantalla no corresponde a un plano. El color muestra el riesgo estimado ' + (example ? 'del ejemplo.' : 'para la hora observada.'),
       extra: <label className="areamode campohora">Datos<select value={mode} onChange={e => { setMode(e.target.value); setSelected(''); }}>
         <option value="auto">Los más recientes</option><option value="example">De ejemplo</option></select></label>,
