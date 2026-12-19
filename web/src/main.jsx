@@ -8,6 +8,9 @@ import alertExample from '../../docs/ejemplos/ws_alerta.json';
 import instructionExample from '../../docs/ejemplos/ws_instruccion.json';
 import './style.css';
 import './portada.css';
+import './panel.css';
+import './acceso.css';
+import PanelPrevencionista from './PanelPrevencionista';
 
 const pages = [
   ['live', 'En vivo', Radio], ['risk', 'Mapa de riesgo', Layers],
@@ -21,7 +24,7 @@ const pct = n => fmt(n * 100) + '%';
 const level = n => n >= 3 ? 'high' : n >= 1.5 ? 'medium' : 'low';
 const labels = { high: 'Alto', medium: 'Medio', low: 'Bajo' };
 function App() {
-  const [page, setPage] = useState('home');
+  const [page, setPage] = useState('welcome');
   const [zone, setZone] = useState('Z-B');
   const [hour, setHour] = useState(11);
   const [alerts, setAlerts] = useState([alertExample]);
@@ -63,13 +66,23 @@ function App() {
   }
   const titles = { home: 'Inicio', risk: 'Mapa de riesgo', live: 'Monitoreo en vivo', scenarios: 'Escenarios y recomendaciones', workers: 'Trabajadores y consentimiento', mobile: 'Vista del portador', prevention: 'Interfaz del prevencionista' };
   const go = id => { setPage(id); setNotice(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-  return <div className="shell">
+  return <div className={'shell appframe' + (page === 'welcome' ? ' welcomeview' : '')}>
     <aside className="brandrail">
-      <button className="railbrand" onClick={() => go('home')} aria-label="gremtech, ir al inicio">
+      <button className="railbrand" onClick={() => go('welcome')} aria-label="gremtech, ir a la entrada">
         <img src="/helmet.svg" alt=""/><span>gremtech</span>
       </button>
     </aside>
     <main>
+      {page === 'welcome' && <section className="welcome">
+        <div className="welcomeinner">
+          <div className="welcomekicker">GESTIÓN DE PREVENCIÓN</div>
+          <h1>Acceso a la obra</h1>
+          <p>Consulta el estado de la obra y las herramientas del prevencionista.</p>
+          <div className="companyline"><span>Empresa de ejemplo</span><strong>Obra de ejemplo</strong></div>
+          <button className="enterwork" onClick={() => go('home')}>Entrar a la obra <ChevronRight size={19}/></button>
+        </div>
+      </section>}
+      {page !== 'welcome' && <>
       <header className="topbar">
         <nav aria-label="Secciones de la aplicación">
           {[['home','Inicio'], ...pages.map(([id,label]) => [id,label]), ['prevention','Prevencionista']].map(([id,label]) =>
@@ -77,28 +90,9 @@ function App() {
         </nav>
         <span className="topstatus"><i/> Obra de ejemplo</span>
       </header>
-      {page === 'home' && <div className="home">
-        <section className="hero">
-          <div className="heroimage" aria-hidden="true"/>
-          <div className="heroshade"/>
-          <div className="herocopy">
-            <div className="herokicker"><span/> PREVENCIÓN EN CONSTRUCCIÓN</div>
-            <h1>Una obra más segura<br/>empieza aquí.</h1>
-            <p>Monitorea la obra, anticipa riesgos y coordina decisiones de prevención desde un solo lugar.</p>
-            <div className="heroactions">
-              <button className="heroprimary" onClick={() => go('prevention')}>Abrir interfaz del prevencionista <ChevronRight size={18}/></button>
-              <button className="herosecondary" onClick={() => go('live')}>Ver monitoreo</button>
-            </div>
-          </div>
-          <div className="herocaption">GREMTECH <span> / </span> OBRA DE EJEMPLO</div>
-        </section>
-        <section className="homebelow">
-          <div><div className="eyebrow">ACCESO DIRECTO</div><h2>Áreas de trabajo</h2></div>
-          <div className="quickgrid">{pages.filter(([id]) => id !== 'mobile').map(([id,label,Icon]) =>
-            <button className="quickcard" key={id} onClick={() => go(id)}><Icon size={22}/><strong>{label}</strong><ChevronRight size={18}/></button>)}</div>
-        </section>
-      </div>}
-      {page !== 'home' && <section className="content">
+      {(page === 'home' || page === 'prevention') && <PanelPrevencionista cells={cells} alerts={alerts} go={go}
+        recommendation={recommendation} openRisk={(z, h) => { setZone(z); setHour(h); go('risk'); }}/>}
+      {page !== 'home' && page !== 'prevention' && <section className="content">
         <div className="eyebrow">CENTRO DE OPERACIONES</div>
         <h1>{titles[page]}</h1>
         {page === 'prevention' && <>
@@ -172,6 +166,7 @@ function App() {
         </>}
         {notice && <p role="status" className="success">{notice}</p>}
       </section>}
+      </>}
     </main>
   </div>;
 }
