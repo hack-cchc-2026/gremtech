@@ -1,5 +1,6 @@
 package cl.gremtech.backend.common;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -59,6 +60,9 @@ public final class ContratoConstantes {
     public static final Pattern QR_ZONA_PATTERN = Pattern.compile("^ZONA:(Z-[A-Z0-9]+)$");
     public static final Pattern QR_PELIGRO_PATTERN = Pattern.compile("^(PELIGRO:[A-Z_]+|MAQ:[A-Z_]+)$");
     public static final Pattern RUT_CHILENO_PATTERN = Pattern.compile("^\\d{1,2}\\.?\\d{3}\\.?\\d{3}-[\\dkK]$");
+    public static final Pattern RUT_EMBEBIDO_PATTERN =
+            Pattern.compile("(?<!\\d)\\d{1,2}\\.?\\d{3}\\.?\\d{3}-[\\dkK](?!\\w)");
+    private static final Pattern ESPACIOS_REPETIDOS_PATTERN = Pattern.compile("\\s+");
 
     public static final ZoneOffset ZONA_CHILE = ZoneOffset.of("-03:00");
     public static final DateTimeFormatter ISO_FORMATTER =
@@ -89,8 +93,47 @@ public final class ContratoConstantes {
         return normalized.isEmpty() ? null : normalized;
     }
 
+    public static String normalizarEspacios(String texto) {
+        if (texto == null) {
+            return null;
+        }
+        String colapsado = ESPACIOS_REPETIDOS_PATTERN.matcher(texto.trim()).replaceAll(" ");
+        return colapsado.isEmpty() ? null : colapsado;
+    }
+
+    public static boolean contieneRutChileno(String texto) {
+        if (texto == null || texto.isBlank()) {
+            return false;
+        }
+        return RUT_EMBEBIDO_PATTERN.matcher(texto).find();
+    }
+
+    public static boolean consentimientoEfectivoVigente(boolean consentimiento, LocalDate validoHasta, LocalDate hoy) {
+        if (!consentimiento) {
+            return false;
+        }
+        if (validoHasta == null) {
+            return true;
+        }
+        LocalDate referencia = hoy != null ? hoy : LocalDate.now(ZONA_CHILE);
+        return !validoHasta.isBefore(referencia);
+    }
+
     public static String estadoConsentimiento(boolean consentimiento, OffsetDateTime revocadoEn) {
+        return estadoConsentimiento(consentimiento, revocadoEn, null, LocalDate.now(ZONA_CHILE));
+    }
+
+    public static String estadoConsentimiento(
+            boolean consentimiento,
+            OffsetDateTime revocadoEn,
+            LocalDate validoHasta,
+            LocalDate hoy
+    ) {
         if (consentimiento) {
+            LocalDate referencia = hoy != null ? hoy : LocalDate.now(ZONA_CHILE);
+            if (validoHasta != null && validoHasta.isBefore(referencia)) {
+                return "expirado";
+            }
             return "vigente";
         }
         return revocadoEn != null ? "revocado" : "pendiente";

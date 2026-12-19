@@ -25,6 +25,7 @@ from consentimientos import Consentimientos
 from detector import Detector
 from enviador import Enviador
 from metricas import Metricas, medir
+from qr_cliente import EscuchaConsentimientosWS
 
 COLOR_QR = (0, 255, 255)  # amarillo
 
@@ -46,8 +47,11 @@ def argumentos(argv=None):
     p.add_argument("--imgsz-seg", type=int, default=480)
     p.add_argument("--metricas", metavar="ARCHIVO.csv",
                    help="Escribe una fila por cuadro con fps y ms por etapa; al cerrar imprime promedio y p95")
+    p.add_argument("--camara", default=evento.CAMARA, help="Identificador de cámara (o VISION_CAMARA)")
     p.add_argument("--sin-backend", action="store_true",
                    help="No enviar eventos al backend: solo imprimirlos o escribirlos en --salida")
+    p.add_argument("--sin-ws", action="store_true",
+                   help="No escuchar cambios de consentimiento por WebSocket /ws/obra")
     p.add_argument("--consentimientos-ejemplo", action="store_true",
                    help="Si el backend nunca responde, usar docs/ejemplos/consentimientos_vigentes.json "
                         "(solo para desarrollo; sin esta opción todos se censuran)")
@@ -100,7 +104,9 @@ class Proceso:
         # (ultralytics y la captura apuntan a este mismo arreglo, no a una copia).
         with medir(tiempos, "censura"):
             censura.aplicar(cuadro, decision)
-        personas, peligros = reglas.evaluar_personas(detecciones, self.estado, decision.liberados, t)
+        personas, peligros = reglas.evaluar_personas(
+            detecciones, self.estado, decision.liberados, t, roles=self.consentimientos.roles()
+        )
         return cuadro, detecciones, personas, peligros, decision, lecturas
 
     def _mascaras(self, cuadro):
@@ -169,13 +175,20 @@ def main(argv=None) -> int:
         log(f"censura por silueta con {args.modelo_seg} en {segmentador.device}, imgsz {args.imgsz_seg}")
     else:
         log("censura por recuadro")
-    consentimientos = Consentimientos(usar_ejemplo=args.consentimientos_ejemplo).iniciar()
+    consentimientos = Consentimientos(camara=args.camara, usar_ejemplo=args.consentimientos_ejemplo).iniciar()
     censor = censura.Censor()
-    log(f"consentimientos desde {consentimientos.url} cada {consentimientos.intervalo_s:.0f} s; margen de censura {censor.margen:.0%}")
+    log(f"consentimientos ({args.camara}) desde {consentimientos.url} cada {consentimientos.intervalo_s:.0f} s; margen de censura {censor.margen:.0%}")
 
     proceso = Proceso(detector, consentimientos, censor, segmentador)
     emisor = evento.Emisor(args.salida)
     enviador = None if args.sin_backend else Enviador().iniciar()
+    ws_consentimientos = None
+    if not args.sin_backend and not args.sin_ws:
+        ws_consentimientos = EscuchaConsentimientosWS(
+            camara=args.camara,
+            on_consentimiento=consentimientos.aplicar_evento_ws,
+        ).iniciar()
+        log(f"escucha WS de consentimientos en {ws_consentimientos.ws_url}")
     log("sin envío al backend" if enviador is None else f"eventos a {enviador.url}")
 
     metricas = Metricas(args.metricas) if args.metricas else None
@@ -197,7 +210,14 @@ def main(argv=None) -> int:
             t_prev = t
             cuadros += 1
 
-            ev = evento.construir(fuente=captura.tipo, zona=proceso.estado.zona, fps=fps, personas=personas, peligros=peligros)
+            ev = evento.construir(
+                fuente=captura.tipo,
+                zona=proceso.estado.zona,
+                fps=fps,
+                personas=personas,
+                peligros=peligros,
+                camara=args.camara,
+            )
             with medir(tiempos, "envio"):
                 if emisor.quizas_emitir(ev) and enviador:
                     enviador.enviar(ev)
@@ -225,6 +245,8 @@ def main(argv=None) -> int:
             if metricas.filas:
                 log("tiempos por etapa:\n" + metricas.texto())
             metricas.cerrar()
+        if ws_consentimientos:
+            ws_consentimientos.detener()
         consentimientos.detener()
         if enviador:
             enviador.detener()

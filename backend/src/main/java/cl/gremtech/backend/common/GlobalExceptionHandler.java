@@ -1,5 +1,7 @@
 package cl.gremtech.backend.common;
 
+import jakarta.validation.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -51,6 +53,29 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleConflictoRecurso(ConflictoRecursoException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiErrorResponse.of("CONFLICTO", ex.getMessage(), ex.getErrores()));
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
+        List<ValidationFieldError> errores = ex.getConstraintViolations().stream()
+                .map(v -> new ValidationFieldError(
+                        v.getPropertyPath() == null ? "parametro" : v.getPropertyPath().toString(),
+                        v.getInvalidValue(),
+                        v.getMessage()
+                ))
+                .toList();
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiErrorResponse.of("ERROR_VALIDACION", "Error de validacion en parametros", errores));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiErrorResponse> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiErrorResponse.of(
+                        "CONFLICTO",
+                        "Conflicto de integridad de datos: el recurso o un campo unico ya existe",
+                        List.of()
+                ));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

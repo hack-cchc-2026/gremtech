@@ -5,7 +5,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-import cv2
+try:
+    import cv2
+except ImportError:  # permite usar clasificar() y LecturaQR sin opencv instalado
+    cv2 = None
 
 try:
     from pyzbar import pyzbar
@@ -15,7 +18,7 @@ except Exception:  # falta la DLL de zbar u otro problema de carga
 
 ZONA = re.compile(r"^ZONA:(Z-[A-Z0-9]+)$")
 TRAB = re.compile(r"^TRAB:(W-\d{3,})$")
-PELIGRO = re.compile(r"^PELIGRO:[A-Z_]+$")
+PELIGRO = re.compile(r"^(?:PELIGRO:[A-Z_]+|MAQ:[A-Z_]+)$")
 
 
 @dataclass
@@ -43,6 +46,8 @@ def clasificar(texto: str) -> tuple[str, str] | None:
 
 class LectorQR:
     def __init__(self):
+        if cv2 is None:
+            raise ModuleNotFoundError("No module named 'cv2'")
         self._cv = cv2.QRCodeDetector()
 
     def leer(self, cuadro) -> list[LecturaQR]:

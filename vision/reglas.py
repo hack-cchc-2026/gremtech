@@ -6,6 +6,7 @@ Funciones puras sobre cajas (x1, y1, x2, y2) en píxeles: no dependen del modelo
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 # Tabla "Objetos de la demo" de docs/contrato.md
@@ -129,10 +130,17 @@ class Estado:
                 self.peligros_qr.add(valor)
 
 
-def evaluar_personas(detecciones, estado: Estado, liberados=frozenset(), t: float | None = None) -> tuple[list[dict], list[dict]]:
+def evaluar_personas(
+    detecciones,
+    estado: Estado,
+    liberados=frozenset(),
+    t: float | None = None,
+    roles: Mapping[str, str] | None = None,
+) -> tuple[list[dict], list[dict]]:
     """Devuelve (personas, peligros) con los campos del contrato.
 
     `liberados`: tracks que la censura deja nítidos; solo ellos llevan consentimiento=true.
+    `roles`: mapa opcional {trabajador_id: rol}; solo se asigna a tracks en `liberados`.
     """
     personas = [d for d in detecciones if d.clase == "person" and d.track is not None]
     cascos = [d.caja for d in detecciones if d.clase == "hard hat"]
@@ -141,12 +149,19 @@ def evaluar_personas(detecciones, estado: Estado, liberados=frozenset(), t: floa
 
     salida = []
     for p in sorted(personas, key=lambda d: d.track):
+        trab_id = estado.trabajador(p.track, t)
+        liberado = p.track in liberados
+        rol = None
+        if roles and liberado and trab_id:
+            rol = roles.get(trab_id)
+            if rol is None:
+                rol = roles.get(trab_id.strip().upper())
         salida.append(
             {
                 "track": p.track,
-                "trabajador": estado.trabajador(p.track, t),
-                "rol": None,  # vendrá de la ficha del trabajador en el backend
-                "consentimiento": p.track in liberados,
+                "trabajador": trab_id,
+                "rol": rol,
+                "consentimiento": liberado,
                 "casco": tiene_casco(p.caja, cascos),
                 "color_casco": None,
                 "chaleco": tiene_chaleco(p.caja, chalecos),

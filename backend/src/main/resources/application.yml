@@ -21,7 +21,10 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
 
 gremtech:
   motor:
@@ -49,5 +52,12 @@ gremtech:
     umbral-indice-alto: ${RIESGO_UMBRAL_INDICE_ALTO:3.0}
   seed:
     consentimientos-demo: ${SEED_CONSENTIMIENTOS_DEMO:false}
+  vision:
+    poll-timeout-segundos: ${VISION_POLL_TIMEOUT_SEGUNDOS:25}
+  trabajadores:
+    qr-cache-max-size: ${QR_CACHE_MAX_SIZE:512}
+    qr-cache-ttl-minutos: ${QR_CACHE_TTL_MINUTOS:30}
+    max-lote-creacion: ${TRABAJADORES_MAX_LOTE:100}
+    max-alias-alternativos: ${TRABAJADORES_MAX_ALIAS_ALT:5}
   ws:
     ping-interval-ms: ${WS_PING_INTERVAL_MS:25000}

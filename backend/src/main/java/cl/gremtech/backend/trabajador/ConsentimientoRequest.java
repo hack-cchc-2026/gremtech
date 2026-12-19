@@ -7,6 +7,7 @@ public record ConsentimientoRequest(
         String fecha,
         String alcance,
         Boolean aceptado,
-        @JsonProperty("version_texto") String versionTexto
+        @JsonProperty("version_texto") String versionTexto,
+        @JsonProperty("valido_hasta") String validoHasta
 ) {
 }

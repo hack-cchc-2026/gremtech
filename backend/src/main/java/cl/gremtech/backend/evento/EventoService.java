@@ -212,10 +212,19 @@ public class EventoService {
                             ts
                     );
                 } else {
+                    LocalDate hoy = LocalDate.now(ContratoConstantes.ZONA_CHILE);
+                    boolean vigenteEfectivo = ContratoConstantes.consentimientoEfectivoVigente(
+                            ficha.isConsentimiento(),
+                            ficha.getValidoHasta(),
+                            hoy
+                    );
                     String mensaje;
-                    if (ficha.isConsentimiento()) {
+                    if (vigenteEfectivo) {
                         mensaje = "Trabajador " + ficha.getId()
                                 + " con QR registrado pero consentimiento no confirmado por cámara en " + nombreZona;
+                    } else if (ficha.isConsentimiento()) {
+                        mensaje = "Trabajador " + ficha.getId()
+                                + " con consentimiento expirado en " + nombreZona;
                     } else if (ficha.getRevocadoEn() != null) {
                         mensaje = "Trabajador " + ficha.getId()
                                 + " con consentimiento revocado en " + nombreZona;
@@ -394,6 +403,7 @@ public class EventoService {
             }
         }
 
+        LocalDate hoy = LocalDate.now(ContratoConstantes.ZONA_CHILE);
         List<EventoObservacionRequest.PersonaObservadaDto> resueltas = new ArrayList<>(personas.size());
         for (EventoObservacionRequest.PersonaObservadaDto p : personas) {
             String workerId = ContratoConstantes.normalizarTrabajadorId(p.trabajador());
@@ -417,15 +427,21 @@ public class EventoService {
             }
 
             boolean consentimientoOriginal = Boolean.TRUE.equals(p.consentimiento());
+            boolean vigenteEfectivo = ficha != null && ContratoConstantes.consentimientoEfectivoVigente(
+                    ficha.isConsentimiento(),
+                    ficha.getValidoHasta(),
+                    hoy
+            );
             boolean consentimientoEfectivo;
-            if (ficha == null || !ficha.isConsentimiento()) {
+            if (!vigenteEfectivo) {
                 consentimientoEfectivo = false;
                 if (consentimientoOriginal) {
                     log.info(
-                            "Consentimiento forzado a false (fail-closed) para trabajador '{}' (fichaEncontrada={}, consentimientoBD={})",
+                            "Consentimiento forzado a false (fail-closed) para trabajador '{}' (fichaEncontrada={}, consentimientoBD={}, validoHasta={})",
                             workerId,
                             ficha != null,
-                            ficha != null && ficha.isConsentimiento()
+                            ficha != null && ficha.isConsentimiento(),
+                            ficha != null ? ficha.getValidoHasta() : null
                     );
                 }
             } else {
