@@ -8,6 +8,7 @@ import { AlertReview, useAlertReviews } from './AlertReview';
 import CensoredCamera from './CensoredCamera';
 import RiskDelayChart from './RiskDelayChart';
 import { api, useBackend } from './backend';
+import { useEscenas } from './escenas';
 import './style.css';
 import './portada.css';
 import './panel.css';
@@ -44,6 +45,7 @@ function App() {
   const selected = backend.cells.find(c => c.zona === zone && c.hora === hour);
   const rec = backend.recommendation;
   const connected = backend.status === 'WebSocket conectado';
+  const escenasVivo = useEscenas(connected && page === 'live', undefined, backend.alerts);
   const go = id => { setPage(id); setNotice(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   async function run(action, success) {
     try { await action(); setNotice(success); }
@@ -134,7 +136,7 @@ function App() {
             <div className="grid2"><article><h2><Camera size={20}/> Cámara</h2><CensoredCamera/></article>
               <article><h2><AlertTriangle size={20}/> Alertas</h2>
                 <button className="primary" onClick={sendObservation}>Enviar observación del contrato</button>
-                {backend.alerts.map(a=><AlertReview key={a.id} alert={a} reviews={reviews} changes={backend.riskChanges}/>)}
+                {backend.alerts.map(a=><AlertReview key={a.id} alert={a} reviews={reviews} escenas={escenasVivo.escenas}/>)}
                 {!backend.alerts.length && <p>Sin alertas recibidas.</p>}
               </article></div>
           </>}

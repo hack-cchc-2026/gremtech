@@ -155,7 +155,7 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
       <article className="panelcard alertboard">
         <div className="panelcardhead"><h2><AlertTriangle size={19}/> Alertas recientes</h2><button onClick={() => go('live')}>Ver en vivo <ArrowUpRight size={15}/></button></div>
         {alerts.length === 0 && <p className="panelhint">{loading ? 'Cargando alertas…' : connected ? 'No hay alertas registradas.' : 'Esperando conexión con el backend.'}</p>}
-        {alerts.slice(0, 3).map(a => <AlertReview key={a.id} alert={a} reviews={reviews} changes={changes}/>) }
+        {alerts.slice(0, 3).map(a => <AlertReview key={a.id} alert={a} reviews={reviews} escenas={peligros.escenas}/>) }
       </article>
       <PeligrosDelDia escenas={peligros.escenas} error={peligros.error} fecha={fecha} connected={connected} onVer={setVerEscena}/>
       <article className="panelcard actionboard">
