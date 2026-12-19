@@ -5,12 +5,12 @@
   "duracion_ms": 640,
   "es_ejemplo": true,
   "riesgo_jornada": {
-    "prob": 0.0029,
+    "prob": 0.00275,
     "ic95": [
-      0.00275,
-      0.00304
+      0.00261,
+      0.00288
     ],
-    "incidentes_cada_1000": 2.9
+    "incidentes_cada_1000": 2.75
   },
   "celdas": [
     {
@@ -564,17 +564,16 @@
       "zona": "Z-D",
       "hora": 14,
       "personas": 6,
-      "prob": 0.000225,
+      "prob": 0.000187,
       "ic95": [
-        0.000207,
-        0.000243
+        0.000172,
+        0.000202
       ],
-      "prob_caida": 0.000156,
-      "prob_golpe": 6.9e-05,
-      "indice": 3.21,
+      "prob_caida": 0.00013,
+      "prob_golpe": 5.8e-05,
+      "indice": 2.67,
       "aportes": {
-        "altura": 0.47,
-        "calor_28": 0.078,
+        "altura": 0.473,
         "fatiga": 0.078
       }
     },
@@ -582,35 +581,33 @@
       "zona": "Z-D",
       "hora": 15,
       "personas": 6,
-      "prob": 0.000262,
+      "prob": 0.000187,
       "ic95": [
-        0.000241,
-        0.000283
+        0.000172,
+        0.000202
       ],
-      "prob_caida": 0.000181,
-      "prob_golpe": 8.1e-05,
-      "indice": 3.74,
+      "prob_caida": 0.00013,
+      "prob_golpe": 5.8e-05,
+      "indice": 2.67,
       "aportes": {
-        "altura": 0.462,
-        "calor_30": 0.141,
-        "fatiga": 0.077
+        "altura": 0.473,
+        "fatiga": 0.078
       }
     },
     {
       "zona": "Z-D",
       "hora": 16,
       "personas": 6,
-      "prob": 0.000225,
+      "prob": 0.000187,
       "ic95": [
-        0.000207,
-        0.000243
+        0.000172,
+        0.000202
       ],
-      "prob_caida": 0.000156,
-      "prob_golpe": 6.9e-05,
-      "indice": 3.21,
+      "prob_caida": 0.00013,
+      "prob_golpe": 5.8e-05,
+      "indice": 2.67,
       "aportes": {
-        "altura": 0.47,
-        "calor_28": 0.078,
+        "altura": 0.473,
         "fatiga": 0.078
       }
     },
@@ -638,23 +635,23 @@
   "convergencia": [
     {
       "n": 250,
-      "ancho_ic95": 0.001036
+      "ancho_ic95": 0.000983
     },
     {
       "n": 500,
-      "ancho_ic95": 0.000733
+      "ancho_ic95": 0.000695
     },
     {
       "n": 1000,
-      "ancho_ic95": 0.000518
+      "ancho_ic95": 0.000491
     },
     {
       "n": 2000,
-      "ancho_ic95": 0.000366
+      "ancho_ic95": 0.000347
     },
     {
       "n": 5000,
-      "ancho_ic95": 0.000232
+      "ancho_ic95": 0.00022
     }
   ]
 }

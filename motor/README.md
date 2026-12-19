@@ -5,7 +5,7 @@ FastAPI en el puerto 8000. Con `MOTOR_MODO=ejemplo` (por defecto) valida cada pe
 | Archivo | Qué hay |
 |---|---|
 | `app/modelos.py` | El contrato de entrada en Pydantic |
-| `app/factores.py` | Tasas base, multiplicadores, peligro → factor, TGBH (provisionales) |
+| `app/factores.py` | Tasa base (SUSESO 2024), multiplicadores, calor y fatiga, clima real; cada valor con su fuente en `FUENTES` |
 | `app/simulador.py` | Monte Carlo vectorizado: calendario con incertidumbre, exposición por zona y hora, factores, probabilidad y aportes |
 | `tests/` | Contrato (ejemplos, rechazos 422, forma) y simulador (caso a mano, semilla, conflictos, observación) |
 | `verificar.py` | Velocidad, reproducibilidad, convergencia, 3 conflictos, efecto de la cámara y sensibilidad ±50% |

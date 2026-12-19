@@ -319,53 +319,53 @@
   "clima": [
     {
       "hora": 8,
-      "temperatura_c": 18,
-      "humedad": 55
+      "temperatura_c": 17.0,
+      "humedad": 59
     },
     {
       "hora": 9,
-      "temperatura_c": 20,
-      "humedad": 50
+      "temperatura_c": 19.2,
+      "humedad": 49
     },
     {
       "hora": 10,
-      "temperatura_c": 23,
-      "humedad": 46
-    },
-    {
-      "hora": 11,
-      "temperatura_c": 25,
+      "temperatura_c": 21.8,
       "humedad": 43
     },
     {
+      "hora": 11,
+      "temperatura_c": 23.5,
+      "humedad": 41
+    },
+    {
       "hora": 12,
-      "temperatura_c": 28,
-      "humedad": 40
+      "temperatura_c": 25.6,
+      "humedad": 35
     },
     {
       "hora": 13,
-      "temperatura_c": 30,
-      "humedad": 38
+      "temperatura_c": 26.9,
+      "humedad": 32
     },
     {
       "hora": 14,
-      "temperatura_c": 33,
-      "humedad": 35
+      "temperatura_c": 27.0,
+      "humedad": 31
     },
     {
       "hora": 15,
-      "temperatura_c": 34,
-      "humedad": 33
+      "temperatura_c": 27.2,
+      "humedad": 31
     },
     {
       "hora": 16,
-      "temperatura_c": 33,
-      "humedad": 33
+      "temperatura_c": 27.0,
+      "humedad": 32
     },
     {
       "hora": 17,
-      "temperatura_c": 30,
-      "humedad": 35
+      "temperatura_c": 26.7,
+      "humedad": 33
     }
   ],
   "atraso_max_h": 0.5,

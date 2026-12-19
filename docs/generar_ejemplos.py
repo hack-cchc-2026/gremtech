@@ -82,9 +82,9 @@ TRABAJADORES = [
 PLAN = {"obra": OBRA, "zonas": ZONAS, "cuadrillas": CUADRILLAS, "maquinas": MAQUINAS,
         "tareas": TAREAS, "trabajadores": TRABAJADORES}
 
-# Pronóstico por hora (ejemplo; en el evento viene de Open-Meteo para Las Condes)
-TEMP = {8: 18, 9: 20, 10: 23, 11: 25, 12: 28, 13: 30, 14: 33, 15: 34, 16: 33, 17: 30}
-HUM = {8: 55, 9: 50, 10: 46, 11: 43, 12: 40, 13: 38, 14: 35, 15: 33, 16: 33, 17: 35}
+# Pronóstico real de Open-Meteo para Las Condes, sábado 19-12-2026 (consultado el 18-12-2026)
+TEMP = {8: 17.0, 9: 19.2, 10: 21.8, 11: 23.5, 12: 25.6, 13: 26.9, 14: 27.0, 15: 27.2, 16: 27.0, 17: 26.7}
+HUM = {8: 59, 9: 49, 10: 43, 11: 41, 12: 35, 13: 32, 14: 31, 15: 31, 16: 32, 17: 33}
 CLIMA = [{"hora": h, "temperatura_c": TEMP[h], "humedad": HUM[h]} for h in TEMP]
 
 # En la demo: escalera = peligro de caída, silla = objeto peligroso / carga (golpes)

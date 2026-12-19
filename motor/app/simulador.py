@@ -25,7 +25,7 @@ from . import factores as fx
 from .modelos import OptimizarPeticion, SimularPeticion
 
 HORAS = np.array(fx.HORAS, dtype=float)
-FACTORES = list(fx.F)
+FACTORES = list(fx.F) + list(fx.PENDIENTE)
 
 
 def _h(texto: str) -> float:
@@ -98,9 +98,10 @@ def _fraccion_por_hora(ini, fin, colacion):
     return f
 
 
-def calcular(plan, observado, clima, n_sim, semilla, F=None):
-    """Núcleo del simulador. F permite cambiar factores (pruebas de sensibilidad)."""
+def calcular(plan, observado, clima, n_sim, semilla, F=None, pendiente=None):
+    """Núcleo del simulador. F y pendiente permiten cambiar factores (sensibilidad)."""
     F = F or fx.F
+    pend = pendiente or fx.PENDIENTE
     rng = np.random.default_rng(semilla)
     zonas = [z.id for z in plan.zonas]
     Z, H, T = len(zonas), len(HORAS), len(plan.tareas)
@@ -124,25 +125,18 @@ def calcular(plan, observado, clima, n_sim, semilla, F=None):
     hay = lambda pesos: np.einsum("tz,t,nth->nzh", en_zona, pesos, activa.astype(float)) > 0
     cuadrillas_activas = (np.einsum("tz,tc,nth->nzhc", en_zona, en_cuad, activa.astype(float)) > 0).sum(-1)
 
-    flags = {f: np.zeros((n_sim, Z, H), bool) for f in FACTORES}
+    flags = {f: np.zeros((n_sim, Z, H), bool) for f in fx.F}
     flags["altura"] |= hay(vec("altura"))
     flags["maquina_carga"] |= hay(np.array([t.maquina is not None for t in plan.tareas], float)) & (cuadrillas_activas > 1)
 
-    clima_h = {h: fx.PERFIL_CLIMA[h] for h in fx.HORAS}
+    # Clima por celda: pronóstico de la petición (o perfil) y, si hay, lo observado
+    clima_h = dict(fx.PERFIL_CLIMA)
     clima_h.update({c.hora: (c.temperatura_c, c.humedad) for c in clima})
-    con_sol = hay(vec("sol"))
-    for zi, z in enumerate(plan.zonas):
-        if not z.exterior:
-            continue
-        for hi, h in enumerate(fx.HORAS):
-            f = fx.factor_calor(*clima_h[h])
-            if f:
-                flags[f][:, zi, hi] |= con_sol[:, zi, hi]
+    temp = np.array([[clima_h[h][0] for h in fx.HORAS] for _ in plan.zonas], float)   # (Z, H)
+    exterior = np.array([z.exterior for z in plan.zonas])[:, None]
+    al_sol = hay(vec("sol")) & exterior[None]
 
-    inicio_jornada = _h(plan.obra.jornada.inicio)
-    flags["fatiga"][:, :, HORAS - inicio_jornada >= 6] = True
     capacidad = np.array([z.capacidad_personas for z in plan.zonas], float)[None, :, None]
-
     for o in observado:  # lo que vio la cámara manda en esa celda
         if o.zona not in zonas:
             continue
@@ -153,31 +147,36 @@ def calcular(plan, observado, clima, n_sim, semilla, F=None):
         flags["cercania"][:, zi, hi] |= o.cerca_de_peligro > 0
         flags["no_identificada"][:, zi, hi] |= o.no_identificadas > 0
         flags["sin_epp"][:, zi, hi] |= (o.sin_casco + o.sin_chaleco) > 0
-        if o.temperatura_c is not None and o.humedad is not None and plan.zonas[zi].exterior:
-            flags["calor_28"][:, zi, hi] = flags["calor_30"][:, zi, hi] = False
-            f = fx.factor_calor(o.temperatura_c, o.humedad)
-            if f:
-                flags[f][:, zi, hi] = True
-
+        if o.temperatura_c is not None and plan.zonas[zi].exterior:
+            temp[zi, hi] = o.temperatura_c
+            al_sol[:, zi, hi] = True
     flags["hacinamiento"] |= personas > capacidad
-    activo = {f: flags[f] & (personas > 0) for f in FACTORES}
 
-    logF = {f: math.log(F[f]) for f in FACTORES}
+    # Efecto de cada factor como log del multiplicador, por celda y jornada
+    hay_gente = personas > 0
+    efecto = {f: flags[f] * math.log(F[f]) * hay_gente for f in fx.F}
+    log_calor = np.log([[fx.multiplicador_calor(t, pend["calor"]) for t in fila] for fila in temp])
+    efecto["calor"] = al_sol * log_calor[None] * hay_gente
+    inicio = _h(plan.obra.jornada.inicio)
+    trabajadas = np.cumsum([(h >= inicio) and (h != math.floor(colacion)) for h in fx.HORAS])
+    log_fatiga = np.log([fx.multiplicador_fatiga(int(n), pend["fatiga"]) for n in trabajadas])
+    efecto["fatiga"] = np.broadcast_to(log_fatiga, personas.shape) * hay_gente
+
     lam = {}
     for k in ("caida", "golpe"):
-        log_mult = sum(activo[f] * logF[f] for f in FACTORES if k in fx.AFECTA[f])
+        log_mult = sum(efecto[f] for f in FACTORES if k in fx.AFECTA[f])
         lam[k] = personas * fx.LAMBDA0[k] * np.exp(log_mult)
     tot = lam["caida"] + lam["golpe"]
     base = personas * (fx.LAMBDA0["caida"] + fx.LAMBDA0["golpe"])
 
-    # Aportes: el exceso sobre la base se reparte según log(F) de cada factor activo,
-    # y se promedia entre jornadas ponderando por lambda.
-    suma_log = sum(activo[f] * logF[f] for f in FACTORES)
+    # Aportes: el exceso sobre la base se reparte según el log del multiplicador de cada
+    # factor activo, y se promedia entre jornadas ponderando por lambda.
+    suma_log = sum(efecto[f] for f in FACTORES)
     exceso = np.where(tot > 0, (tot - base) / np.where(tot > 0, tot, 1), 0)
     peso = tot.sum(0)
     aportes = {}
     for f in FACTORES:
-        cuota = np.where(suma_log > 0, exceso * activo[f] * logF[f] / np.where(suma_log > 0, suma_log, 1), 0)
+        cuota = np.where(suma_log > 0, exceso * efecto[f] / np.where(suma_log > 0, suma_log, 1), 0)
         aportes[f] = np.where(peso > 0, (tot * cuota).sum(0) / np.where(peso > 0, peso, 1), 0)
 
     return {"personas": personas, "lam": lam, "tot": tot, "aportes": aportes, "fin": fin,

@@ -58,11 +58,12 @@ def test_rechaza_rol_desconocido():
 def test_cada_peligro_activa_un_factor():
     from typing import get_args
 
-    from app.factores import AFECTA, F, PELIGRO_A_FACTOR
+    from app.factores import AFECTA, F, PELIGRO_A_FACTOR, PENDIENTE
     from app.modelos import CodigoPeligro
 
     assert set(get_args(CodigoPeligro)) == set(PELIGRO_A_FACTOR)
-    assert set(PELIGRO_A_FACTOR.values()) <= set(F) == set(AFECTA)
+    assert set(PELIGRO_A_FACTOR.values()) <= set(F)
+    assert set(F) | set(PENDIENTE) == set(AFECTA)
 
 
 def claves(d, prefijo=""):
@@ -81,6 +82,6 @@ def test_forma_de_la_respuesta():
     r = cliente.post("/simular", json=cargar("simular_peticion.json")).json()
     esperado = claves(cargar("simular_respuesta.json")) - {"celdas.aportes." + f for f in
                                                          ("altura", "maquina_carga", "cercania", "no_identificada",
-                                                          "sin_epp", "calor_28", "calor_30", "fatiga",
+                                                          "sin_epp", "calor", "fatiga",
                                                           "hacinamiento", "desorden")}
     assert esperado <= claves(r)

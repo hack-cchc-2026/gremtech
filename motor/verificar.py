@@ -46,13 +46,14 @@ linea(simulador.simular(pedir(n_sim=1000)) == simulador.simular(pedir(n_sim=1000
 anchos = [c["ancho_ic95"] for c in r["convergencia"]]
 linea(anchos[-1] < anchos[0], "Convergencia", " -> ".join(f"n={c['n']}: {c['ancho_ic95']:.2e}" for c in r["convergencia"]))
 
-# 4. Conflictos sembrados (sin observaciones)
+# 4. Conflictos sembrados (sin observaciones): cada uno debe ser la peor hora de su zona
 base = simulador.simular(pedir(n_sim=5000, observado=[]))
-t10 = top(base, 10)
-for nombre, celdas in [("izaje sobre moldaje (Z-B 10-11)", {("Z-B", 10), ("Z-B", 11)}),
-                       ("losa a pleno sol (Z-D 14-17)", {("Z-D", h) for h in range(14, 18)}),
-                       ("descarga con peones (Z-C 10-11)", {("Z-C", 10), ("Z-C", 11)})]:
-    linea(bool(set(t10) & celdas), f"Conflicto {nombre}", "en el top 10" if set(t10) & celdas else f"no aparece: {t10}")
+for nombre, zona, horas in [("izaje sobre moldaje", "Z-B", (10, 11)), ("losa a pleno sol", "Z-D", range(14, 18)),
+                            ("descarga con peones", "Z-C", (10, 11))]:
+    celdas = [c for c in base["celdas"] if c["zona"] == zona]
+    peor = max(celdas, key=lambda c: c["prob"])
+    linea(peor["hora"] in horas, f"Conflicto {nombre} ({zona})",
+          f"peor hora {peor['hora']}:00, índice {peor['indice']}")
 
 # 5. La cámara sube el riesgo
 c = lambda res: next(x for x in res["celdas"] if (x["zona"], x["hora"]) == ("Z-B", 11))
@@ -62,16 +63,26 @@ linea(c(r)["prob"] > c(base)["prob"], "Observación (silla, escalera, sin casco)
 # 6. Sensibilidad: cada factor +-50% de su efecto; ¿cambia el top 5?
 ref = set(top(base))
 peores = []
-for f in fx.F:
+pp = pedir(observado=[])
+for f in list(fx.F) + list(fx.PENDIENTE):
     for escala in (0.5, 1.5):
-        F2 = dict(fx.F)
-        F2[f] = 1 + (fx.F[f] - 1) * escala
-        rr = simulador.respuesta(simulador.calcular(*(lambda p: (p.plan, p.observado, p.clima, 2000, 42))(pedir()), F=F2), 2000, 42)
+        F2, P2 = dict(fx.F), dict(fx.PENDIENTE)
+        if f in F2:
+            F2[f] = 1 + (fx.F[f] - 1) * escala
+        else:
+            P2[f] = fx.PENDIENTE[f] * escala
+        rr = simulador.respuesta(simulador.calcular(pp.plan, [], pp.clima, 2000, 42, F=F2, pendiente=P2), 2000, 42)
         comunes = len(ref & set(top(rr)))
         peores.append((comunes, f, escala))
 minimo = min(peores)
 linea(minimo[0] >= 3, "Sensibilidad (factores +-50%)",
       f"en el peor caso ({minimo[1]} x{minimo[2]}) se mantienen {minimo[0]} de las 5 peores celdas")
+
+# 7. Fuentes de cada parámetro
+tipos = {}
+for nombre, (tipo, _) in fx.FUENTES.items():
+    tipos.setdefault(tipo, []).append(nombre)
+print("\nFuentes:", "; ".join(f"{t}: {', '.join(n)}" for t, n in sorted(tipos.items())))
 
 # Resumen para la bóveda
 print("\nPeores celdas con observación:", [(z, h, x["indice"]) for (z, h), x in

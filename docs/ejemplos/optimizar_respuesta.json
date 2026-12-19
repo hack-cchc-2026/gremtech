@@ -3,16 +3,16 @@
   "semilla": 42,
   "atraso_max_h": 0.5,
   "es_ejemplo": true,
-  "recomendado": "E-04",
+  "recomendado": "E-03",
   "escenarios": [
     {
       "id": "E-00",
       "nombre": "Plan base",
       "cambios": [],
-      "riesgo": 0.0029,
+      "riesgo": 0.00275,
       "ic95": [
-        0.00275,
-        0.00304
+        0.00261,
+        0.00288
       ],
       "reduccion_pct": 0.0,
       "atraso_h": 0.0,
@@ -35,7 +35,7 @@
         0.00267,
         0.00295
       ],
-      "reduccion_pct": 3.1,
+      "reduccion_pct": -2.2,
       "atraso_h": 0.0,
       "termino_p50": "17:00",
       "no_dominado": false
@@ -63,12 +63,12 @@
           "a": "15:00"
         }
       ],
-      "riesgo": 0.00289,
+      "riesgo": 0.00274,
       "ic95": [
-        0.00275,
-        0.00304
+        0.0026,
+        0.00288
       ],
-      "reduccion_pct": 0.3,
+      "reduccion_pct": 0.4,
       "atraso_h": 1.0,
       "termino_p50": "18:00",
       "no_dominado": false
@@ -84,15 +84,15 @@
           "a": "13:00"
         }
       ],
-      "riesgo": 0.00284,
+      "riesgo": 0.00269,
       "ic95": [
-        0.00269,
-        0.00298
+        0.00255,
+        0.00282
       ],
-      "reduccion_pct": 2.1,
+      "reduccion_pct": 2.2,
       "atraso_h": 0.0,
       "termino_p50": "17:00",
-      "no_dominado": false
+      "no_dominado": true
     },
     {
       "id": "E-04",
@@ -116,10 +116,10 @@
         0.00261,
         0.00289
       ],
-      "reduccion_pct": 5.2,
+      "reduccion_pct": 0.0,
       "atraso_h": 0.0,
       "termino_p50": "17:00",
-      "no_dominado": true
+      "no_dominado": false
     },
     {
       "id": "E-05",
@@ -161,10 +161,10 @@
         0.00261,
         0.00288
       ],
-      "reduccion_pct": 5.5,
+      "reduccion_pct": 0.4,
       "atraso_h": 1.0,
       "termino_p50": "18:00",
-      "no_dominado": true
+      "no_dominado": false
     }
   ]
 }

@@ -49,7 +49,7 @@ Para cada zona `z`, hora `h` y tipo de incidente `k` (caída o golpe):
 P(incidente en la celda) = 1 − exp(−Σ λ)
 ```
 
-Las duraciones de las tareas son inciertas (mínima, probable y máxima), así que cada simulación sortea una jornada distinta. Con miles de simulaciones salen la probabilidad por celda con su intervalo de confianza, la hora de término P50 y P90, y la comparación entre escenarios con los mismos números aleatorios. Los factores y tasas actuales son **provisionales** y están en [`motor/app/factores.py`](motor/app/factores.py).
+Las duraciones de las tareas son inciertas (mínima, probable y máxima), así que cada simulación sortea una jornada distinta. Con miles de simulaciones salen la probabilidad por celda con su intervalo de confianza, la hora de término P50 y P90, y la comparación entre escenarios con los mismos números aleatorios. La tasa base viene de SUSESO 2024 y el calor y la fatiga de estudios publicados; los multiplicadores sin fuente están marcados como provisionales. Todo está en [`motor/app/factores.py`](motor/app/factores.py).
 
 ## Componentes
 

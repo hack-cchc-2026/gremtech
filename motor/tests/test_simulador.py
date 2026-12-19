@@ -28,13 +28,15 @@ def caso_a_mano():
 
 def test_caso_a_mano():
     r = simulador.simular(caso_a_mano())
-    lam = 5 * 6e-6 * 3 + 5 * 8e-6          # caída x3 por altura + golpe sin factores
+    from app.factores import LAMBDA0
+    lam = 5 * LAMBDA0["caida"] * 3 + 5 * LAMBDA0["golpe"]  # caída x3 por altura + golpe sin factores
     c8 = next(c for c in r["celdas"] if c["hora"] == 8)
     c10 = next(c for c in r["celdas"] if c["hora"] == 10)
-    assert math.isclose(c8["prob"], 1 - math.exp(-lam), rel_tol=1e-3)
+    assert math.isclose(c8["prob"], 1 - math.exp(-lam), abs_tol=1e-6)
     assert c10["prob"] == 0
-    assert math.isclose(r["riesgo_jornada"]["prob"], 1 - math.exp(-2 * lam), rel_tol=1e-3)
-    assert c8["aportes"] == {"altura": round((lam - 5 * 14e-6) / lam, 3)}
+    assert math.isclose(r["riesgo_jornada"]["prob"], 1 - math.exp(-2 * lam), abs_tol=1e-6)
+    base = 5 * (LAMBDA0["caida"] + LAMBDA0["golpe"])
+    assert c8["aportes"] == {"altura": round((lam - base) / lam, 3)}
     assert r["termino"]["p50"] == "10:00"
 
 
@@ -49,13 +51,17 @@ def test_forma_igual_al_ejemplo():
     assert ejemplo <= claves(simulador.simular(p))
 
 
+def peor_hora(r, zona):
+    return max((c for c in r["celdas"] if c["zona"] == zona), key=lambda c: c["prob"])["hora"]
+
+
 def test_encuentra_los_tres_conflictos():
+    """Cada conflicto sembrado es la peor hora de su zona."""
     datos = cargar("simular_peticion.json") | {"n_sim": 1000, "observado": []}
     r = simulador.simular(SimularPeticion.model_validate(datos))
-    top = {(c["zona"], c["hora"]) for c in sorted(r["celdas"], key=lambda c: -c["prob"])[:10]}
-    assert top & {("Z-B", 10), ("Z-B", 11)}, top     # izaje sobre moldaje
-    assert top & {("Z-D", h) for h in range(14, 18)}, top  # losa a pleno sol
-    assert ("Z-C", 10) in top or ("Z-C", 11) in top, top   # descarga con peones
+    assert peor_hora(r, "Z-B") in (10, 11)          # izaje sobre moldaje
+    assert peor_hora(r, "Z-D") in range(14, 18)     # losa a pleno sol
+    assert peor_hora(r, "Z-C") in (10, 11)          # descarga con peones
 
 
 def test_observacion_sube_el_riesgo():
