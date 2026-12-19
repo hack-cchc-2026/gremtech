@@ -52,6 +52,7 @@ def argumentos(argv=None):
                    help="Segmenta cada N cuadros; entre medio se reutilizan las siluetas (si calzan, IoU>0,3) o se pixela el recuadro")
     p.add_argument("--qr-cada", type=int, default=1, metavar="N",
                    help="Lee los QR cada N cuadros; entre medio no se renueva ningún QR visto")
+    p.add_argument("--zona", metavar="Z-x", help="Zona inicial (p. ej. Z-B) hasta que se lea un QR ZONA:*, que después manda")
     p.add_argument("--metricas", metavar="ARCHIVO.csv",
                    help="Escribe una fila por cuadro con fps y ms por etapa; al cerrar imprime promedio y p95")
     p.add_argument("--duracion", type=float, metavar="SEGUNDOS", help="Termina solo tras estos segundos (para medir)")
@@ -69,6 +70,11 @@ def argumentos(argv=None):
     p.add_argument("--escenas-carpeta", metavar="CARPETA",
                    help="Además de enviarlas, guarda cada escena como un .json (privado: no subir al repo)")
     args = p.parse_args(argv)
+    if args.zona is not None:
+        m = qr.ZONA.match(f"ZONA:{args.zona.strip().upper()}")
+        if not m:
+            p.error(f"--zona {args.zona!r}: usa el formato Z-B (letras o números tras 'Z-')")
+        args.zona = m.group(1)
     if args.seg_cada < 1 or args.qr_cada < 1:
         p.error("--seg-cada y --qr-cada deben ser 1 o más")
     if not args.modelo:
@@ -124,8 +130,9 @@ class Proceso:
         nueva = self.seg_nueva = n % self.seg_cada == 0
         with medir(tiempos, "segmentacion"):
             if nueva:
-                # Sin personas no se segmenta, y se descartan las siluetas anteriores.
-                self._mascaras_previas = self._mascaras(cuadro) if personas_det else []
+                # Siempre, aunque YOLO-World no haya visto a nadie: una silueta que no calza con
+                # ninguna persona liberada se pixela igual (`Censor.decidir`).
+                self._mascaras_previas = self._mascaras(cuadro)
         # Entre segmentaciones se usa la silueta anterior solo si calza con el recuadro actual
         # (IoU > 0,3, `asignar_mascaras`); si no, esa persona sale con el recuadro completo.
         mascaras = self._mascaras_previas
@@ -171,7 +178,7 @@ def dibujar_qr(cuadro, lecturas):
         cv2.putText(cuadro, lectura.texto, (x1, y2 + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.5, COLOR_QR, 1, cv2.LINE_AA)
 
 
-def dibujar(cuadro, detecciones, personas, decision, zona, fps, backend=None):
+def dibujar(cuadro, detecciones, personas, decision, zona, fps, backend=None, zona_inicial=False):
     por_track = {p["track"]: p for p in personas}
     for d in detecciones:
         x1, y1, x2, y2 = map(int, d.caja)
@@ -193,7 +200,7 @@ def dibujar(cuadro, detecciones, personas, decision, zona, fps, backend=None):
         cv2.rectangle(cuadro, (x1, y1), (x2, y2), color, 2)
         cv2.putText(cuadro, texto, (x1, max(15, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv2.LINE_AA)
     lineas = [
-        f"zona {zona or '-'}  {fps:.1f} fps",
+        f"zona {zona or '-'}{' (inicial)' if zona and zona_inicial else ''}  {fps:.1f} fps",
         f"censuradas {decision.censuradas}  liberadas {decision.liberadas}",
     ]
     if backend is not None:
@@ -221,6 +228,9 @@ def main(argv=None) -> int:
     log(f"consentimientos desde {consentimientos.url} cada {consentimientos.intervalo_s:.0f} s; margen de censura {censor.margen:.0%}")
 
     proceso = Proceso(detector, consentimientos, censor, segmentador, args.seg_cada, args.qr_cada)
+    if args.zona:
+        proceso.estado.fijar_zona_inicial(args.zona)
+        log(f"zona inicial {args.zona} (hasta que se lea un QR ZONA:*)")
     emisor = evento.Emisor(args.salida)
     enviador = None if args.sin_backend else Enviador().iniciar()
     log("sin envío al backend" if enviador is None else f"eventos a {enviador.url}")
@@ -276,7 +286,7 @@ def main(argv=None) -> int:
             if args.mostrar:
                 with medir(tiempos, "dibujo"):
                     dibujar(cuadro, detecciones, personas, decision, proceso.estado.zona, fps,
-                            None if enviador is None else enviador.conectado)
+                            None if enviador is None else enviador.conectado, proceso.estado.zona_inicial)
                     dibujar_qr(cuadro, lecturas)
                     cv2.imshow("Gremtech vision", cuadro)
                     salir = cv2.waitKey(1) & 0xFF in (ord("q"), 27)

@@ -44,11 +44,13 @@ class Falso:
         self.caja = CAJA
         self.qr = []
         self.hay_seg = True
-        self.seg = Cuenta(lambda: [mascara_de(self.caja)] if self.hay_seg else [])
+        self.hay_persona = True  # False: YOLO-World no ve a nadie
+        self.mascaras_extra = []
+        self.seg = Cuenta(lambda: ([mascara_de(self.caja)] if self.hay_seg else []) + self.mascaras_extra)
         self.lectura = Cuenta(lambda: list(self.qr))
 
     def detectar(self, cuadro):
-        return [Deteccion("person", self.caja, 0.9, track=7)]
+        return [Deteccion("person", self.caja, 0.9, track=7)] if self.hay_persona else []
 
     def mascaras(self, cuadro):
         return self.seg()
@@ -151,6 +153,72 @@ class TestEscenaConSegCada(unittest.TestCase):
         self.assertFalse(main.escena_permitida(p, d))
         _, _, d = next(correr(p, 1))  # segmentación nueva, sin siluetas viejas
         self.assertTrue(main.escena_permitida(p, d))
+
+
+class TestSegmentarSiempre(unittest.TestCase):
+    def test_silueta_sin_deteccion_de_yolo_world_sale_pixelada(self):
+        f = Falso()
+        f.hay_persona = False  # YOLO-World no ve a nadie, el segmentador sí
+        p = proceso(f)
+        original, img, d = next(correr(p, 1))
+        self.assertEqual(f.seg.llamadas, 1)
+        self.assertEqual((d.censuradas, len(d.siluetas)), (1, 1))
+        x1, y1, x2, y2 = (int(v) for v in CAJA)
+        self.assertFalse(np.array_equal(original[y1:y2, x1:x2], img[y1:y2, x1:x2]))
+        # El cuadro que recibiría una escena es este mismo, ya pixelado, y se permite capturarlo.
+        self.assertTrue(main.escena_permitida(p, d))
+
+    def test_con_seg_cada_2_el_cuadro_intermedio_sigue_pixelado_y_no_apto_para_escena(self):
+        f = Falso()
+        f.hay_persona = False
+        p = proceso(f, seg_cada=2)
+        next(correr(p, 1))
+        original, img, d = next(correr(p, 1))
+        self.assertEqual(f.seg.llamadas, 1)
+        x1, y1, x2, y2 = (int(v) for v in CAJA)
+        self.assertFalse(np.array_equal(original[y1:y2, x1:x2], img[y1:y2, x1:x2]))
+        self.assertFalse(main.escena_permitida(p, d))
+
+    def test_la_silueta_de_la_persona_liberada_no_se_pixela_pero_otra_si(self):
+        f = Falso()
+        f.qr = [LecturaQR("TRAB:W-001", QR_CASCO)]
+        otra = (700.0, 100.0, 900.0, 500.0)
+        f.mascaras_extra = [mascara_de(otra)]
+        original, img, d = next(correr(proceso(f), 1))
+        self.assertEqual((d.liberadas, d.censuradas), (1, 1))
+        x1, y1, x2, y2 = (int(v) for v in CAJA)
+        self.assertTrue(np.array_equal(original[y1:y2, x1:x2], img[y1:y2, x1:x2]))
+        x1, y1, x2, y2 = (int(v) for v in otra)
+        self.assertFalse(np.array_equal(original[y1:y2, x1:x2], img[y1:y2, x1:x2]))
+
+
+class TestZonaInicial(unittest.TestCase):
+    ARGS = ["--modelo", "m.pt", "--censura", "caja"]
+
+    def test_formato_se_valida_con_la_expresion_de_qr(self):
+        self.assertEqual(main.argumentos(self.ARGS + ["--zona", "z-b"]).zona, "Z-B")
+        self.assertIsNone(main.argumentos(self.ARGS).zona)
+        for malo in ("B", "ZONA:Z-B", "Z-", "Z-b!", ""):
+            with self.assertRaises(SystemExit, msg=malo):
+                main.argumentos(self.ARGS + ["--zona", malo])
+
+    def test_vale_hasta_que_un_qr_la_cambia(self):
+        f = Falso()
+        p = proceso(f)
+        p.estado.fijar_zona_inicial("Z-B")
+        next(correr(p, 1))
+        self.assertEqual((p.estado.zona, p.estado.zona_inicial), ("Z-B", True))
+        f.qr = [LecturaQR("ZONA:Z-C", (900.0, 600.0, 960.0, 660.0))]
+        next(correr(p, 1))
+        self.assertEqual((p.estado.zona, p.estado.zona_inicial), ("Z-C", False))
+
+    def test_un_qr_de_la_misma_zona_la_confirma(self):
+        f = Falso()
+        p = proceso(f)
+        p.estado.fijar_zona_inicial("Z-B")
+        f.qr = [LecturaQR("ZONA:Z-B", (900.0, 600.0, 960.0, 660.0))]
+        next(correr(p, 1))
+        self.assertEqual((p.estado.zona, p.estado.zona_inicial), ("Z-B", False))
 
 
 class TestQrCada(unittest.TestCase):

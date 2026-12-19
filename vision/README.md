@@ -22,6 +22,7 @@ $env:VISION_MODELO = "C:\ruta\a\yolov8s-worldv2.pt"
 $env:VISION_MODELO_SEG = "C:\ruta\a\yolo11n-seg.pt"
 python vision/main.py --fuente 0 --mostrar               # webcam 0, ventana con recuadros y QR (q o Esc para salir)
 python vision/main.py --fuente 0 --censura caja          # pixela el recuadro completo, sin modelo de segmentación
+python vision/main.py --fuente 0 --zona Z-B --mostrar           # zona inicial hasta que se lea un QR ZONA:*
 python vision/main.py --fuente obra.mp4 --salida eventos.jsonl
 python -m unittest discover -s vision/tests              # pruebas, sin modelos ni cámara
 ```
@@ -35,6 +36,7 @@ python -m unittest discover -s vision/tests              # pruebas, sin modelos 
 
 - Toda persona detectada se pixela, con o sin número de seguimiento.
 - `--censura silueta` (por defecto): se pixela solo la silueta, y el fondo queda nítido. A cada persona censurada le toca la máscara de segmentación con mayor IoU con su recuadro (mínimo 0,3, una máscara por persona). La máscara se dilata con un kernel del 4 % de la altura del recuadro (mínimo 7 px).
+- La segmentación corre siempre (según `--seg-cada`), aunque YOLO-World no haya visto a nadie: toda silueta que no calce con una persona liberada se pixela y suma a "censuradas". Así una persona que solo ve el segmentador también sale censurada.
 - Falla cerrado: sin máscara que calce, si la segmentación falla o en un recuadro retenido, se pixela el recuadro completo con margen de 15 % (`VISION_CENSURA_MARGEN`). `--censura caja` hace siempre eso, sin cargar el modelo de segmentación.
 - Solo queda nítida la persona cuyo track tiene un `TRAB:W-xxx` que está en `GET {BACKEND_URL}/api/consentimientos/vigentes` (cada 10 s). Si el backend nunca respondió, todos se censuran (solo con `--consentimientos-ejemplo` se usa `docs/ejemplos/consentimientos_vigentes.json`); si ya había respondido y se cae, se mantiene su última lista.
 - Contra fugas: una persona censurada que se pierde sigue pixelada 1 s; una liberada vuelve a censurarse si pasan más de 3 s sin leer su QR; una revocación se aplica en la consulta siguiente. Si un recuadro censurado tapa a una persona liberada, la censura gana.
@@ -75,7 +77,7 @@ YOLO(r"C:\ruta\a\yolo11n-seg.pt").export(format="openvino", imgsz=480)
 
 ### Escenas para la simulación 3D (`--escenas`, contrato v1.3, propuesta)
 
-Al ver una silla o escalera en una zona (QR `ZONA:*` leído) durante 3 s seguidos, visión toma **una foto ya censurada**, calcula la profundidad sobre esa foto y envía una escena a `POST {BACKEND_URL}/api/escenas` (`docs/ejemplos/escena.json`). A lo más una escena por zona y peligro cada 2 min. La app arma con ella la simulación de un tropiezo (ilustrativa, no predice nada).
+Al ver una silla o escalera en una zona (QR `ZONA:*` leído, o la de `--zona`) durante 3 s seguidos, visión toma **una foto ya censurada**, calcula la profundidad sobre esa foto y envía una escena a `POST {BACKEND_URL}/api/escenas` (`docs/ejemplos/escena.json`). A lo más una escena por zona y peligro cada 2 min. La app arma con ella la simulación de un tropiezo (ilustrativa, no predice nada).
 
 ```powershell
 $env:HF_HOME = "C:\ruta\a\modelos\hf"   # donde se descargó Depth Anything V2 Small
@@ -86,5 +88,6 @@ python vision/main.py --fuente 1 --escenas --escenas-carpeta C:\ruta\privada\esc
 - Sin backend o sin la ruta nueva (`404`): avisa una vez por consola y reintenta con el siguiente peligro. `--sin-backend` + `--escenas-carpeta` guarda los `.json` sin enviar nada.
 - La primera escena tarda ~16 s (carga el modelo) y las siguientes ~4 s en CPU; corre en un hilo aparte y el video no se frena. Si el hilo sigue ocupado, el pedido nuevo se descarta.
 - Privacidad: `escena.construir` solo recibe el cuadro **ya censurado**, y la profundidad se calcula sobre él (sobre el original deja ver lentes y audífonos). Las carpetas de escenas guardadas tienen fotos del lugar: no van al repo.
+- `--zona Z-B` fija la zona inicial (se valida con el mismo formato de los QR `ZONA:*`) y las escenas pueden usarla; en cuanto se lee un QR `ZONA:*`, ese manda. Con `--mostrar` la ventana dice "zona Z-B (inicial)" hasta entonces.
 - Con `--seg-cada` mayor que 1, la escena solo se captura en un cuadro con silueta nueva o con recuadros completos (no con siluetas de cuadros anteriores); si no, espera al cuadro siguiente.
 - Módulo `escena.py`; pruebas en `tests/test_escena.py`. Los tiempos (3 s, 2 min) son `criterio`: ajústalos con datos de la prueba.
