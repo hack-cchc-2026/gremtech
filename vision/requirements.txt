@@ -1,6 +1,7 @@
 # Agente de terreno (Python 3.12). Versiones probadas en el notebook de visión.
 # torch para CPU: pip install torch --index-url https://download.pytorch.org/whl/cpu
-# Con GPU NVIDIA, instalar la variante CUDA de torch en su lugar.
+# Con GPU NVIDIA, instalar la variante CUDA de torch en su lugar (probado en una GTX 1650, ~8,6 fps):
+#   pip install torch==2.16.0+cu132 torchvision==0.29.2+cu132 --index-url https://download.pytorch.org/whl/cu132 --extra-index-url https://pypi.org/simple
 ultralytics==8.4.248
 torch==2.16.0
 torchvision==0.29.2

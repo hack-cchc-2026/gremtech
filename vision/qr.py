@@ -44,16 +44,25 @@ def clasificar(texto: str) -> tuple[str, str] | None:
     return None
 
 
+OPENCV_CADA = 3
+
+
 class LectorQR:
     def __init__(self):
         if cv2 is None:
             raise ModuleNotFoundError("No module named 'cv2'")
         self._cv = cv2.QRCodeDetector()
+        self._cuadro = 0
 
     def leer(self, cuadro) -> list[LecturaQR]:
         gris = cv2.cvtColor(cuadro, cv2.COLOR_BGR2GRAY)
+        self._cuadro += 1
         lecturas = self._pyzbar(gris) if pyzbar else []
-        return lecturas or self._opencv(gris)
+        # OpenCV es el respaldo de pyzbar y cuesta lo mismo: con pyzbar instalado se prueba
+        # uno de cada OPENCV_CADA cuadros, para no duplicar el tiempo cuando no hay QR a la vista.
+        if lecturas or (pyzbar and self._cuadro % OPENCV_CADA):
+            return lecturas
+        return self._opencv(gris)
 
     @staticmethod
     def _pyzbar(gris) -> list[LecturaQR]:
