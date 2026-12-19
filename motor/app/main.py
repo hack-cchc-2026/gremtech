@@ -9,7 +9,8 @@ import os
 import time
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
 
 from . import simulador
 from .modelos import OptimizarPeticion, SimularPeticion
@@ -20,6 +21,22 @@ EJEMPLOS = Path(os.getenv("EJEMPLOS_DIR", Path(__file__).resolve().parents[2] / 
 
 app = FastAPI(title="Motor de riesgo Gremtech", version=VERSION)
 _ultima_ms: float | None = None
+_rag_service = None
+
+
+class BuscarNormativaRequest(BaseModel):
+    consulta: str = Field(min_length=1, max_length=2000)
+    limite: int = Field(default=5, ge=1, le=20)
+    tematica: str | None = None
+    tipo_documento: str | None = None
+
+
+def _get_rag_service():
+    global _rag_service
+    if _rag_service is None:
+        from .rag.service import RagService
+        _rag_service = RagService()
+    return _rag_service
 
 
 def _ejemplo(nombre: str) -> dict:
@@ -55,3 +72,22 @@ def optimizar(peticion: OptimizarPeticion) -> dict:
     respuesta = _ejemplo("optimizar_respuesta.json")
     respuesta.update(n_sim=peticion.n_sim, semilla=peticion.semilla, atraso_max_h=peticion.atraso_max_h)
     return respuesta
+
+
+@app.post("/buscar_normativa")
+def buscar_normativa(peticion: BuscarNormativaRequest) -> dict:
+    try:
+        rag = _get_rag_service()
+        rag.inicializar_base()
+        return rag.buscar(
+            consulta=peticion.consulta,
+            limite=peticion.limite,
+            tematica=peticion.tematica,
+            tipo_documento=peticion.tipo_documento,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except (FileNotFoundError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail=f"RAG no disponible: {exc}")
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"No se pudo consultar el RAG: {exc}")

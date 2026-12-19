@@ -22,8 +22,19 @@ services:
       dockerfile: motor/Dockerfile
     ports:
       - "${MOTOR_PORT:-8000}:8000"
+    volumes:
+      - "${RAG_CORPUS_DIR:-C:/Users/ferna/Documents/GitHub/obsidian_Hackathon_CCHC/05 Agente/documentos rag}:/corpus/rag:ro"
     environment:
       MOTOR_MODO: ${MOTOR_MODO:-ejemplo}
+      RAG_CORPUS_DIR: /corpus/rag
+      RAG_DB_HOST: db
+      RAG_DB_PORT: 5432
+      RAG_DB_NAME: ${POSTGRES_DB:-gremtech}
+      RAG_DB_USER: ${POSTGRES_USER:-gremtech}
+      RAG_DB_PASSWORD: ${POSTGRES_PASSWORD:-cambiar-en-local}
+      RAG_EMBEDDING_PROVIDER: ${RAG_EMBEDDING_PROVIDER:-sentence_transformers}
+      RAG_EMBEDDING_MODEL: ${RAG_EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
+      RAG_EMBEDDING_DIMENSION: ${RAG_EMBEDDING_DIMENSION:-384}
 
   # backend:
   #   build: ./backend
