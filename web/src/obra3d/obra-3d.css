@@ -54,6 +54,22 @@
 .obra3dalertas li.obra3dmas { border:0; background:none; color:#496572; }
 .obra3ddetalle { margin-top:14px; width:100%; justify-content:center; }
 .obra3dcamaras button:focus-visible,.obra3dvivo:focus-visible,.obra3detiqueta:focus-visible,.obra3dlista button:focus-visible,.obra3dcerrar:focus-visible { outline:3px solid #d59611; outline-offset:2px; }
+.obra3dcensura { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.obra3dcctv { position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse at center, transparent 58%, #0b141a55 100%), repeating-linear-gradient(0deg, #0b141a0d 0 1px, transparent 1px 3px); }
+.obra3dlienzo.fija { border-color:#26363f; background:#26363f; }
+.obra3dhud { position:absolute; z-index:3; top:44px; left:10px; display:inline-flex; align-items:center; gap:7px; padding:4px 9px; border-radius:4px; background:#0b141acc; color:#e9f1f4; font:700 12px/1.3 ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing:.03em; pointer-events:none; }
+.obra3dhud i { width:8px; height:8px; border-radius:50%; background:#e5483b; animation:obra3drec 1.2s steps(2, jump-none) infinite; }
+.obra3dhud time { font-weight:500; color:#b9c8d0; }
+@keyframes obra3drec { 50% { opacity:.25; } }
+.obra3dleyenda { margin-top:8px; padding:10px 12px; border:1px solid #c9d8de; border-left:4px solid #172731; border-radius:8px; background:#fff; font-size:13px; line-height:1.4; color:#33505d; }
+.obra3dleyenda strong { display:flex; align-items:center; gap:6px; color:#193746; font-size:14px; }
+.obra3dleyenda ul { list-style:none; margin:6px 0; padding:0; display:grid; gap:4px; }
+.obra3dleyenda li { display:flex; align-items:flex-start; gap:8px; }
+.obra3dleyenda li i { flex:none; width:16px; height:16px; margin-top:1px; border-radius:2px; }
+.obra3dleyenda i.pix { border:1px solid #172731; background:conic-gradient(#7d8b93 25%, #c4b49a 0 50%, #7d8b93 0 75%, #c4b49a 0) 0 0 / 8px 8px; }
+.obra3dleyenda i.ok { border:2px solid #3fbf74; background:#fff; }
+.obra3dleyenda p { margin:0; color:#496572; }
+.obra3dleyenda p.simulado { padding:4px 6px; border-radius:4px; background:#fff5d1; color:#6e4d08; }
 @media (max-width:980px) { .obra3d { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:640px) {
   .obra3dbarra { flex-direction:column; flex-wrap:nowrap; align-items:stretch; }
@@ -63,7 +79,9 @@
   .obra3dlienzo { height:clamp(320px, 58vh, 460px); }
   .obra3dfuente { top:auto; bottom:10px; right:10px; left:10px; max-width:none; justify-content:center; text-align:center; }
   .obra3dayuda { display:none; }
+  .obra3dhud { font-size:11px; gap:5px; }
+  .obra3dhud time { display:none; }
   .obra3detiqueta { padding:4px 6px; gap:4px; }
   .obra3detiqueta span { display:none; }
 }
-@media (prefers-reduced-motion:reduce) { .obra3dvivo,.obra3dcamaras button { transition:none; } }
+@media (prefers-reduced-motion:reduce) { .obra3dvivo,.obra3dcamaras button { transition:none; } .obra3dhud i { animation:none; } }

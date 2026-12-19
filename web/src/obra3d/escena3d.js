@@ -2,7 +2,8 @@
 // No sabe nada de React ni del backend: recibe zonas con su nivel y avisa cuando se elige una.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { EDIFICIO, camaras, coloresNivel } from './zonas3d';
+import { EDIFICIO, camaras, coloresNivel, recorridosTrabajadores, recorridosPeatones } from './zonas3d';
+import { debeCensurar, motivoCensura } from './censura3d';
 
 export function webglDisponible() {
   try {
@@ -113,6 +114,26 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
     for (const [p, r] of tramos) for (const y of [0.5, 1.9]) rejas.push([[p[0], y, p[1]], [r[0], y, r[1]]]);
   }
   barras(postes, 0x6f7d86, 0.12); barras(rejas, 0x93a1a9, 0.06);
+  // Vereda y calle frente a la obra, fuera del cerco: por ahí pasan los peatones.
+  caja(scene, [220, 0.16, 5], 0xc4c1b8, [0, 0.08, 36.4], { sombra: false });
+  caja(scene, [220, 0.2, 0.3], 0x9d9a92, [0, 0.1, 39], { sombra: false });
+  caja(scene, [220, 0.04, 9], 0x5a5e61, [0, 0.03, 43.6], { sombra: false });
+  for (let x = -100; x < 110; x += 8) caja(scene, [3.5, 0.02, 0.25], 0xe9e4d4, [x, 0.06, 43.6], { sombra: false });
+  // Postes de las cámaras fijas: un brazo corto y la carcasa apuntando a lo que vigilan.
+  const postesCam = [];
+  for (const c of camaras.filter(k => k.fija)) {
+    const [x, y, z] = c.pos, dir = new THREE.Vector3(c.mira[0] - x, 0, c.mira[2] - z).normalize();
+    const bx = x - dir.x * 0.6, bz = z - dir.z * 0.6;
+    postesCam.push([[bx, 0, bz], [bx, y + 0.2, bz]]);
+    const carcasa = new THREE.Group(); carcasa.position.set(x, y, z);
+    carcasa.lookAt(c.mira[0], c.mira[1], c.mira[2]);
+    caja(carcasa, [0.34, 0.3, 0.7], 0xf2f4f5, [0, 0, 0]);
+    caja(carcasa, [0.2, 0.2, 0.06], 0x1b2329, [0, 0, 0.37], { sombra: false });
+    caja(carcasa, [0.44, 0.05, 0.8], 0xd5dadd, [0, 0.18, -0.02]);
+    carcasa.userData.camara = c.id;
+    scene.add(carcasa);
+  }
+  barras(postesCam, 0x59656d, 0.14);
   // Instalación de faena: dos contenedores.
   caja(scene, [6, 2.6, 2.5], 0xe9eef0, [-33, 1.3, -25]);
   caja(scene, [6, 2.6, 2.5], 0x2f6f8f, [-33, 3.9, -25]);
@@ -222,20 +243,29 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
     scene.add(g);
     return { g, cuerpo };
   }
-  const yP3 = 2 * altoPiso + 0.15, yT = yTecho + 0.15;
-  const recorridos = [
-    { y: 0, v: 0.05, puntos: [[-21, -15], [-11, -14], [-9, -19.5], [-20, -20]] },
-    { y: 0, v: 0.04, puntos: [[-12, -12], [-6, -16], [-12, -21], [-20, -16]], f: 0.5 },
-    { y: 0, v: 0.035, puntos: [[-24, -10], [-8, -9], [-6, -6], [-25, -7]], casco: 0xf4f6f7 },
-    { y: 0, v: 0.03, puntos: [[-6, -24], [2, -22], [3, -14], [-5, -10]] },
-    { y: 0, v: 0.03, puntos: [[-26, 2.2], [-8, 2.4], [-7.6, 1.4], [-26, 1.2]] },
-    { y: 0, v: 0.045, puntos: [[-8, 5], [-7.4, 16], [-6.6, 15], [-7.2, 4]], casco: 0xf4f6f7 },
-    { y: yP3, v: 0.04, puntos: [[5, -10], [19, -10], [19, -2], [5, -2]] },
-    { y: yP3, v: 0.035, puntos: [[8, -4], [16, -8], [12, -10], [6, -7]], f: 0.4 },
-    { y: yT, v: 0.03, puntos: [[5, -9], [11, -9], [11, -2.5], [5, -2.5]] },
-    { y: yT, v: 0.025, puntos: [[14, -10], [19.5, -9], [19.5, -3], [14, -2.5]], casco: 0xf4f6f7 }
-  ].map((r, i) => ({ ...r, ...trabajador(r.casco), u: r.f ?? i * 0.13,
-    curva: new THREE.CatmullRomCurve3(r.puntos.map(([x, z]) => new THREE.Vector3(x, r.y, z)), true) }));
+  const alturas = { suelo: 0, piso3: 2 * altoPiso + 0.15, techo: yTecho + 0.15 };
+  // Hasta que la app diga quién tiene consentimiento, todos se censuran (fallo cerrado).
+  const recorridos = recorridosTrabajadores.map((r, i) => ({ ...r, y: alturas[r.nivel] ?? 0, ...trabajador(r.casco), u: r.f ?? i * 0.13,
+    persona: { tipo: 'trabajador' },
+    curva: new THREE.CatmullRomCurve3(r.puntos.map(([x, z]) => new THREE.Vector3(x, alturas[r.nivel] ?? 0, z)), true) }));
+
+  // Peatones: ropa de calle, sin casco ni chaleco. Siempre censurados.
+  const cuerpoCalleG = new THREE.BoxGeometry(0.52, 0.66, 0.3), peloG = new THREE.SphereGeometry(0.175, 10, 6, 0, Math.PI * 2, 0, Math.PI / 1.8);
+  function peaton({ camisa, pantalon, pelo }) {
+    const g = new THREE.Group(), cuerpo = new THREE.Group(); g.add(cuerpo);
+    for (const [geo, color, y] of [[piernaG, pantalon, 0.41], [cuerpoCalleG, camisa, 1.15], [cabezaG, 0xc99a74, 1.64], [peloG, pelo, 1.67]]) {
+      const m = new THREE.Mesh(geo, mat(color)); m.position.y = y; m.castShadow = true; cuerpo.add(m);
+    }
+    scene.add(g);
+    return { g, cuerpo };
+  }
+  const peatones = recorridosPeatones.map((r, i) => {
+    const p = { ...r, ...peaton(r), u: r.f ?? i * 0.2, persona: { tipo: 'peaton' } };
+    if (r.quieto) { p.g.position.set(r.quieto[0], 0.16, r.quieto[1]); p.g.rotation.y = r.mira ?? 0; }
+    else p.curva = new THREE.CatmullRomCurve3(r.puntos.map(([x, z]) => new THREE.Vector3(x, 0.16, z)), true);
+    return p;
+  });
+  const personas = [...recorridos, ...peatones];
 
   // Zonas: recuadro de color, borde visible a través de las losas e indicador de riesgo.
   const grupoZonas = new THREE.Group(); scene.add(grupoZonas);
@@ -307,11 +337,28 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
     const mira = new THREE.Vector3(...c.mira), pos = new THREE.Vector3(...c.pos).sub(mira).multiplyScalar(lejos).add(mira);
     return { pos, mira };
   }
-  function irACamara(id, inmediato = false) { viajar(destinoCamara(id), inmediato); }
-  // Acerca la cámara a una zona elegida, mirándola desde el sureste.
+  // Lente: en pantallas angostas la cámara fija abre el ángulo para no perder lo que vigila (como un gran angular).
+  let fija = null;
+  function ajustarLente() {
+    const aspecto = ancho() / alto(), base = fija?.fov ?? 42;
+    const fov = fija && aspecto < 1.5 ? Math.min(82, 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(base / 2)) * 1.5 / aspecto))) : base;
+    camera.aspect = aspecto; camera.fov = fov; camera.updateProjectionMatrix();
+  }
+  // Las cámaras fijas cortan de inmediato (como un monitor de vigilancia) y no se pueden girar.
+  function irACamara(id, inmediato = false) {
+    const c = camaras.find(k => k.id === id) || camaras[0];
+    fija = c.fija ? c : null;
+    ajustarLente();
+    controls.enabled = !fija;
+    renderer.domElement.style.cursor = fija ? 'default' : '';
+    contenedor.dataset.camara = c.id;
+    if (fija) viajar({ pos: new THREE.Vector3(...c.pos), mira: new THREE.Vector3(...c.mira) }, true);
+    else viajar(destinoCamara(id), inmediato);
+  }
+  // Acerca la cámara a una zona elegida, mirándola desde el sureste. Una cámara fija no se mueve.
   function enfocar(id) {
     const z = zonas.find(k => k.id === id);
-    if (!z) return;
+    if (!z || fija) return;
     const [cx, cz] = z.pos.centro, [w, d] = z.pos.tam, y = z.pos.y, r = Math.max(w, d);
     const aspecto = ancho() / alto(), lejos = aspecto < 1.3 ? Math.min(2.3, 1.3 / aspecto) : 1;
     const mira = new THREE.Vector3(cx, y + 1, cz);
@@ -319,7 +366,7 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
   }
   function viajar({ pos, mira }, inmediato = false) {
     if (inmediato || movimientoReducido) {
-      viaje = null; camera.position.copy(pos); controls.target.copy(mira); controls.update(); return;
+      viaje = null; camera.position.copy(pos); controls.target.copy(mira); controls.update(); controls.enabled = !fija; return;
     }
     viaje = { desde: camera.position.clone(), mirarDesde: controls.target.clone(), pos, mira, t: 0, dur: 1.3 };
     controls.enabled = false;
@@ -349,15 +396,94 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
   const encima = e => {
     if (e.pointerType !== 'mouse' || inicio || performance.now() - ultimoMov < 80) return;
     ultimoMov = performance.now();
-    renderer.domElement.style.cursor = tocada(e) ? 'pointer' : 'grab';
+    renderer.domElement.style.cursor = tocada(e) ? 'pointer' : fija ? 'default' : 'grab';
   };
   renderer.domElement.addEventListener('pointerdown', abajo);
   renderer.domElement.addEventListener('pointerup', arriba);
   renderer.domElement.addEventListener('pointermove', encima);
 
+  // Censura simulada: pixela en pantalla el recuadro de cada persona que debe censurarse (peatones y trabajadores
+  // sin consentimiento vigente) y lo sigue al moverse. Se dibuja en una capa 2D encima del lienzo, justo después
+  // de cada cuadro. Quien tiene consentimiento vigente se ve y lleva una marca verde.
+  const capa = document.createElement('canvas'); capa.className = 'obra3dcensura'; capa.setAttribute('aria-hidden', 'true');
+  contenedor.appendChild(capa);
+  const ctx = capa.getContext('2d'), mini = document.createElement('canvas'), mctx = mini.getContext('2d');
+  const pies = new THREE.Vector3(), cabeza = new THREE.Vector3(), pecho = new THREE.Vector3(), haciaPersona = new THREE.Vector3();
+  const rayoOculta = new THREE.Raycaster();
+  // Lo que puede tapar a una persona: todo menos el suelo, las zonas, las carcasas de cámara y las propias personas.
+  const tapan = () => scene.children.filter(o => o !== suelo && o !== fuera && o !== grupoZonas && !o.userData.camara && !personas.some(p => p.g === o) && !o.isLight);
+  let obstaculos = null, cuadroCensura = 0;
+  // Oculta por completo detrás de algo: se prueba la cabeza y el pecho; si se ve uno, se censura.
+  function oculta(p) {
+    for (const altura of [1.7, 1.1]) {
+      pecho.copy(p.g.position); pecho.y += altura;
+      haciaPersona.copy(pecho).sub(camera.position);
+      const dist = haciaPersona.length();
+      rayoOculta.set(camera.position, haciaPersona.normalize()); rayoOculta.near = 1; rayoOculta.far = dist - 0.4;
+      if (!rayoOculta.intersectObjects(obstaculos, true).length) return false;
+    }
+    return true;
+  }
+  function censurar() {
+    const dpr = renderer.getPixelRatio(), lienzo = renderer.domElement, W = lienzo.width, H = lienzo.height;
+    if (capa.width !== W || capa.height !== H) { capa.width = W; capa.height = H; }
+    ctx.clearRect(0, 0, W, H);
+    obstaculos ||= tapan();
+    const revisar = cuadroCensura++ % 6 === 0;
+    const w = ancho(), h = alto();
+    for (const p of personas) {
+      const censura = debeCensurar(p.persona);
+      pies.copy(p.g.position); cabeza.copy(p.g.position); cabeza.y += 1.95;
+      pies.project(camera); cabeza.project(camera);
+      if (pies.z > 1 || cabeza.z > 1) { p.oculta = false; continue; }
+      const y0 = (1 - cabeza.y) / 2 * h, y1 = (1 - pies.y) / 2 * h, cx = ((pies.x + cabeza.x) / 2 + 1) / 2 * w;
+      const alto2 = Math.max(6, (y1 - y0) * 1.12), ancho2 = Math.max(5, alto2 * 0.56);
+      const x = cx - ancho2 / 2, y = y0 - alto2 * 0.06;
+      if (x > w || y > h || x + ancho2 < 0 || y + alto2 < 0) { p.oculta = false; continue; }
+      if (revisar) p.oculta = oculta(p);
+      if (p.oculta) continue;
+      const sx = Math.max(0, Math.floor(x * dpr)), sy = Math.max(0, Math.floor(y * dpr));
+      const sw = Math.min(W - sx, Math.ceil(ancho2 * dpr)), sh = Math.min(H - sy, Math.ceil(alto2 * dpr));
+      if (sw < 2 || sh < 2) continue;
+      if (censura) {
+        // Bloques grandes: con unos 3 de ancho la figura queda irreconocible a cualquier distancia.
+        const bloque = Math.max(3 * dpr, sw / 3.2), mw = Math.max(1, Math.round(sw / bloque)), mh = Math.max(1, Math.round(sh / bloque));
+        if (mini.width < mw || mini.height < mh) { mini.width = Math.max(mini.width, mw); mini.height = Math.max(mini.height, mh); }
+        mctx.imageSmoothingEnabled = true;
+        mctx.drawImage(lienzo, sx, sy, sw, sh, 0, 0, mw, mh);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(mini, 0, 0, mw, mh, sx, sy, sw, sh);
+        ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = 'rgba(23,39,49,.85)';
+        ctx.strokeRect(sx + 0.5, sy + 0.5, sw - 1, sh - 1);
+      } else {
+        // Esquinas verdes: persona visible porque tiene consentimiento vigente.
+        const l = Math.min(sw, sh) * 0.3;
+        ctx.lineWidth = Math.max(1.5, 1.5 * dpr); ctx.strokeStyle = '#3fbf74';
+        ctx.beginPath();
+        for (const [ax, ay, dx, dy] of [[sx, sy, 1, 1], [sx + sw, sy, -1, 1], [sx, sy + sh, 1, -1], [sx + sw, sy + sh, -1, -1]]) {
+          ctx.moveTo(ax + dx * l, ay); ctx.lineTo(ax, ay); ctx.lineTo(ax, ay + dy * l);
+        }
+        ctx.stroke();
+      }
+      // Rótulo con el motivo cuando la persona se ve grande (cámaras fijas cercanas).
+      if (fija && sh > 48 * dpr) {
+        const texto = motivoCensura(p.persona), fs = Math.round(11 * dpr);
+        ctx.font = `700 ${fs}px system-ui, sans-serif`;
+        const tw = ctx.measureText(texto).width + 8 * dpr, ty = Math.max(0, sy - fs - 6 * dpr);
+        ctx.fillStyle = censura ? 'rgba(23,39,49,.88)' : 'rgba(31,122,72,.92)';
+        ctx.fillRect(sx, ty, tw, fs + 6 * dpr);
+        ctx.fillStyle = '#fff'; ctx.textBaseline = 'top';
+        ctx.fillText(texto, sx + 4 * dpr, ty + 3 * dpr);
+      }
+    }
+  }
+  function setPersonas(lista) {
+    recorridos.forEach((r, i) => { r.persona = (lista || [])[i] || { tipo: 'trabajador' }; });
+  }
+
   // Bucle de dibujo: se pausa si la escena no se ve. Si el equipo va lento, baja la calidad.
   const reloj = new THREE.Clock();
-  let tiempo = 0, cuadros = 0, acumulado = 0, lentos = 0, ligero = liviano;
+  let msCensura = 0, tiempo = 0, cuadros = 0, acumulado = 0, lentos = 0, ligero = liviano;
   const pos = new THREE.Vector3(), tan = new THREE.Vector3();
   function animar(dt) {
     tiempo += dt;
@@ -379,6 +505,13 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
       r.g.position.copy(pos); r.g.rotation.y = Math.atan2(tan.x, tan.z);
       r.cuerpo.position.y = Math.abs(Math.sin(tiempo * 7 + r.u * 40)) * 0.05;
     }
+    for (const p of peatones) {
+      if (!p.curva) { p.cuerpo.rotation.y = Math.sin(tiempo * 0.4) * 0.5; continue; }
+      p.u = (p.u + dt * p.v * 30 / p.curva.getLength()) % 1;
+      p.curva.getPointAt(p.u, pos); p.curva.getTangentAt(p.u, tan);
+      p.g.position.copy(pos); p.g.rotation.y = Math.atan2(tan.x, tan.z);
+      p.cuerpo.position.y = Math.abs(Math.sin(tiempo * 7 + p.u * 90)) * 0.05;
+    }
     for (const z of zonas) {
       z.cabeza.rotation.y += dt * 0.9;
       z.cabeza.position.y = z.ancla.y - 1.3 + Math.sin(tiempo * 2 + z.ancla.x) * 0.15;
@@ -396,15 +529,19 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
       const k = suave(viaje.t);
       camera.position.lerpVectors(viaje.desde, viaje.pos, k);
       controls.target.lerpVectors(viaje.mirarDesde, viaje.mira, k);
-      if (viaje.t >= 1) { viaje = null; controls.enabled = true; }
+      if (viaje.t >= 1) { viaje = null; controls.enabled = !fija; }
     }
-    controls.update();
+    if (!fija) controls.update();
     renderer.render(scene, camera);
+    const t0 = performance.now();
+    censurar();
+    msCensura += performance.now() - t0;
     moverEtiquetas();
     cuadros++; acumulado += dt;
     if (acumulado >= 1) {
       const fps = Math.round(cuadros / acumulado);
       contenedor.dataset.fps = String(fps);
+      contenedor.dataset.censuraMs = (msCensura / Math.max(1, cuadros)).toFixed(2); msCensura = 0;
       lentos = fps < 28 ? lentos + 1 : 0;
       if (lentos >= 3 && !ligero) {
         ligero = true; ratioMax = 1;
@@ -430,13 +567,12 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
 
   const ro = new ResizeObserver(() => {
     renderer.setSize(ancho(), alto());
-    camera.aspect = ancho() / alto();
-    camera.updateProjectionMatrix();
+    ajustarLente();
   });
   ro.observe(contenedor);
 
   return {
-    setZonas, seleccionar, irACamara, enfocar,
+    setZonas, seleccionar, irACamara, enfocar, setPersonas,
     setEtiquetas: mapa => { etiquetas = mapa; moverEtiquetas(); },
     dispose() {
       renderer.setAnimationLoop(null);
@@ -452,6 +588,7 @@ export function crearObra3D(contenedor, { onElegir, movimientoReducido = false }
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();
+      capa.remove();
     }
   };
 }

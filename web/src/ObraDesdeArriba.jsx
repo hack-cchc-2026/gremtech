@@ -14,7 +14,7 @@ const Obra3D = lazy(() => import('./obra3d/Obra3D'));
 const fechaHora = ts => ts.slice(0, 10).split('-').reverse().join('-') + ' ' + ts.slice(11, 16) + ' h';
 const number = n => Number.isFinite(n) ? n.toLocaleString('es-CL', { maximumFractionDigits: 2 }) : '—';
 
-export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connected, instruction, onLive, go, destino, allowFallbackExample = true, alerts = [], horaRiesgo = 11, onHoraRiesgo }) {
+export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connected, instruction, onLive, go, destino, allowFallbackExample = true, alerts = [], trabajadores, horaRiesgo = 11, onHoraRiesgo }) {
   const [mode, setMode] = useState('auto');
   const [selected, setSelected] = useState('');
   const [now, setNow] = useState(Date.now);
@@ -41,7 +41,7 @@ export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connec
         <label className="areamode campohora">Datos<select value={mode} onChange={e => { setMode(e.target.value); setSelected(''); }}>
           <option value="auto">Los más recientes</option><option value="example">De ejemplo</option></select></label></div>,
       contenido: ir => <Suspense fallback={<Estado tono="cargando" titulo="Cargando la escena 3D"/>}>
-        <Obra3D zonas={rows} celdas={riesgoEjemplo ? riskExample.celdas : cells} hora={horaRiesgo} alertas={alerts} ejemplo={riesgoEjemplo} observacionEjemplo={example}
+        <Obra3D zonas={rows} celdas={riesgoEjemplo ? riskExample.celdas : cells} hora={horaRiesgo} alertas={alerts} ejemplo={riesgoEjemplo} observacionEjemplo={example} trabajadores={trabajadores}
           elegida={selected} onElegir={setSelected} onDetalle={id => { setSelected(id); ir('detalle'); }} onLive={onLive}/></Suspense> },
     { id: 'zonas', titulo: 'Elige una zona', ayuda: 'Cada tarjeta es una zona. Su posición en pantalla no corresponde a un plano. El color muestra el riesgo estimado ' + (example ? 'del ejemplo.' : 'para la hora observada.'),
       extra: <label className="areamode campohora">Datos<select value={mode} onChange={e => { setMode(e.target.value); setSelected(''); }}>

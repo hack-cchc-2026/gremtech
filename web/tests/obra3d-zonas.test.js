@@ -23,6 +23,7 @@ test('una zona desconocida va a un lugar libre y sin zonas no hay nada que ubica
   assert.deepEqual(ubicarZonas(null), []);
 });
 
-test('hay vista general y las tres cámaras de la escena', () => {
-  assert.deepEqual(camaras.map(c => c.id), ['general', 'excavacion', 'trabajadores', 'estructura']);
+test('hay vista general libre y tres cámaras fijas de vigilancia', () => {
+  assert.deepEqual(camaras.map(c => c.id), ['general', 'acceso', 'acopio', 'estructura']);
+  assert.deepEqual(camaras.map(c => Boolean(c.fija)), [false, true, true, true]);
 });

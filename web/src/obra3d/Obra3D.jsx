@@ -1,24 +1,35 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, ChevronRight, Radio, TriangleAlert } from 'lucide-react';
+import { Box, ChevronRight, EyeOff, Radio, TriangleAlert, Video } from 'lucide-react';
 import { Estado, Nivel } from '../Guia';
 import { nivelRiesgo } from '../mensajes.js';
 import { areaHazardName } from '../areaData';
-import { camaras, ubicarZonas } from './zonas3d';
+import { camaras, recorridosTrabajadores, recorridosPeatones, ubicarZonas } from './zonas3d';
+import { asignarConsentimientos, resumenCensura } from './censura3d';
 import { crearObra3D, webglDisponible } from './escena3d';
 import './obra-3d.css';
 
 const numero = (n, opciones) => Number.isFinite(n) ? n.toLocaleString('es-CL', opciones) : '—';
 const prob = n => numero(n, { maximumSignificantDigits: 3 });
 const horaDe = ts => typeof ts === 'string' && ts.length >= 16 ? ts.slice(11, 16) + ' h' : '';
+const dos = n => String(n).padStart(2, '0');
+const relojCamara = d => `${dos(d.getDate())}-${dos(d.getMonth() + 1)}-${d.getFullYear()} ${dos(d.getHours())}:${dos(d.getMinutes())}:${dos(d.getSeconds())}`;
 const fechaHora = ts => typeof ts === 'string' && ts.length >= 16 ? ts.slice(0, 10).split('-').reverse().join('-') + ' ' + ts.slice(11, 16) + ' h' : '';
 
 // Escena 3D simulada de la obra. Los niveles de riesgo y las alertas son los datos reales que llegan del backend
 // (o el ejemplo, cuando así se indica); el terreno, las máquinas y las personas son solo una representación.
 // `ejemplo`: el riesgo viene del ejemplo del motor. `observacionEjemplo`: lo observado desde arriba es de ejemplo.
-export default function Obra3D({ zonas, celdas, hora, alertas, ejemplo, observacionEjemplo = ejemplo, elegida, onElegir, onDetalle, onLive }) {
+// `trabajadores`: los del backend (con `consentimiento`); solo se usa si cada uno tiene o no consentimiento vigente.
+export default function Obra3D({ zonas, celdas, hora, alertas, ejemplo, observacionEjemplo = ejemplo, trabajadores, elegida, onElegir, onDetalle, onLive }) {
   const caja = useRef(null), api = useRef(null), etiquetas = useRef(new Map()), elegir = useRef(onElegir);
   elegir.current = id => elegirZona(id);
-  const [camara, setCamara] = useState('general');
+  // Abre en la cámara fija del acceso, como un monitor de vigilancia.
+  const [camara, setCamara] = useState('acceso');
+  const camaraInicial = useRef(camara);
+  const [ahora, setAhora] = useState(() => new Date());
+  const consentimientos = useMemo(() => asignarConsentimientos(recorridosTrabajadores.length, trabajadores), [trabajadores]);
+  const censura = useMemo(() => resumenCensura([...consentimientos.personas, ...recorridosPeatones.map(() => ({ tipo: 'peaton' }))]), [consentimientos]);
+  const reales = Array.isArray(trabajadores) ? trabajadores : [];
+  const vigentes = reales.filter(w => w.consentimiento === true).length;
   const [sinWebgl, setSinWebgl] = useState(() => !webglDisponible());
   const alertasReales = ejemplo ? [] : (Array.isArray(alertas) ? alertas : []);
   const ubicadas = useMemo(() => ubicarZonas(zonas).map(z => {
@@ -36,21 +47,30 @@ export default function Obra3D({ zonas, celdas, hora, alertas, ejemplo, observac
         movimientoReducido: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches });
     } catch { setSinWebgl(true); return; }
     api.current = escena;
+    escena.irACamara(camaraInicial.current, true);
     return () => { escena.dispose(); api.current = null; };
   }, [sinWebgl]);
+  useEffect(() => { api.current?.setPersonas(consentimientos.personas); }, [consentimientos, sinWebgl]);
   useEffect(() => {
     api.current?.setZonas(ubicadas.map(({ id, name, nivel, pos }) => ({ id, name, nivel, pos })));
     api.current?.setEtiquetas(etiquetas.current);
   }, [ubicadas, sinWebgl]);
   useEffect(() => { api.current?.seleccionar(elegida || null); }, [elegida, ubicadas]);
 
-  function irA(id) { setCamara(id); api.current?.irACamara(id); }
-  // Al elegir una zona la cámara se acerca a ella; al soltarla vuelve a la cámara elegida.
+  function irA(id) { setCamara(id); camaraInicial.current = id; api.current?.irACamara(id); }
+  // Al elegir una zona la vista general se acerca a ella; una cámara fija no se mueve, solo marca la zona.
   function elegirZona(id) {
     onElegir(id);
+    if (camaraActual?.fija) return;
     if (id) { setCamara(''); api.current?.enfocar(id); } else irA(camara || 'general');
   }
   const camaraActual = camaras.find(c => c.id === camara);
+  const fija = Boolean(camaraActual?.fija);
+  useEffect(() => {
+    if (!fija) return;
+    const t = setInterval(() => setAhora(new Date()), 1000);
+    return () => clearInterval(t);
+  }, [fija]);
   const fuente = ejemplo ? 'Riesgo: datos de ejemplo, no la obra en vivo'
     : hayRiesgo ? `Riesgo estimado por el motor Monte Carlo · ${hora}:00` : `Sin estimación del motor para las ${hora}:00`;
 
@@ -58,23 +78,37 @@ export default function Obra3D({ zonas, celdas, hora, alertas, ejemplo, observac
     <div className="obra3dbarra">
       <div className="obra3dcamaras" role="group" aria-label="Cámaras virtuales de la escena">
         {camaras.map(c => <button key={c.id} type="button" aria-pressed={camara === c.id} onClick={() => irA(c.id)}>
-          {c.id !== 'general' && <Box size={15} aria-hidden="true"/>}{c.etiqueta}</button>)}
+          {c.fija ? <Video size={15} aria-hidden="true"/> : <Box size={15} aria-hidden="true"/>}{c.etiqueta}</button>)}
       </div>
       <button type="button" className="obra3dvivo" onClick={onLive}><span className="obra3dpunto" aria-hidden="true"/><Radio size={17} aria-hidden="true"/>Abrir En vivo<small>cámara real</small></button>
     </div>
 
     <div className="obra3descenario">
-      <div className="obra3dlienzo">
+      <div className={'obra3dlienzo' + (fija && !sinWebgl ? ' fija' : '')}>
         {sinWebgl ? <Estado tono="error" titulo="Este navegador no puede mostrar la vista 3D">Usa la lista de zonas (pantalla siguiente): tiene los mismos datos.</Estado>
-          : <div ref={caja} className="obra3dcanvasbox" role="img" aria-label={'Representación 3D simulada de la obra. ' + (camaraActual?.descripcion || '')}/>}
+          : <div ref={caja} className="obra3dcanvasbox" role="img" aria-label={'Representación 3D simulada de la obra. ' + (camaraActual?.descripcion || '') + ` Censura simulada: ${censura.censuradas} personas censuradas y ${censura.visibles} visibles con consentimiento vigente.`}/>}
+        {fija && !sinWebgl && <div className="obra3dcctv" aria-hidden="true"/>}
         <span className="obra3dsimulada"><Box size={14} aria-hidden="true"/>Representación 3D simulada</span>
+        {fija && !sinWebgl && <span className="obra3dhud" aria-hidden="true"><i/>REC · {camaraActual.etiqueta}<time>{relojCamara(ahora)}</time></span>}
         <span className={'obra3dfuente' + (ejemplo ? ' ejemplo' : hayRiesgo ? '' : ' vacia')} role="status">{fuente}</span>
         {!sinWebgl && <div className="obra3detiquetas">{ubicadas.map(z => <button key={z.id} type="button" ref={el => el ? etiquetas.current.set(z.id, el) : etiquetas.current.delete(z.id)}
           className={'obra3detiqueta nivel3d-' + (z.nivel || 'sin')} aria-pressed={z.id === elegida} onClick={() => elegirZona(z.id)}
           aria-label={`${z.name}: ${z.nivel ? 'riesgo ' + z.nivel : 'sin medición'}${z.alertasZona.length ? ', ' + z.alertasZona.length + ' alertas' : ''}`}>
           <b>{z.id}</b><span>{z.nivel ? 'Riesgo ' + z.nivel : 'Sin medición'}</span>
           {z.alertasZona.length > 0 && <em><TriangleAlert size={12} aria-hidden="true"/>{z.alertasZona.length}</em>}</button>)}</div>}
-        {!sinWebgl && <p className="obra3dayuda" aria-hidden="true">Arrastra para girar · rueda o pellizco para acercar · toca una zona</p>}
+        {!sinWebgl && <p className="obra3dayuda" aria-hidden="true">{fija ? 'Cámara fija · toca una zona para ver su detalle' : 'Arrastra para girar · rueda o pellizco para acercar · toca una zona'}</p>}
+      </div>
+      <div className="obra3dleyenda" role="note" aria-label="Qué se censura en la escena">
+        <strong><EyeOff size={15} aria-hidden="true"/>Censura simulada en la escena</strong>
+        <ul>
+          <li><i className="pix" aria-hidden="true"/><span>Peatones, gente ajena a la obra: <b>siempre censurados</b> ({censura.peatones})</span></li>
+          <li><i className="pix" aria-hidden="true"/><span>Trabajadores sin consentimiento vigente{censura.sinRegistro > 0 ? ' o sin registro' : ''}: <b>censurados</b> ({censura.sinConsentimiento + censura.sinRegistro})</span></li>
+          <li><i className="ok" aria-hidden="true"/><span>Trabajadores con consentimiento de monitoreo vigente: <b>visibles</b> ({censura.visibles})</span></li>
+        </ul>
+        <p className={consentimientos.origen === 'simulado' ? 'simulado' : ''}>{consentimientos.origen === 'backend'
+          ? `Consentimiento real de la empresa: ${reales.length} ${reales.length === 1 ? 'trabajador registrado' : 'trabajadores registrados'}, ${vigentes} con consentimiento vigente. Las figuras sin un registro detrás se censuran.`
+          : 'Consentimiento simulado: esta empresa aún no tiene trabajadores registrados (o no hay conexión), así que se usa un dato de ejemplo.'}
+          {' '}Es la misma regla que el video real: ante la duda, se censura.</p>
       </div>
       <p className="obra3dcamaratexto">{camaraActual ? <><strong>{camaraActual.etiqueta}:</strong> {camaraActual.descripcion}</> : actual && <><strong>Zona {actual.id} enfocada.</strong></>} Máquinas, personas y edificio son simulados; la posición de cada zona es ilustrativa, no el plano real.</p>
     </div>
