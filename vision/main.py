@@ -17,6 +17,7 @@ import time
 import cv2
 
 import censura
+import dispositivo
 import evento
 import qr
 import reglas
@@ -44,14 +45,24 @@ def argumentos(argv=None):
     p.add_argument("--modelo-seg", default=os.environ.get("VISION_MODELO_SEG"),
                    help="Pesos .pt de YOLO de segmentación (o VISION_MODELO_SEG); solo con --censura silueta")
     p.add_argument("--imgsz-seg", type=int, default=480)
+    p.add_argument("--dispositivo", choices=dispositivo.OPCIONES, default="auto",
+                   help="auto, cpu o intel:gpu (esta última solo con modelos OpenVINO). "
+                        "Los modelos pueden ser .pt o una carpeta exportada *_openvino_model")
+    p.add_argument("--seg-cada", type=int, default=1, metavar="N",
+                   help="Segmenta cada N cuadros; entre medio se reutilizan las siluetas (si calzan, IoU>0,3) o se pixela el recuadro")
+    p.add_argument("--qr-cada", type=int, default=1, metavar="N",
+                   help="Lee los QR cada N cuadros; entre medio no se renueva ningún QR visto")
     p.add_argument("--metricas", metavar="ARCHIVO.csv",
                    help="Escribe una fila por cuadro con fps y ms por etapa; al cerrar imprime promedio y p95")
+    p.add_argument("--duracion", type=float, metavar="SEGUNDOS", help="Termina solo tras estos segundos (para medir)")
     p.add_argument("--sin-backend", action="store_true",
                    help="No enviar eventos al backend: solo imprimirlos o escribirlos en --salida")
     p.add_argument("--consentimientos-ejemplo", action="store_true",
                    help="Si el backend nunca responde, usar docs/ejemplos/consentimientos_vigentes.json "
                         "(solo para desarrollo; sin esta opción todos se censuran)")
     args = p.parse_args(argv)
+    if args.seg_cada < 1 or args.qr_cada < 1:
+        p.error("--seg-cada y --qr-cada deben ser 1 o más")
     if not args.modelo:
         p.error("falta el modelo: usa --modelo C:\\ruta\\yolov8s-worldv2.pt o define la variable VISION_MODELO")
     if args.censura == "silueta" and not args.modelo_seg:
@@ -68,7 +79,8 @@ def log(msg: str) -> None:
 class Proceso:
     """Un cuadro entra sin censura y sale censurado; el original no sale de `procesar`."""
 
-    def __init__(self, detector: Detector, consentimientos: Consentimientos, censor: censura.Censor, segmentador=None):
+    def __init__(self, detector: Detector, consentimientos: Consentimientos, censor: censura.Censor, segmentador=None,
+                 seg_cada: int = 1, qr_cada: int = 1):
         self.detector = detector
         self.segmentador = segmentador  # None: censura por recuadro
         self._aviso_seg = False
@@ -77,24 +89,41 @@ class Proceso:
         self.lector = qr.LectorQR()
         self.estado = reglas.Estado()
         self.tiempos: dict[str, float] = {}  # ms por etapa del último cuadro
+        self.seg_cada = max(1, seg_cada)
+        self.qr_cada = max(1, qr_cada)
+        self._cuadros = 0
+        self._mascaras_previas = []  # último resultado de la segmentación (None si falló)
+        self._lecturas_previas = []  # solo para dibujar: nunca renuevan un QR visto
 
     def procesar(self, cuadro):
         t = time.monotonic()
+        n, self._cuadros = self._cuadros, self._cuadros + 1
         self.tiempos = tiempos = {}
         with medir(tiempos, "deteccion"):
             detecciones = self.detector.detectar(cuadro)
         personas_det = [d for d in detecciones if d.clase == "person"]
         # El QR del casco se lee antes de pixelar: queda dentro del recuadro de la persona.
-        with medir(tiempos, "qr"):
-            lecturas = self.lector.leer(cuadro)
         self.estado.ver_tracks([d.track for d in personas_det], t)
-        self.estado.aplicar_qr(lecturas, personas_det, evento.ahora().hour, qr.clasificar, t)
+        if n % self.qr_cada == 0:
+            with medir(tiempos, "qr"):
+                lecturas = self._lecturas_previas = self.lector.leer(cuadro)
+            self.estado.aplicar_qr(lecturas, personas_det, evento.ahora().hour, qr.clasificar, t)
+        else:
+            # Los QR del cuadro anterior no se vuelven a aplicar: así `qr_visto` no se renueva
+            # sin leer y una persona liberada sigue venciendo a los 3 s sin QR.
+            lecturas = self._lecturas_previas
+        nueva = n % self.seg_cada == 0
         with medir(tiempos, "segmentacion"):
-            mascaras = self._mascaras(cuadro) if personas_det else []
+            if nueva:
+                # Sin personas no se segmenta, y se descartan las siluetas anteriores.
+                self._mascaras_previas = self._mascaras(cuadro) if personas_det else []
+        # Entre segmentaciones se usa la silueta anterior solo si calza con el recuadro actual
+        # (IoU > 0,3, `asignar_mascaras`); si no, esa persona sale con el recuadro completo.
+        mascaras = self._mascaras_previas
         with medir(tiempos, "censura"):
             decision = self.censor.decidir(
                 detecciones, self.estado.trabajador_por_track, self.estado.qr_visto, self.consentimientos.vigentes(), t,
-                mascaras=mascaras,
+                mascaras=mascaras, contar_huerfanas=nueva,
             )
         # Sobre el mismo arreglo: desde aquí no queda una versión sin censura en memoria
         # (ultralytics y la captura apuntan a este mismo arreglo, no a una copia).
@@ -157,15 +186,15 @@ def dibujar(cuadro, detecciones, personas, decision, zona, fps, backend=None):
 
 def main(argv=None) -> int:
     args = argumentos(argv)
-    detector = Detector(args.modelo, imgsz=args.imgsz)
-    log(f"modelo {args.modelo} en {detector.device}, imgsz {args.imgsz}")
+    detector = Detector(args.modelo, imgsz=args.imgsz, dispositivo=args.dispositivo)
+    log(f"modelo {args.modelo} en {detector.device}, imgsz {args.imgsz}; seg cada {args.seg_cada}, QR cada {args.qr_cada}")
     captura = Captura(args.fuente)
     log(f"fuente {args.fuente} ({captura.tipo}) a {captura.ancho}x{captura.alto}, {captura.fps_fuente:.0f} fps")
     segmentador = None
     if args.censura == "silueta":
         from segmentacion import Segmentador  # con --censura caja no se carga
 
-        segmentador = Segmentador(args.modelo_seg, imgsz=args.imgsz_seg)
+        segmentador = Segmentador(args.modelo_seg, imgsz=args.imgsz_seg, dispositivo=args.dispositivo)
         log(f"censura por silueta con {args.modelo_seg} en {segmentador.device}, imgsz {args.imgsz_seg}")
     else:
         log("censura por recuadro")
@@ -173,7 +202,7 @@ def main(argv=None) -> int:
     censor = censura.Censor()
     log(f"consentimientos desde {consentimientos.url} cada {consentimientos.intervalo_s:.0f} s; margen de censura {censor.margen:.0%}")
 
-    proceso = Proceso(detector, consentimientos, censor, segmentador)
+    proceso = Proceso(detector, consentimientos, censor, segmentador, args.seg_cada, args.qr_cada)
     emisor = evento.Emisor(args.salida)
     enviador = None if args.sin_backend else Enviador().iniciar()
     log("sin envío al backend" if enviador is None else f"eventos a {enviador.url}")
@@ -213,7 +242,7 @@ def main(argv=None) -> int:
             if metricas:
                 metricas.registrar(ev["ts"], fps, {**proceso.tiempos, **tiempos}, len(personas),
                                    decision.censuradas, decision.liberadas)
-            if salir:
+            if salir or (args.duracion and time.perf_counter() - t_inicio >= args.duracion):
                 break
     except KeyboardInterrupt:
         pass

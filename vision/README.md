@@ -36,7 +36,39 @@ python -m unittest discover -s vision/tests              # pruebas, sin modelos 
 - Toda persona detectada se pixela, con o sin número de seguimiento.
 - `--censura silueta` (por defecto): se pixela solo la silueta, y el fondo queda nítido. A cada persona censurada le toca la máscara de segmentación con mayor IoU con su recuadro (mínimo 0,3, una máscara por persona). La máscara se dilata con un kernel del 4 % de la altura del recuadro (mínimo 7 px).
 - Falla cerrado: sin máscara que calce, si la segmentación falla o en un recuadro retenido, se pixela el recuadro completo con margen de 15 % (`VISION_CENSURA_MARGEN`). `--censura caja` hace siempre eso, sin cargar el modelo de segmentación.
-- Solo queda nítida la persona cuyo track tiene un `TRAB:W-xxx` que está en `GET {BACKEND_URL}/api/consentimientos/vigentes` (cada 10 s). Si el backend nunca respondió, se usa `docs/ejemplos/consentimientos_vigentes.json`; si ya había respondido y se cae, se mantiene su última lista.
+- Solo queda nítida la persona cuyo track tiene un `TRAB:W-xxx` que está en `GET {BACKEND_URL}/api/consentimientos/vigentes` (cada 10 s). Si el backend nunca respondió, todos se censuran (solo con `--consentimientos-ejemplo` se usa `docs/ejemplos/consentimientos_vigentes.json`); si ya había respondido y se cae, se mantiene su última lista.
 - Contra fugas: una persona censurada que se pierde sigue pixelada 1 s; una liberada vuelve a censurarse si pasan más de 3 s sin leer su QR; una revocación se aplica en la consulta siguiente. Si un recuadro censurado tapa a una persona liberada, la censura gana.
 - La censura se aplica sobre el mismo cuadro antes de dibujar o mostrar; no queda copia sin censura.
-- Pendiente: `rol` y `color_casco` (van en null), transmisión del video censurado, envío al backend y `ambiente`.
+- Pendiente: `rol` y `color_casco` (van en null), transmisión del video censurado y `ambiente`.
+
+### Backend de prueba y métricas
+
+- `python vision/backend_falso.py` (127.0.0.1:8080, `--puerto`): sirve consentimientos y restricciones de ejemplo, valida los `POST /api/eventos` contra `observacion.json` (400 con detalle si faltan claves) e imprime un resumen por evento. Solo para desarrollo. Con `--sin-backend` el agente no envía nada; con `--consentimientos-ejemplo` usa el ejemplo si el backend nunca responde.
+- `--metricas archivo.csv`: una fila por cuadro con `ts`, `fps`, ms por etapa (captura, detección, segmentación, QR, censura, dibujo, envío), personas, censuradas y liberadas; sin imágenes ni códigos de trabajador. Al cerrar imprime el promedio y el p95 por etapa. Una etapa que no corre en ese cuadro cuenta 0 ms. `--duracion S` termina solo, para medir.
+
+### Rendimiento: OpenVINO y reutilización entre cuadros
+
+- `--modelo` y `--modelo-seg` aceptan un `.pt` o una carpeta OpenVINO (`*_openvino_model`). Con OpenVINO el seguimiento ByteTrack es el mismo.
+- `--dispositivo auto|cpu|intel:gpu`: `auto` usa CUDA con `.pt` si hay, y la GPU Intel con OpenVINO si OpenVINO la ve; si no, la CPU. `intel:gpu` exige un modelo OpenVINO y falla si no hay GPU.
+- Exportar (una vez, a la carpeta de modelos, fuera del repo; requiere `pip install openvino`). Las clases de YOLO-World se fijan antes de exportar:
+
+```python
+from pathlib import Path
+from ultralytics import YOLO, YOLOWorld
+import detector                       # vision/detector.py
+pesos = Path(r"C:\ruta\a\yolov8s-worldv2.pt")
+detector._pesos_clip_locales(pesos)   # CLIP desde weights\clip, junto al modelo
+m = YOLOWorld(str(pesos)); m.set_classes(detector.CLASES); m.export(format="openvino", imgsz=640)
+YOLO(r"C:\ruta\a\yolo11n-seg.pt").export(format="openvino", imgsz=480)
+```
+
+- `--seg-cada N`: segmenta cada N cuadros. Entre medio se reutilizan las siluetas anteriores solo si su IoU con el recuadro actual de la persona supera 0,3; si no, esa persona sale con el recuadro completo. La censura nunca se salta. Las siluetas viejas sin persona se pixelan igual, pero no suman a "censuradas".
+- `--qr-cada N`: lee los QR cada N cuadros. En los cuadros intermedios no se renueva ningún QR (solo se redibujan los anteriores), así que la liberación sigue venciendo a los 3 s sin leer el QR; con N=2 y 10 fps no cambia nada, con N muy grande la persona se re-censura entre lecturas.
+- Medido en el notebook (i7-1355U, Iris Xe), silueta, webcam 1280x720, 30 s cada una:
+
+| Configuración | fps | p95 por cuadro | detección ms (prom/p95) | segmentación | QR | censura |
+|---|---|---|---|---|---|---|
+| `.pt`, CPU | 3,8 | 309 ms | 123/142 | 58/68 | 66/93 | 16/21 |
+| OpenVINO, CPU | 4,1 | 280 ms | 135/151 | 72/87 | 37/46 | 8/10 |
+| OpenVINO, `intel:gpu` | 9,3 | 116 ms | 30/29 | 40/45 | 34/37 | 9/12 |
+| OpenVINO, `intel:gpu`, `--seg-cada 2 --qr-cada 2` | 11,6 | 148 ms | 30/36 | 26/62 | 20/43 | 14/28 |
