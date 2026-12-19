@@ -1,0 +1,88 @@
+/* Identidad de obra: azul de plano, líneas de estructura y señalización de riesgo. */
+:root{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#10394b;background:#eaf0f2}
+.shell.appframe{background:#eaf0f2;min-height:100svh}
+.appframe .brandrail{position:fixed;inset:0 0 auto auto;width:176px;height:66px;background:#062d41;padding:8px 12px;border-left:1px solid #31586a}
+.appframe .railbrand,.appframe .railbrand:hover,.appframe .railbrand:focus-visible{color:white;background:transparent;box-shadow:none}
+.appframe .railbrand img{background:#10465d;border-color:#5d9eb2;border-radius:7px}
+.appframe .topbar{background:#062d41;border:0;min-height:66px;padding:0 188px 0 clamp(16px,3vw,44px)}
+.appframe .topbar nav{gap:4px;align-self:stretch;align-items:stretch}
+.appframe .topbar nav button{display:flex;align-items:center;gap:8px;color:#b9d2dc;border-radius:0;border-bottom:3px solid transparent;padding:12px 13px;background:transparent;font-size:14px}
+.appframe .topbar nav button:hover{color:white;background:#10465d}
+.appframe .topbar nav button.current{color:#fff;background:#10465d;border-bottom-color:#f0c808}
+.appframe .connectionbar{background:#d8e7ec;border-bottom:1px solid #b9d2dc;color:#16465c}
+.appframe .welcomeview .brandrail{position:absolute;background:transparent;border:0}
+.welcome{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:flex-start;min-height:100svh;padding:90px clamp(24px,7vw,110px) 48px;background:#062d41}
+.welcome::before,.welcome::after{content:"";position:absolute;inset:0;z-index:-1}
+.welcome::before{background:url('/obra-portada.png') 66% center / cover no-repeat;animation:siteview 28s ease-in-out infinite alternate}
+.welcome::after{background:linear-gradient(90deg,#062d41fa 0%,#062d41eb 27%,#062d4180 56%,#062d4110 100%)}
+.welcomeinner{width:min(100%,510px);padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.welcomekicker{display:flex;align-items:center;gap:9px;color:#f0c808;letter-spacing:.03em;font-size:15px;margin-bottom:20px}
+.welcome h1{font-size:clamp(48px,7vw,100px);line-height:.98;letter-spacing:-.065em;max-width:500px}
+.welcome p{font-size:clamp(17px,1.7vw,23px);line-height:1.45;max-width:400px;margin:24px 0;color:#d7eaf0}
+.companyline{max-width:400px;border-top:1px solid #8ecae657;border-bottom:0;margin:24px 0;padding:16px 0}
+.companyline span{color:#a9cad6}.companyline strong{font-size:17px}
+.enterwork{padding:15px 22px;border-radius:5px;font-size:16px;gap:20px}
+@keyframes siteview{from{transform:scale(1)}to{transform:scale(1.07)}}
+
+.prevention-panel{max-width:none;min-height:calc(100svh - 66px);padding:0 clamp(18px,3.5vw,56px) 40px;background:#eaf0f2}
+.panelheading{position:relative;isolation:isolate;overflow:hidden;min-height:200px;margin:0 calc(-1 * clamp(18px,3.5vw,56px)) 0;padding:30px clamp(18px,3.5vw,56px);border:0;align-items:flex-start;background-color:#07374d;background-image:linear-gradient(#8ecae612 1px,transparent 1px),linear-gradient(90deg,#8ecae612 1px,transparent 1px);background-size:24px 24px;color:white}
+.panelheading::after{content:"";position:absolute;z-index:-1;right:5%;bottom:0;width:min(43%,480px);height:100%;background:url('/estructura.svg') right bottom / contain no-repeat;opacity:.85}
+.paneltitle{align-self:center;max-width:67%}
+.paneloverline{display:inline-block;color:#f0c808;font-size:13px;font-weight:700;border-left:3px solid #f0c808;padding-left:9px;margin-bottom:9px}
+.panelheading h1{font-size:clamp(30px,4vw,58px);line-height:1.04;letter-spacing:-.055em;color:white}
+.panelheading p{color:#b9d9e4;font-size:16px;margin:9px 0 0}
+.paneltag{position:relative;z-index:1;background:#0d465d;border:1px solid #5593a7;color:#e2f3f7;border-radius:4px;padding:7px 10px}
+.paneltag i{background:#63d8b0}.paneltag.offline{color:#ffdf91;background:#513d1d;border-color:#a07836}
+.summaryrow{background:#fff;margin:0 0 24px;border:1px solid #c4d5dc;border-top:0;border-bottom:3px solid #126782;gap:0}
+.summaryrow>div{padding:15px clamp(12px,2vw,28px);border-radius:0}
+.summaryrow span{color:#486775;font-weight:600}.summaryrow strong{font-size:32px;color:#07374d;line-height:1.15}
+.summaryrow .summarytext{font-size:23px;color:#086788}
+.panelgrid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(290px,1fr);gap:16px;align-items:start}
+.panelcard{background:white;border:1px solid #c4d5dc;border-radius:6px;padding:clamp(15px,1.7vw,25px);box-shadow:none;margin:0;min-width:0}
+.panelcard:first-child{grid-row:span 2}
+.panelcard h2{font-size:20px;color:#07374d;letter-spacing:-.035em}
+.panelcard h2 svg{color:#126782}
+.panelcardhead{padding-bottom:13px;border-bottom:1px solid #d3e1e5}
+.panelcardhead button,.panelaction{color:#086788;font-size:13px;font-weight:700}
+.boardtoolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0;color:#436373;font-size:13px;font-weight:600}
+.panelhour{display:flex;align-items:center;gap:7px;margin:0;font-size:13px}
+.panelhour select{width:auto;margin:0;padding:6px 9px;border-color:#a7c2cc;background:white}
+.panelzones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0;padding:12px;border:1px solid #24556a;background-color:#0b3b50;background-image:linear-gradient(#8ecae61b 1px,transparent 1px),linear-gradient(90deg,#8ecae61b 1px,transparent 1px);background-size:16px 16px;border-radius:4px}
+.panelzone{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-height:128px;padding:10px 12px;border:1px solid #ffffff88;border-left:4px solid #5b9d78;border-radius:3px;text-align:left;color:#173b48;background:#dcefe3}
+.panelzone.high{background:#f7d3cd;border-left-color:#bd332b}.panelzone.medium{background:#ffe9b4;border-left-color:#a66b12}.panelzone.unknown{background:#dce7eb;border-left-color:#8199a3}
+.panelzone:hover{outline:2px solid #f0c808;outline-offset:1px;background:#fff}
+.zonecap,.zonemetric{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.zonecap{font-size:12px;color:#345460}.zoneidentity{font-size:15px;font-weight:700;line-height:1.25}
+.zonemetric{margin-top:auto;text-align:left}.zonemetric strong{font-size:22px}.zonemetric small{font-size:12px;font-weight:700;color:#244b39!important}
+.panelzone.high .zonemetric small{color:#8b211a!important}.panelzone.medium .zonemetric small{color:#694609!important}
+.panelalert{padding:13px 0;line-height:1.35}.panelalert i{width:4px;height:32px;border-radius:1px;margin:2px 3px 0 0;background:#bb3028}
+.panelalert strong{font-size:15px}.panelalert small,.panelhint{color:#486775}
+.actionboard{border-top:3px solid #126782}.panelaction{border:1px solid #aac7d1;border-radius:4px;padding:9px 12px;background:#f0f7f9}
+.content{background:#eaf0f2}.content article{border-radius:6px;box-shadow:none;border-color:#c4d5dc}
+@media(max-width:1050px){.appframe .topbar{padding-left:10px}.appframe .topbar nav button{padding:12px 9px;gap:5px}.panelheading::after{right:1%;width:34%}}
+@media(max-width:850px){
+  .appframe .brandrail{width:160px;height:48px;padding:3px 7px}
+  .appframe .topbar{padding:48px 8px 0;min-height:96px;background:#062d41}
+  .appframe .topbar nav button{padding:9px 10px;white-space:nowrap}
+  .panelgrid{grid-template-columns:1fr}.panelcard:first-child{grid-row:auto}
+  .panelheading{min-height:165px}.panelheading::after{width:30%;opacity:.6}
+}
+@media(max-width:550px){
+  .welcome::after{background:linear-gradient(90deg,#062d41ef,#062d4188)}
+  .panelheading{padding-top:20px;padding-bottom:20px;min-height:155px;gap:8px}
+  .panelheading::after{display:none}.paneltitle{max-width:100%}.paneltag{font-size:11px}
+  .summaryrow{grid-template-columns:1fr 1fr}.summaryrow>div:last-child{grid-column:1/-1;border-left:0;border-top:1px solid #d3e1e5}
+  .panelzones{gap:6px;padding:7px}.panelzone{padding:8px;min-height:112px}.zoneidentity{font-size:13px}.zonemetric{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){.welcome::before{animation:none}}
+.panelzone .zoneidentity{font-size:15px}
+@media(max-width:850px){
+  .appframe .topbar{position:sticky;top:0}
+  .appframe .topbar::before{content:"Centro de obra";position:absolute;top:15px;left:14px;font-size:14px;font-weight:700;color:#d6eaf0}
+}
+@media(max-width:700px){
+  .appframe .topbar nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:0;overflow:visible}
+  .appframe .topbar nav button{justify-content:flex-start;min-height:40px;padding:8px 6px;font-size:12px;gap:5px;white-space:normal}
+  .appframe .topbar nav button svg{width:15px;height:15px;flex:none}
+  .panelzone .zoneidentity{font-size:13px}
+}

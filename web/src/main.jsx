@@ -1,18 +1,25 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AlertTriangle, Camera, ChevronRight, Volume2 } from 'lucide-react';
+import { AlertTriangle, Camera, ChevronRight, Volume2, LayoutDashboard, Radio, Map, Layers, Users, Smartphone, HardHat } from 'lucide-react';
 import planExample from '../../docs/ejemplos/plan.json';
 import observationExample from '../../docs/ejemplos/observacion.json';
-import PanelPrevencionista from './PanelPrevencionista';
+import PanelPrevencionista, { consentState, StateBadge } from './PanelPrevencionista';
+import { AlertReview, useAlertReviews } from './AlertReview';
 import { api, useBackend } from './backend';
 import './style.css';
 import './portada.css';
 import './panel.css';
 import './acceso.css';
+import './obra-ui.css';
+import './panel-prevencionista.css';
 
 const pages = [['home','Inicio'], ['live','En vivo'], ['risk','Mapa de riesgo'],
   ['scenarios','Escenarios'], ['workers','Trabajadores'], ['mobile','Vista del portador']];
+const pageIcons = { home: LayoutDashboard, live: Radio, risk: Map, scenarios: Layers, workers: Users, mobile: Smartphone };
 const roles = ['constructor','soldador','operador_maquinaria','ingeniero','prevencionista','supervisor'];
+const roleLabels = { constructor:'Constructor', soldador:'Soldador', operador_maquinaria:'Operador de maquinaria',
+  ingeniero:'Ingeniero', prevencionista:'Prevencionista', supervisor:'Supervisor' };
+const ackLabels = { recibida:'Recibida', cumplida:'Cumplida', no_aplica:'No aplica' };
 const fmt = n => Number(n || 0).toLocaleString('es-CL', { maximumFractionDigits: 3 });
 const pct = n => fmt(n * 100) + '%';
 const level = n => n >= 3 ? 'high' : n >= 1.5 ? 'medium' : 'low';
@@ -30,6 +37,7 @@ function App() {
   const [ack, setAck] = useState('');
   const plan = backend.plan || planExample;
   const obra = plan.obra?.nombre || 'Obra activa';
+  const reviews = useAlertReviews(obra, plan.obra?.fecha);
   const zones = plan.zonas || [];
   const selected = backend.cells.find(c => c.zona === zone && c.hora === hour);
   const rec = backend.recommendation;
@@ -76,19 +84,22 @@ function App() {
     </button></aside>
     <main>
       {page === 'welcome' ? <section className="welcome"><div className="welcomeinner">
-        <div className="welcomekicker">GESTIÓN DE PREVENCIÓN</div><h1>Acceso a la obra</h1>
+        <div className="welcomekicker"><HardHat size={17}/> Prevención en obra</div><h1>Acceso a la obra</h1>
         <p>Consulta riesgos, alertas y acciones de prevención de la obra.</p>
         <div className="companyline"><span>Obra del prototipo</span><strong>{obra}</strong></div>
         <button className="enterwork" onClick={()=>go('home')}>Entrar a la obra <ChevronRight size={19}/></button>
       </div></section> : <>
-        <header className="topbar"><nav aria-label="Secciones de la aplicación">{pages.map(([id,label]) =>
-          <button key={id} className={page===id?'current':''} onClick={()=>go(id)}>{label}</button>)}</nav></header>
-        <div className="connectionbar" role="status">{backend.status} · {obra}
+        <header className="topbar"><nav aria-label="Secciones de la aplicación">{pages.map(([id,label]) => {
+          const Icon = pageIcons[id];
+          return <button key={id} aria-current={page===id?'page':undefined} className={page===id?'current':''} onClick={()=>go(id)}><Icon size={17} aria-hidden="true"/>{label}</button>;
+        })}</nav></header>
+        <div className="connectionbar" role="status" hidden={page==='home' && !backend.error}>{backend.status} · {obra}
           {backend.error && <strong> · {backend.error}</strong>}
         </div>
         {notice && <p className="testnotice" role="status">{notice}</p>}
         {page === 'home' && <PanelPrevencionista cells={backend.cells} alerts={backend.alerts} go={go}
-          obra={obra} zoneList={zones} connected={true} recommendation={rec}
+          obra={obra} zoneList={zones} connected={connected} recommendation={rec} workers={backend.workers}
+          backendStatus={backend.status} backendError={backend.error} fecha={plan.obra?.fecha} reviews={reviews}
           openRisk={(z,h)=>{setZone(z);setHour(h);go('risk');}}/>}
         {page !== 'home' && <section className="content">
           {page === 'risk' && <>
@@ -121,7 +132,7 @@ function App() {
             <div className="grid2"><article><h2><Camera size={20}/> Cámara</h2><div className="camera">Video censurado pendiente de conexión</div></article>
               <article><h2><AlertTriangle size={20}/> Alertas</h2>
                 <button className="primary" onClick={sendObservation}>Enviar observación del contrato</button>
-                {backend.alerts.map(a=><div className="alert" key={a.id}><strong>{a.mensaje}</strong><small>{a.zona} · {a.severidad}</small></div>)}
+                {backend.alerts.map(a=><AlertReview key={a.id} alert={a} reviews={reviews}/>)}
                 {!backend.alerts.length && <p>Sin alertas recibidas.</p>}
               </article></div>
           </>}
@@ -142,9 +153,9 @@ function App() {
           {page === 'workers' && <>
             <h1>Trabajadores y consentimiento</h1>
             <article><form onSubmit={register}><label>Alias<input required value={alias} onChange={e=>setAlias(e.target.value)}/></label>
-              <label>Rol<select value={role} onChange={e=>setRole(e.target.value)}>{roles.map(r=><option key={r}>{r}</option>)}</select></label>
+              <label>Rol<select value={role} onChange={e=>setRole(e.target.value)}>{roles.map(r=><option key={r} value={r}>{roleLabels[r] || r}</option>)}</select></label>
               <button className="primary">Registrar</button></form></article>
-            {backend.workers.map(w=><article className="scenario" key={w.id}><div><strong>{w.alias}</strong><small>{w.id} · {w.rol} · {w.consentimiento?'Vigente':'Sin consentimiento'}</small></div>
+            {backend.workers.map(w=><article className="scenario" key={w.id}><div><strong>{w.alias}</strong><small>{w.id} · {roleLabels[w.rol] || w.rol}</small><StateBadge state={consentState(w)}/></div>
               <div className="actions"><button className="secondary" onClick={()=>consent(w)}>{w.consentimiento?'Revocar':'Registrar consentimiento de prueba'}</button>
                 <a href={'/api/trabajadores/'+encodeURIComponent(w.id)+'/qr'} target="_blank" rel="noreferrer">Ver QR</a></div>
             </article>)}
@@ -153,10 +164,10 @@ function App() {
             <h1>Vista del portador</h1><article className="mobilecard"><AlertTriangle size={32}/>
               <h2>{backend.alerts[0]?.mensaje || 'Sin alertas'}</h2>
               <button className="secondary" onClick={()=>setVoice(!voice)}><Volume2 size={16}/> Voz y vibración {voice?'activadas':'desactivadas'}</button>
-            </article><article><h2>Instrucción</h2><p>{backend.instruction?.mensaje_voz || 'Esperando instrucción aprobada.'}</p>
+            </article><article><h2>Instrucción</h2><p>{backend.instruction?.mensaje_voz || 'Aquí aparecerán las instrucciones aprobadas por el jefe de obra, como restringir el acceso a una zona.'}</p>
               <div className="actions">{['recibida','cumplida','no_aplica'].map(s=><button className="secondary" key={s} disabled={!backend.instruction?.id}
-                onClick={()=>run(async()=>{await api('/instrucciones/'+backend.instruction.id+'/acuse',{method:'POST',body:JSON.stringify({estado:s})});setAck(s);},'Acuse enviado.')}>{s}</button>)}</div>
-              {ack && <p>{ack}</p>}
+                onClick={()=>run(async()=>{await api('/instrucciones/'+backend.instruction.id+'/acuse',{method:'POST',body:JSON.stringify({estado:s})});setAck(s);},'Acuse enviado.')}>{ackLabels[s]}</button>)}</div>
+              {ack && <p>{ackLabels[ack]}</p>}
             </article>
           </>}
         </section>}

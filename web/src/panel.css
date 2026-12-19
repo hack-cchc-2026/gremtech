@@ -47,3 +47,31 @@
 }
 .panelhour{display:flex;align-items:center;gap:10px;font-size:13px;color:#526b78;margin:12px 0}
 .panelhour select{width:auto;padding:5px 8px;margin:0}
+
+/* El listado ordenado permite localizar primero las zonas de mayor riesgo. */
+.prevention-panel{background:#f3f7f7}
+.panelheading{padding-bottom:20px;border-bottom:1px solid #c8dce1;margin-bottom:20px}
+.paneltag.offline{background:#fff1d0;color:#694a09}
+.paneltag.offline i{background:#a66b12}
+.summaryrow{gap:0;border-top:3px solid #126782;border-bottom:1px solid #c8dce1;background:#fff;margin-bottom:24px}
+.summaryrow>div{border:0;border-radius:0;background:transparent;padding:15px 20px}
+.summaryrow>div+div{border-left:1px solid #d3e1e5}
+.panelgrid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}
+.panelcard{border-radius:8px;box-shadow:none;border:1px solid #cfdee2}
+.panelcard:first-child{grid-row:span 2}
+.panelzones{display:grid;grid-template-columns:1fr;gap:0;border-top:1px solid #d3e1e5;margin-top:10px}
+.panelzone{display:grid;grid-template-columns:minmax(0,1fr) auto 16px;align-items:center;gap:12px;border:0;border-bottom:1px solid #d3e1e5;border-left:4px solid #32805d;border-radius:0;background:#fff;text-align:left;padding:12px 10px;color:#023047}
+.panelzone.high{border-left-color:#bb3028}
+.panelzone.medium{border-left-color:#a66b12}
+.panelzone:hover{background:#eef6f8;outline:2px solid #126782;outline-offset:-2px}
+.zoneidentity,.zonemetric{display:grid;gap:3px}
+.zoneidentity small{color:#526b78}
+.zoneidentity b{font-size:15px}
+.zonemetric{text-align:right}
+.zonemetric strong{font-size:20px;line-height:1.1}
+.zonemetric small{font-size:12px;font-weight:650}
+.panelzone.high .zonemetric small{color:#a1241d}
+.panelzone.medium .zonemetric small{color:#79500a}
+.panelzone.low .zonemetric small{color:#246345}
+@media(max-width:850px){.panelgrid{grid-template-columns:1fr}.panelcard:first-child{grid-row:auto}}
+@media(max-width:650px){.summaryrow{grid-template-columns:1fr 1fr}.summaryrow>div:last-child{border-left:0;border-top:1px solid #d3e1e5}.panelzone{gap:8px;padding:10px 8px}}
