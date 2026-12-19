@@ -95,14 +95,53 @@ class EventoControllerValidationTest {
                 .andExpect(jsonPath("$.alertas[*].codigo", hasItem("SIN_CASCO")));
     }
 
+    @Test
+    void alertaDePersona_esUnicaMientrasLaSituacionSigueAlaVista_yTraePlanDeAccion() throws Exception {
+        // Alguien sin casco a la vista durante 20 minutos (un evento cada 3 min, con track distinto):
+        // una sola alerta. Antes la espera contaba desde la primera y avisaba de nuevo cada 5 min.
+        MvcResult primera = mockMvc.perform(post("/api/eventos").contentType(MediaType.APPLICATION_JSON)
+                        .content(eventoSinCasco("2026-12-19T15:00:00.000-03:00", 601, "Z-C")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.alertas[?(@.codigo == 'SIN_CASCO')].plan_accion.responsable", hasItem("supervisor")))
+                .andExpect(jsonPath("$.alertas[?(@.codigo == 'SIN_CASCO')].plan_accion.plazo", hasItem("inmediato")))
+                .andReturn();
+        JsonNode alertas = objectMapper.readTree(primera.getResponse().getContentAsString()).path("alertas");
+        JsonNode sinCasco = alertas.valueStream().filter(a -> "SIN_CASCO".equals(a.path("codigo").asString())).findFirst().orElseThrow();
+        assertThat(sinCasco.path("plan_accion").path("pasos").size()).isGreaterThanOrEqualTo(3);
+        assertThat(sinCasco.path("plan_accion").path("pasos").get(0).asString()).contains("casco");
+        assertThat(sinCasco.path("plan_accion").has("normativa")).isTrue();
+
+        for (int minuto = 3; minuto <= 20; minuto += 3) {
+            mockMvc.perform(post("/api/eventos").contentType(MediaType.APPLICATION_JSON)
+                            .content(eventoSinCasco("2026-12-19T15:%02d:00.000-03:00".formatted(minuto), 601 + minuto, "Z-C")))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.alertas[*].codigo", not(hasItem("SIN_CASCO"))));
+        }
+
+        // Deja de verse más de 5 minutos y reaparece: es una situación nueva y vuelve a avisar.
+        mockMvc.perform(post("/api/eventos").contentType(MediaType.APPLICATION_JSON)
+                        .content(eventoSinCasco("2026-12-19T15:30:00.000-03:00", 650, "Z-C")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.alertas[*].codigo", hasItem("SIN_CASCO")));
+
+        // La lista de alertas también trae el plan.
+        mockMvc.perform(get("/api/alertas").param("zona", "Z-C"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.codigo == 'SIN_CASCO')].plan_accion.responsable", hasItem("supervisor")));
+    }
+
     private static String eventoSinCasco(String ts, int track) {
+        return eventoSinCasco(ts, track, "Z-D");
+    }
+
+    private static String eventoSinCasco(String ts, int track, String zona) {
         return """
                 {
                   "tipo": "observacion",
                   "ts": "%s",
                   "camara": "cam-01",
                   "fuente": "webcam",
-                  "zona": "Z-D",
+                  "zona": "%s",
                   "fps": 8.0,
                   "personas": [
                     {"track": %d, "trabajador": null, "rol": null, "consentimiento": false,
@@ -110,7 +149,7 @@ class EventoControllerValidationTest {
                   ],
                   "peligros": []
                 }
-                """.formatted(ts, track);
+                """.formatted(ts, zona, track);
     }
 
     @Test

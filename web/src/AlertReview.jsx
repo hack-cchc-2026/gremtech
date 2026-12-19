@@ -40,6 +40,23 @@ export function alertLevel(alert, reviews) {
   return ({ alta: 'alto', media: 'medio', baja: 'bajo' })[alert.severidad?.toLowerCase()] || 'sin dato';
 }
 
+const RESPONSABLES = { supervisor: 'Supervisor', prevencionista: 'Prevencionista' };
+const ORIGEN_NORMATIVA = { rag: 'Medidas textuales de los documentos normativos (RAG).', palabras: 'Artículos encontrados por palabras clave.' };
+
+/** Plan de acción que trae la alerta desde el backend: pasos fijos por tipo y normativa citada, nada inventado aquí. */
+export function PlanAccion({ plan }) {
+  if (!plan || !Array.isArray(plan.pasos) || !plan.pasos.length) return null;
+  const normativa = Array.isArray(plan.normativa) ? plan.normativa : [];
+  return <details className="reviewdetails reviewplan">
+    <summary>Plan de acción · {RESPONSABLES[plan.responsable] || plan.responsable || 'Supervisor'}, {plan.plazo || 'durante el turno'} <ChevronDown size={15} aria-hidden="true"/></summary>
+    <ol className="planpasos">{plan.pasos.map((paso, i) => <li key={i}>{paso}</li>)}</ol>
+    {normativa.length > 0 ? <div className="plannormativa">
+      <p className="reviewnote">{ORIGEN_NORMATIVA[plan.origen_normativa] || 'Normativa relacionada.'}</p>
+      <ul>{normativa.map((c, i) => <li key={i}><b>{c.fuente}{c.referencia ? ' · ' + c.referencia : ''}</b><span>{c.fragmento}</span></li>)}</ul>
+    </div> : <p className="reviewnote">Sin normativa encontrada para este caso.</p>}
+  </details>;
+}
+
 export function AlertReview({ alert, reviews, escenas = [] }) {
   const escenaId = escenaDeAlerta(alert, escenas);
   const [reason, setReason] = useState('');
@@ -79,6 +96,7 @@ export function AlertReview({ alert, reviews, escenas = [] }) {
       {alert.es_ejemplo && <span className="datasourcelabel">Alerta de ejemplo</span>}
       <small>{alert.zona} · {manual && level !== 'descartada' ? 'Criterio local · Sistema: ' + (alert.severidad || 'sin dato') : 'Alerta ' + alert.id}</small></div>
       <span className="reviewlevel" title={manual ? 'Evaluación del prevencionista' : 'Severidad del sistema'}>{labels[level]}</span></div>
+    {level !== 'descartada' && <PlanAccion plan={alert.plan_accion}/>}
     {escenaId && <button type="button" className="verSimulacion" onClick={() => setViendo(true)}>Ver simulación</button>}
     <button type="button" className="verSimulacion" onClick={() => setReporte(true)}>Reporte de hallazgo</button>
     {reporte && <ReporteHallazgo alert={alert} sceneId={escenaId} linked={Boolean(alert.escena_id)}

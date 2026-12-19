@@ -27,14 +27,16 @@ class NormativaRagMotorTest {
     @BeforeEach
     void iniciar() throws Exception {
         motor = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        motor.createContext("/buscar_normativa", ex -> {
+        com.sun.net.httpserver.HttpHandler responder = ex -> {
             recibido.set(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             byte[] b = cuerpo.get().getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().add("Content-Type", "application/json");
             ex.sendResponseHeaders(estado.get(), b.length);
             ex.getResponseBody().write(b);
             ex.close();
-        });
+        };
+        motor.createContext("/buscar_normativa", responder);
+        motor.createContext("/plan_accion", responder);
         motor.start();
         url = "http://127.0.0.1:" + motor.getAddress().getPort();
     }
@@ -82,6 +84,28 @@ class NormativaRagMotorTest {
     void motorCaidoDevuelveVacio() {
         motor.stop(0);
         assertThat(cliente(true).buscar("altura", 3)).isEmpty();
+    }
+
+    @Test
+    void planAccionDevuelveLasMedidasTextualesConDocumentoYPagina() {
+        cuerpo.set("""
+                {"evidencia_suficiente": true, "consulta": "casco",
+                 "medidas": [
+                   {"medida": "Artículo 53. El empleador deberá proporcionar los elementos de protección personal.", "documento": "Decreto 594.pdf", "pagina_desde": 12, "pagina_hasta": 12}
+                 ]}
+                """);
+        List<Map<String, Object>> medidas = cliente(true).planAccion("uso de casco", 3).orElseThrow();
+        assertThat(medidas).hasSize(1);
+        assertThat(medidas.get(0)).containsEntry("fuente", "Decreto 594").containsEntry("referencia", "pág. 12");
+        assertThat(medidas.get(0).get("fragmento").toString()).contains("deberá proporcionar");
+    }
+
+    @Test
+    void planAccionSinMedidasOMotorCaidoDevuelveVacio() {
+        cuerpo.set("{\"evidencia_suficiente\": false, \"medidas\": []}");
+        assertThat(cliente(true).planAccion("nada", 3)).isEmpty();
+        motor.stop(0);
+        assertThat(cliente(true).planAccion("altura", 3)).isEmpty();
     }
 
     @Test

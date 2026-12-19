@@ -452,6 +452,7 @@ public class TenantSchemaBootstrap {
                     )
                     """);
             stmt.execute("ALTER TABLE alertas ADD COLUMN IF NOT EXISTS faltantes_json TEXT");
+            stmt.execute("ALTER TABLE alertas ADD COLUMN IF NOT EXISTS plan_accion_json TEXT");
 
             // 7. escenas
             stmt.execute("""

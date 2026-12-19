@@ -40,6 +40,7 @@ public class AlertaDispatchService {
     private final ObjectMapper objectMapper;
     private final EmpresaRegistryService empresaRegistryService;
     private final SanitizadorTextoExterno sanitizadorTextoExterno;
+    private final PlanAccionService planAccionService;
     private final long cooldownSegundos;
     private final long cooldownPersonaSegundos;
 
@@ -68,6 +69,7 @@ public class AlertaDispatchService {
             ObjectMapper objectMapper,
             EmpresaRegistryService empresaRegistryService,
             SanitizadorTextoExterno sanitizadorTextoExterno,
+            PlanAccionService planAccionService,
             @Value("${gremtech.alertas.cooldown-segundos:30}") long cooldownSegundos,
             @Value("${gremtech.alertas.cooldown-persona-segundos:300}") long cooldownPersonaSegundos
     ) {
@@ -76,6 +78,7 @@ public class AlertaDispatchService {
         this.objectMapper = objectMapper;
         this.empresaRegistryService = empresaRegistryService;
         this.sanitizadorTextoExterno = sanitizadorTextoExterno;
+        this.planAccionService = planAccionService;
         this.cooldownSegundos = cooldownSegundos;
         this.cooldownPersonaSegundos = cooldownPersonaSegundos;
     }
@@ -273,6 +276,7 @@ public class AlertaDispatchService {
         alerta.setEscenaId(escenaId);
         alerta.setFaltantesJson(faltantesEfectivos != null ? toJson(faltantesEfectivos) : null);
         alerta.setTs(tsEfectivo);
+        alerta.setPlanAccionJson(toJson(planAccionService.plan(codigo, severidad, faltantesEfectivos)));
 
         Object empresaLock = locksPorEmpresa.computeIfAbsent(empresaId, k -> new Object());
         AlertaEntity guardada;
@@ -283,10 +287,18 @@ public class AlertaDispatchService {
         }
 
         Map<String, Object> wsPayload = buildWsAlertaPayload(guardada, destinatariosEfectivos, faltantesEfectivos);
+        log.info("Alerta {} {} en {} ({})", guardada.getId(), codigo, zona, severidad);
         obraWebSocketHandler.broadcast(wsPayload);
         return Optional.of(wsPayload);
     }
 
+    /**
+     * Una alerta es única mientras dure la situación: si la misma (empresa, zona, código y persona)
+     * se sigue viendo, se renueva el "visto por última vez" y no se crea otra. Solo vuelve a avisar
+     * cuando la situación dejó de verse durante toda la espera (5 min para personas, 30 s el resto)
+     * y reaparece. Antes la espera contaba desde la primera alerta, y una condición que seguía a la
+     * vista (alguien sin casco toda la tarde) volvía a avisar cada 5 minutos.
+     */
     private boolean enCooldown(
             String empresaId,
             String zona,
@@ -313,6 +325,11 @@ public class AlertaDispatchService {
                 long diff = Duration.between(anterior, ts).getSeconds();
                 if (diff >= 0 && diff < espera) {
                     bloqueada.set(true);
+                    return ts;
+                }
+                if (diff < 0) {
+                    // Evento atrasado de una situación ya avisada: no es nueva, se conserva la última vista.
+                    bloqueada.set(Duration.between(ts, anterior).getSeconds() < espera);
                     return anterior;
                 }
             }
@@ -360,7 +377,22 @@ public class AlertaDispatchService {
             map.put("escena_id", alerta.getEscenaId());
         }
         map.put("ts", ContratoConstantes.formatIso(alerta.getTs()));
+        Map<String, Object> plan = leerPlan(alerta.getPlanAccionJson());
+        if (plan != null) {
+            map.put("plan_accion", plan);
+        }
         return map;
+    }
+
+    private Map<String, Object> leerPlan(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private String toJson(Object value) {

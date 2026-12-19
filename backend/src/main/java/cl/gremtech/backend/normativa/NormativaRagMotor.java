@@ -88,6 +88,51 @@ public class NormativaRagMotor {
         }
     }
 
+    /**
+     * Medidas que la normativa exige para un riesgo ({@code POST /plan_accion} del motor), como citas
+     * {fuente, referencia, fragmento} donde el fragmento es la medida textual. Vacío si el RAG está
+     * apagado, no responde o los documentos no traen medidas. Nunca lanza.
+     */
+    public Optional<List<Map<String, Object>>> planAccion(String consulta, int limite) {
+        if (!habilitado || consulta == null || consulta.isBlank() || limite < 1) {
+            return Optional.empty();
+        }
+        try {
+            Map<String, Object> peticion = new LinkedHashMap<>();
+            peticion.put("consulta", consulta.length() > 2000 ? consulta.substring(0, 2000) : consulta);
+            peticion.put("limite", Math.min(limite, 10));
+            String cuerpo = restClient.post()
+                    .uri("/plan_accion")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(peticion)
+                    .retrieve()
+                    .body(String.class);
+            JsonNode raiz = objectMapper.readTree(cuerpo == null ? "{}" : cuerpo);
+            if (!raiz.path("evidencia_suficiente").asBoolean(false)) {
+                return Optional.empty();
+            }
+            List<Map<String, Object>> medidas = new ArrayList<>();
+            for (JsonNode m : raiz.path("medidas")) {
+                String texto = m.path("medida").asString("").trim();
+                if (texto.isEmpty()) {
+                    continue;
+                }
+                Map<String, Object> cita = new LinkedHashMap<>();
+                cita.put("fuente", nombreDocumento(m.path("documento").asString("")));
+                cita.put("referencia", referenciaPaginas(m.path("pagina_desde"), m.path("pagina_hasta")));
+                cita.put("fragmento", texto.length() > FRAGMENTO_MAX ? texto.substring(0, FRAGMENTO_MAX).trim() + "…" : texto);
+                medidas.add(cita);
+                if (medidas.size() >= limite) {
+                    break;
+                }
+            }
+            return medidas.isEmpty() ? Optional.empty() : Optional.of(medidas);
+        } catch (RuntimeException e) {
+            log.debug("Plan de acción del RAG no disponible: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
     static String nombreDocumento(String archivo) {
         String n = archivo == null ? "" : archivo.trim();
         if (n.toLowerCase().endsWith(".pdf")) {

@@ -44,6 +44,18 @@ public class AlertaEntity {
 
     private OffsetDateTime ts;
 
+    /** Plan de acción de la alerta (JSON): pasos, responsable, plazo y normativa citada. */
+    @Column(name = "plan_accion_json", columnDefinition = "TEXT")
+    private String planAccionJson;
+
+    public String getPlanAccionJson() {
+        return planAccionJson;
+    }
+
+    public void setPlanAccionJson(String planAccionJson) {
+        this.planAccionJson = planAccionJson;
+    }
+
     public AlertaEntity() {
     }
 

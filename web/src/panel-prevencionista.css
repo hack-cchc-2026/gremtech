@@ -148,3 +148,11 @@
 .reviewerror { color:#882e25; font-size:13px; }
 @media(hover:hover) and (pointer:fine) { .reviewalert button:hover { background:#eaf3f6; } }
 @media(prefers-reduced-motion:reduce) { .reviewalert button { transition:none; } .reviewalert button:active { transform:none; } }
+
+/* Plan de acción de la alerta */
+.reviewplan { margin:8px 0 4px; }
+.planpasos { margin:6px 0 8px; padding-left:22px; color:#18323d; font-size:14px; line-height:1.5; }
+.planpasos li + li { margin-top:3px; }
+.plannormativa ul { list-style:none; margin:4px 0 0; padding:0; display:grid; gap:6px; }
+.plannormativa li { display:grid; gap:2px; padding:7px 9px; border-left:3px solid #086788; background:#f2f7f9; border-radius:4px; font-size:13px; line-height:1.45; color:#2b4652; }
+.plannormativa li b { color:#18536a; font-size:12px; }

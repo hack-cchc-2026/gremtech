@@ -15,6 +15,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/alertas")
@@ -75,8 +76,21 @@ public class AlertaController {
                 entity.isFalsoPositivo(),
                 entity.getMotivoFalsoPositivo(),
                 entity.getEscenaId(),
-                ContratoConstantes.formatIso(entity.getTs())
+                ContratoConstantes.formatIso(entity.getTs()),
+                parsePlan(entity.getPlanAccionJson())
         );
+    }
+
+    private Map<String, Object> parsePlan(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
+        } catch (Exception e) {
+            log.warn("No se pudo leer el plan de acción: {}", e.getMessage());
+            return null;
+        }
     }
 
     private List<String> parseFaltantes(String json) {
