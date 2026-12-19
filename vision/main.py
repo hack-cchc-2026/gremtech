@@ -23,6 +23,7 @@ import reglas
 from captura import Captura
 from consentimientos import Consentimientos
 from detector import Detector
+from enviador import Enviador
 
 COLOR_QR = (0, 255, 255)  # amarillo
 
@@ -42,6 +43,11 @@ def argumentos(argv=None):
     p.add_argument("--modelo-seg", default=os.environ.get("VISION_MODELO_SEG"),
                    help="Pesos .pt de YOLO de segmentación (o VISION_MODELO_SEG); solo con --censura silueta")
     p.add_argument("--imgsz-seg", type=int, default=480)
+    p.add_argument("--sin-backend", action="store_true",
+                   help="No enviar eventos al backend: solo imprimirlos o escribirlos en --salida")
+    p.add_argument("--consentimientos-ejemplo", action="store_true",
+                   help="Si el backend nunca responde, usar docs/ejemplos/consentimientos_vigentes.json "
+                        "(solo para desarrollo; sin esta opción todos se censuran)")
     args = p.parse_args(argv)
     if not args.modelo:
         p.error("falta el modelo: usa --modelo C:\\ruta\\yolov8s-worldv2.pt o define la variable VISION_MODELO")
@@ -74,6 +80,7 @@ class Proceso:
         personas_det = [d for d in detecciones if d.clase == "person"]
         # El QR del casco se lee antes de pixelar: queda dentro del recuadro de la persona.
         lecturas = self.lector.leer(cuadro)
+        self.estado.ver_tracks([d.track for d in personas_det], t)
         self.estado.aplicar_qr(lecturas, personas_det, evento.ahora().hour, qr.clasificar, t)
         mascaras = self._mascaras(cuadro) if personas_det else []
         decision = self.censor.decidir(
@@ -83,7 +90,7 @@ class Proceso:
         # Sobre el mismo arreglo: desde aquí no queda una versión sin censura en memoria
         # (ultralytics y la captura apuntan a este mismo arreglo, no a una copia).
         censura.aplicar(cuadro, decision)
-        personas, peligros = reglas.evaluar_personas(detecciones, self.estado, decision.liberados)
+        personas, peligros = reglas.evaluar_personas(detecciones, self.estado, decision.liberados, t)
         return cuadro, detecciones, personas, peligros, decision, lecturas
 
     def _mascaras(self, cuadro):
@@ -107,7 +114,7 @@ def dibujar_qr(cuadro, lecturas):
         cv2.putText(cuadro, lectura.texto, (x1, y2 + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.5, COLOR_QR, 1, cv2.LINE_AA)
 
 
-def dibujar(cuadro, detecciones, personas, decision, zona, fps):
+def dibujar(cuadro, detecciones, personas, decision, zona, fps, backend=None):
     por_track = {p["track"]: p for p in personas}
     for d in detecciones:
         x1, y1, x2, y2 = map(int, d.caja)
@@ -132,6 +139,8 @@ def dibujar(cuadro, detecciones, personas, decision, zona, fps):
         f"zona {zona or '-'}  {fps:.1f} fps",
         f"censuradas {decision.censuradas}  liberadas {decision.liberadas}",
     ]
+    if backend is not None:
+        lineas.append(f"backend {'conectado' if backend else 'SIN CONEXION'}")
     for i, linea in enumerate(lineas):
         cv2.putText(cuadro, linea, (10, 28 + 30 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
 
@@ -150,12 +159,14 @@ def main(argv=None) -> int:
         log(f"censura por silueta con {args.modelo_seg} en {segmentador.device}, imgsz {args.imgsz_seg}")
     else:
         log("censura por recuadro")
-    consentimientos = Consentimientos().iniciar()
+    consentimientos = Consentimientos(usar_ejemplo=args.consentimientos_ejemplo).iniciar()
     censor = censura.Censor()
     log(f"consentimientos desde {consentimientos.url} cada {consentimientos.intervalo_s:.0f} s; margen de censura {censor.margen:.0%}")
 
     proceso = Proceso(detector, consentimientos, censor, segmentador)
     emisor = evento.Emisor(args.salida)
+    enviador = None if args.sin_backend else Enviador().iniciar()
+    log("sin envío al backend" if enviador is None else f"eventos a {enviador.url}")
 
     fps = 0.0
     cuadros = 0
@@ -174,10 +185,12 @@ def main(argv=None) -> int:
             cuadros += 1
 
             ev = evento.construir(fuente=captura.tipo, zona=proceso.estado.zona, fps=fps, personas=personas, peligros=peligros)
-            emisor.quizas_emitir(ev)
+            if emisor.quizas_emitir(ev) and enviador:
+                enviador.enviar(ev)
 
             if args.mostrar:
-                dibujar(cuadro, detecciones, personas, decision, proceso.estado.zona, fps)
+                dibujar(cuadro, detecciones, personas, decision, proceso.estado.zona, fps,
+                        None if enviador is None else enviador.conectado)
                 dibujar_qr(cuadro, lecturas)
                 cv2.imshow("Gremtech vision", cuadro)
                 if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
@@ -189,6 +202,8 @@ def main(argv=None) -> int:
         if cuadros:
             log(f"{cuadros} cuadros en {total:.1f} s: {cuadros / total:.1f} fps promedio")
         consentimientos.detener()
+        if enviador:
+            enviador.detener()
         captura.cerrar()
         emisor.cerrar()
         if args.mostrar:

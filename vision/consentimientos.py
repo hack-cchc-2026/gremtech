@@ -30,7 +30,8 @@ class Consentimientos:
 
     Mientras no haya una primera respuesta, el set está vacío y todos se censuran.
     Si el backend no responde:
-      - y nunca respondió, se usa el ejemplo `docs/ejemplos/consentimientos_vigentes.json`;
+      - y nunca respondió, la lista queda vacía (todos censurados), salvo con `usar_ejemplo`
+        (--consentimientos-ejemplo), que usa `docs/ejemplos/consentimientos_vigentes.json`;
       - y ya había respondido, se mantiene su última lista, para que una caída del
         backend no reviva consentimientos revocados.
     El aviso por stderr sale una sola vez.
@@ -42,10 +43,12 @@ class Consentimientos:
         intervalo_s: float = INTERVALO_S,
         respaldo: Path = EJEMPLO,
         obtener: Callable[[], dict] | None = None,
+        usar_ejemplo: bool = False,
     ):
         self.url = (backend_url or BACKEND_URL).rstrip("/") + RUTA
         self.intervalo_s = intervalo_s
         self.respaldo = respaldo
+        self.usar_ejemplo = usar_ejemplo  # solo con --consentimientos-ejemplo
         self._obtener = obtener or self._get
         self._lock = threading.Lock()
         self._vigentes: frozenset[str] = frozenset()
@@ -74,9 +77,14 @@ class Consentimientos:
         except Exception as e:
             if not self._avisado:
                 self._avisado = True
-                que = "mantengo la última lista recibida" if self._backend_respondio else f"uso {self.respaldo.name}"
+                if self._backend_respondio:
+                    que = "mantengo la última lista recibida"
+                elif self.usar_ejemplo:
+                    que = f"uso {self.respaldo.name}"
+                else:
+                    que = "no hay consentimientos vigentes: todos se censuran"
                 print(f"[vision] consentimientos: el backend no responde en {self.url} ({type(e).__name__}); {que}", file=sys.stderr, flush=True)
-            if self._backend_respondio:
+            if self._backend_respondio or not self.usar_ejemplo:
                 return
             try:
                 nuevos = _codigos(json.loads(self.respaldo.read_text(encoding="utf-8")))
