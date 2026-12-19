@@ -15,12 +15,14 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Component
 public class EventoValidator {
 
     private static final String FUENTE_DEFAULT = "webcam";
+    private static final String FUENTE_AREA_DEFAULT = "area";
 
     private final PlanActivoStore planActivoStore;
     private final boolean soloHorarioJornada;
@@ -90,79 +92,13 @@ public class EventoValidator {
         }
 
         // 2. ts (fecha y hora)
-        OffsetDateTime parsedTs = null;
-        OffsetDateTime tsOriginal = null;
-        boolean horaSimuladaAplicada = false;
-        LocalDate fecha = null;
-        int hora = 0;
-
-        if (req.ts() == null || req.ts().isBlank()) {
-            errores.add(new ValidationFieldError(
-                    "ts",
-                    req.ts(),
-                    "El campo 'ts' (fecha y hora ISO-8601 con zona horaria) es obligatorio"
-            ));
-        } else {
-            String tsTrimmed = req.ts().trim();
-            parsedTs = parseStrictOffsetDateTime(tsTrimmed);
-            if (parsedTs == null) {
-                errores.add(new ValidationFieldError(
-                        "ts",
-                        req.ts(),
-                        "Formato de fecha/hora invalido. Debe ser ISO-8601 valido con zona horaria (ej. 2026-12-19T11:42:05.120-03:00)"
-                ));
-            } else {
-                tsOriginal = parsedTs;
-                fecha = parsedTs.toLocalDate();
-                hora = parsedTs.getHour();
-
-                if (horaSimulada != null) {
-                    parsedTs = parsedTs.withHour(horaSimulada);
-                    hora = horaSimulada;
-                    horaSimuladaAplicada = true;
-                }
-
-                int year = fecha.getYear();
-                if (year < 2020 || year > 2100) {
-                    errores.add(new ValidationFieldError(
-                            "fecha",
-                            fecha.toString(),
-                            "El año de la fecha debe estar entre 2020 y 2100"
-                    ));
-                }
-
-                if (soloHorarioJornada && (hora < 8 || hora > 17)) {
-                    errores.add(new ValidationFieldError(
-                            "hora",
-                            hora,
-                            "La hora del evento debe estar dentro del horario de jornada (08:00 a 17:59)"
-                    ));
-                }
-            }
-        }
+        TsValidado tsValidado = validarTs(req.ts(), errores);
 
         // 3. camara
-        if (req.camara() == null || req.camara().isBlank()) {
-            errores.add(new ValidationFieldError(
-                    "camara",
-                    req.camara(),
-                    "El campo 'camara' es obligatorio"
-            ));
-        }
+        validarCamara(req.camara(), errores);
 
         // 4. fuente (opcional, default "webcam")
-        String fuenteNormalizada = FUENTE_DEFAULT;
-        if (req.fuente() != null && !req.fuente().isBlank()) {
-            if (!ContratoConstantes.FUENTES_EVENTO.contains(req.fuente())) {
-                errores.add(new ValidationFieldError(
-                        "fuente",
-                        req.fuente(),
-                        "Fuente de evento invalida. Valores permitidos: " + ContratoConstantes.FUENTES_EVENTO
-                ));
-            } else {
-                fuenteNormalizada = req.fuente();
-            }
-        }
+        String fuenteNormalizada = validarFuente(req.fuente(), FUENTE_DEFAULT, errores);
 
         // 5. zona (obligatoria y valida en PlanActivoStore)
         Set<String> zonasValidas = planActivoStore.getZonasValidas();
@@ -181,15 +117,7 @@ public class EventoValidator {
         }
 
         // 6. fps (opcional, >= 0 y finito)
-        if (req.fps() != null) {
-            if (!Double.isFinite(req.fps()) || req.fps() < 0.0) {
-                errores.add(new ValidationFieldError(
-                        "fps",
-                        req.fps(),
-                        "El campo 'fps' debe ser un numero finito mayor o igual a 0"
-                ));
-            }
-        }
+        validarFps(req.fps(), errores);
 
         // 7. personas (obligatorio, puede ser [])
         if (req.personas() == null) {
@@ -223,13 +151,241 @@ public class EventoValidator {
         }
 
         return new EventoValidado(
-                parsedTs,
-                fecha,
-                hora,
+                tsValidado.parsedTs(),
+                tsValidado.fecha(),
+                tsValidado.hora(),
                 fuenteNormalizada,
-                horaSimuladaAplicada,
-                horaSimuladaAplicada ? tsOriginal : null
+                tsValidado.horaSimuladaAplicada(),
+                tsValidado.horaSimuladaAplicada() ? tsValidado.tsOriginal() : null
         );
+    }
+
+    public EventoValidado validarArea(EventoObservacionRequest req) {
+        if (req == null) {
+            throw new EventoValidacionException(List.of(
+                    new ValidationFieldError("body", null, "El payload del evento de area es obligatorio")
+            ));
+        }
+
+        List<ValidationFieldError> errores = new ArrayList<>();
+
+        if (req.tipo() == null || req.tipo().isBlank()) {
+            errores.add(new ValidationFieldError(
+                    "tipo",
+                    req.tipo(),
+                    "El campo 'tipo' es obligatorio y debe ser 'area'"
+            ));
+        } else if (!"area".equals(req.tipo())) {
+            errores.add(new ValidationFieldError(
+                    "tipo",
+                    req.tipo(),
+                    "El campo 'tipo' debe ser exactamente 'area'"
+            ));
+        }
+
+        TsValidado tsValidado = validarTs(req.ts(), errores);
+        validarCamara(req.camara(), errores);
+        String fuenteNormalizada = validarFuente(req.fuente(), FUENTE_AREA_DEFAULT, errores);
+        validarFps(req.fps(), errores);
+
+        if (req.zonas() == null || req.zonas().isEmpty()) {
+            errores.add(new ValidationFieldError(
+                    "zonas",
+                    req.zonas(),
+                    "El campo 'zonas' es obligatorio y debe contener al menos una zona"
+            ));
+        } else {
+            validarZonasArea(req.zonas(), errores);
+        }
+
+        if (!errores.isEmpty()) {
+            throw new EventoValidacionException(errores);
+        }
+
+        return new EventoValidado(
+                tsValidado.parsedTs(),
+                tsValidado.fecha(),
+                tsValidado.hora(),
+                fuenteNormalizada,
+                tsValidado.horaSimuladaAplicada(),
+                tsValidado.horaSimuladaAplicada() ? tsValidado.tsOriginal() : null
+        );
+    }
+
+    private TsValidado validarTs(String tsRaw, List<ValidationFieldError> errores) {
+        OffsetDateTime parsedTs = null;
+        OffsetDateTime tsOriginal = null;
+        boolean horaSimuladaAplicada = false;
+        LocalDate fecha = null;
+        int hora = 0;
+
+        if (tsRaw == null || tsRaw.isBlank()) {
+            errores.add(new ValidationFieldError(
+                    "ts",
+                    tsRaw,
+                    "El campo 'ts' (fecha y hora ISO-8601 con zona horaria) es obligatorio"
+            ));
+        } else {
+            String tsTrimmed = tsRaw.trim();
+            parsedTs = parseStrictOffsetDateTime(tsTrimmed);
+            if (parsedTs == null) {
+                errores.add(new ValidationFieldError(
+                        "ts",
+                        tsRaw,
+                        "Formato de fecha/hora invalido. Debe ser ISO-8601 valido con zona horaria (ej. 2026-12-19T11:42:05.120-03:00)"
+                ));
+            } else {
+                tsOriginal = parsedTs;
+                fecha = parsedTs.toLocalDate();
+                hora = parsedTs.getHour();
+
+                if (horaSimulada != null) {
+                    parsedTs = parsedTs.withHour(horaSimulada);
+                    hora = horaSimulada;
+                    horaSimuladaAplicada = true;
+                }
+
+                int year = fecha.getYear();
+                if (year < 2020 || year > 2100) {
+                    errores.add(new ValidationFieldError(
+                            "fecha",
+                            fecha.toString(),
+                            "El año de la fecha debe estar entre 2020 y 2100"
+                    ));
+                }
+
+                if (soloHorarioJornada && (hora < 8 || hora > 17)) {
+                    errores.add(new ValidationFieldError(
+                            "hora",
+                            hora,
+                            "La hora del evento debe estar dentro del horario de jornada (08:00 a 17:59)"
+                    ));
+                }
+            }
+        }
+        return new TsValidado(parsedTs, tsOriginal, horaSimuladaAplicada, fecha, hora);
+    }
+
+    private void validarCamara(String camara, List<ValidationFieldError> errores) {
+        if (camara == null || camara.isBlank()) {
+            errores.add(new ValidationFieldError(
+                    "camara",
+                    camara,
+                    "El campo 'camara' es obligatorio"
+            ));
+        }
+    }
+
+    private String validarFuente(String fuente, String fuenteDefault, List<ValidationFieldError> errores) {
+        if (fuente == null || fuente.isBlank()) {
+            return fuenteDefault;
+        }
+        if (!ContratoConstantes.FUENTES_EVENTO.contains(fuente)) {
+            errores.add(new ValidationFieldError(
+                    "fuente",
+                    fuente,
+                    "Fuente de evento invalida. Valores permitidos: " + ContratoConstantes.FUENTES_EVENTO
+            ));
+            return fuenteDefault;
+        }
+        return fuente;
+    }
+
+    private void validarFps(Double fps, List<ValidationFieldError> errores) {
+        if (fps != null && (!Double.isFinite(fps) || fps < 0.0)) {
+            errores.add(new ValidationFieldError(
+                    "fps",
+                    fps,
+                    "El campo 'fps' debe ser un numero finito mayor o igual a 0"
+            ));
+        }
+    }
+
+    private void validarZonasArea(
+            List<EventoObservacionRequest.ZonaAreaDto> zonas,
+            List<ValidationFieldError> errores
+    ) {
+        Set<String> zonasValidas = planActivoStore.getZonasValidas();
+        for (int i = 0; i < zonas.size(); i++) {
+            EventoObservacionRequest.ZonaAreaDto z = zonas.get(i);
+            String prefix = "zonas[" + i + "]";
+            if (z == null) {
+                errores.add(new ValidationFieldError(prefix, null, "El elemento de zona no puede ser null"));
+                continue;
+            }
+
+            if (z.zona() == null || z.zona().isBlank()) {
+                errores.add(new ValidationFieldError(
+                        prefix + ".zona",
+                        z.zona(),
+                        "El campo 'zona' es obligatorio. Zonas validas: " + zonasValidas
+                ));
+            } else if (!zonasValidas.contains(z.zona())) {
+                errores.add(new ValidationFieldError(
+                        prefix + ".zona",
+                        z.zona(),
+                        "Zona no registrada en el plan activo. Zonas validas: " + zonasValidas
+                ));
+            }
+
+            if (z.personas() == null || z.personas() < 0) {
+                errores.add(new ValidationFieldError(
+                        prefix + ".personas",
+                        z.personas(),
+                        "El campo 'personas' es obligatorio y debe ser un entero >= 0"
+                ));
+            }
+
+            if (z.maquinaria() != null) {
+                for (Map.Entry<String, Integer> entry : z.maquinaria().entrySet()) {
+                    String tipoMaq = entry.getKey();
+                    Integer cantidad = entry.getValue();
+                    if (tipoMaq == null || tipoMaq.isBlank()) {
+                        errores.add(new ValidationFieldError(
+                                prefix + ".maquinaria",
+                                tipoMaq,
+                                "El tipo de maquinaria no puede ser vacio"
+                        ));
+                    } else if (cantidad == null || cantidad < 0) {
+                        errores.add(new ValidationFieldError(
+                                prefix + ".maquinaria." + tipoMaq,
+                                cantidad,
+                                "La cantidad de maquinaria '" + tipoMaq + "' debe ser un entero >= 0"
+                        ));
+                    }
+                }
+            }
+
+            if (z.peligros() != null) {
+                for (int j = 0; j < z.peligros().size(); j++) {
+                    String codigo = z.peligros().get(j);
+                    if (codigo == null || codigo.isBlank() || !ContratoConstantes.PELIGROS_VALIDOS.contains(codigo)) {
+                        errores.add(new ValidationFieldError(
+                                prefix + ".peligros[" + j + "]",
+                                codigo,
+                                "Codigo de peligro invalido. Valores permitidos: " + ContratoConstantes.PELIGROS_VALIDOS
+                        ));
+                    }
+                }
+            }
+
+            if (z.alturaPersonaPx() != null && (!Double.isFinite(z.alturaPersonaPx()) || z.alturaPersonaPx() < 0.0)) {
+                errores.add(new ValidationFieldError(
+                        prefix + ".altura_persona_px",
+                        z.alturaPersonaPx(),
+                        "El campo 'altura_persona_px' debe ser un numero finito mayor o igual a 0"
+                ));
+            }
+        }
+    }
+
+    private record TsValidado(
+            OffsetDateTime parsedTs,
+            OffsetDateTime tsOriginal,
+            boolean horaSimuladaAplicada,
+            LocalDate fecha,
+            int hora
+    ) {
     }
 
     private OffsetDateTime parseStrictOffsetDateTime(String ts) {
@@ -288,20 +444,22 @@ public class EventoValidator {
                 ));
             }
 
-            if (p.casco() == null) {
-                errores.add(new ValidationFieldError(
-                        prefix + ".casco",
-                        null,
-                        "El campo 'casco' es obligatorio"
-                ));
-            }
+            if (p.epp() == null) {
+                if (p.casco() == null) {
+                    errores.add(new ValidationFieldError(
+                            prefix + ".casco",
+                            null,
+                            "El campo 'casco' es obligatorio"
+                    ));
+                }
 
-            if (p.chaleco() == null) {
-                errores.add(new ValidationFieldError(
-                        prefix + ".chaleco",
-                        null,
-                        "El campo 'chaleco' es obligatorio"
-                ));
+                if (p.chaleco() == null) {
+                    errores.add(new ValidationFieldError(
+                            prefix + ".chaleco",
+                            null,
+                            "El campo 'chaleco' es obligatorio"
+                    ));
+                }
             }
 
             if (Boolean.TRUE.equals(p.consentimiento()) && (p.trabajador() == null || p.trabajador().isBlank())) {

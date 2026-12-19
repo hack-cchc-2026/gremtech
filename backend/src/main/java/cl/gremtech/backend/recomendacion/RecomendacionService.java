@@ -4,12 +4,14 @@ import cl.gremtech.backend.common.ContratoConstantes;
 import cl.gremtech.backend.common.EventoValidacionException;
 import cl.gremtech.backend.common.RecursoNoEncontradoException;
 import cl.gremtech.backend.common.ValidationFieldError;
+import cl.gremtech.backend.coordinacion.MensajeAgenteService;
 import cl.gremtech.backend.plan.PlanActivoStore;
 import cl.gremtech.backend.restriccion.InstruccionEntity;
 import cl.gremtech.backend.restriccion.InstruccionRepository;
 import cl.gremtech.backend.restriccion.RestriccionEntity;
 import cl.gremtech.backend.restriccion.RestriccionRepository;
 import cl.gremtech.backend.riesgo.MotorClient;
+import cl.gremtech.backend.seguridad.SanitizadorTextoExterno;
 import cl.gremtech.backend.ws.ObraWebSocketHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,6 +46,8 @@ public class RecomendacionService {
     private final MotorClient motorClient;
     private final PlanActivoStore planActivoStore;
     private final ObraWebSocketHandler webSocketHandler;
+    private final SanitizadorTextoExterno sanitizadorTextoExterno;
+    private final MensajeAgenteService mensajeAgenteService;
     private final ObjectMapper objectMapper;
 
     public RecomendacionService(
@@ -53,6 +57,8 @@ public class RecomendacionService {
             MotorClient motorClient,
             PlanActivoStore planActivoStore,
             ObraWebSocketHandler webSocketHandler,
+            SanitizadorTextoExterno sanitizadorTextoExterno,
+            MensajeAgenteService mensajeAgenteService,
             ObjectMapper objectMapper
     ) {
         this.recomendacionRepository = recomendacionRepository;
@@ -61,6 +67,8 @@ public class RecomendacionService {
         this.motorClient = motorClient;
         this.planActivoStore = planActivoStore;
         this.webSocketHandler = webSocketHandler;
+        this.sanitizadorTextoExterno = sanitizadorTextoExterno;
+        this.mensajeAgenteService = mensajeAgenteService;
         this.objectMapper = objectMapper;
     }
 
@@ -175,6 +183,12 @@ public class RecomendacionService {
             );
         }
 
+        sanitizadorTextoExterno.validarLargoMaximo(
+                "motivo",
+                request.motivo(),
+                sanitizadorTextoExterno.getMaxLargoMotivo()
+        );
+
         OffsetDateTime ahora = OffsetDateTime.now(ContratoConstantes.ZONA_CHILE);
         entity.setEstado(decision);
         entity.setMotivoDecision(request.motivo());
@@ -212,7 +226,42 @@ public class RecomendacionService {
             }
         }
 
+        String zonaMensaje = instrucciones.isEmpty() ? null : instrucciones.getFirst().getZona();
+        String textoDecision = construirTextoDecision(entity.getId(), decision, request.usuario(), request.motivo());
+        mensajeAgenteService.publicar(
+                "persona",
+                "area",
+                decision,
+                zonaMensaje,
+                textoDecision,
+                null,
+                null,
+                entity.getId(),
+                "plantilla",
+                false
+        );
+
         return toRecomendacionMap(entity, instrucciones);
+    }
+
+    private String construirTextoDecision(String recId, String decision, String usuario, String motivo) {
+        String accionTexto = "aprobada".equals(decision) ? "aprobada" : "rechazada";
+        String usuarioSeguro = (usuario != null && !usuario.isBlank())
+                ? sanitizadorTextoExterno.encapsular("usuario_decision", usuario, 64).contenido()
+                : "";
+        String motivoSeguro = (motivo != null && !motivo.isBlank())
+                ? sanitizadorTextoExterno.encapsular("motivo_decision", motivo, 160).contenido()
+                : "";
+        StringBuilder sb = new StringBuilder("Recomendación ").append(recId).append(' ').append(accionTexto);
+        if (!usuarioSeguro.isEmpty()) {
+            sb.append(" por ").append(usuarioSeguro);
+        }
+        if (!motivoSeguro.isEmpty()) {
+            sb.append(": ").append(motivoSeguro);
+        }
+        sb.append('.');
+        int maxAgente = sanitizadorTextoExterno.getMaxLargoTextoAgente();
+        return sb.length() > maxAgente ? sb.substring(0, maxAgente) : sb.toString();
     }
 
     private List<InstruccionEntity> crearInstruccionesDesdeEscenario(

@@ -8,8 +8,12 @@ import cl.gremtech.backend.common.EventoValidacionException;
 import cl.gremtech.backend.common.MotorNoDisponibleException;
 import cl.gremtech.backend.common.RecursoNoEncontradoException;
 import cl.gremtech.backend.common.ValidationFieldError;
+import cl.gremtech.backend.multiempresa.EmpresaRegistryService;
+import cl.gremtech.backend.multiempresa.TenantContext;
+import cl.gremtech.backend.multiempresa.TenantInfo;
 import cl.gremtech.backend.plan.PlanActivoStore;
 import cl.gremtech.backend.riesgo.MotorClient;
+import cl.gremtech.backend.seguridad.SanitizadorTextoExterno;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -58,11 +63,13 @@ public class EscenaService {
     private final EscenaValidator escenaValidator;
     private final MotorClient motorClient;
     private final PlanActivoStore planActivoStore;
+    private final EmpresaRegistryService empresaRegistryService;
+    private final SanitizadorTextoExterno sanitizadorTextoExterno;
     private final ObjectMapper objectMapper;
     private final long retencionHoras;
 
-    private final AtomicLong secuencia = new AtomicLong(0);
-    private final Object idLock = new Object();
+    private final ConcurrentHashMap<String, AtomicLong> secuenciaPorEmpresa = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Object> idLockPorEmpresa = new ConcurrentHashMap<>();
 
     public EscenaService(
             EscenaRepository escenaRepository,
@@ -71,6 +78,8 @@ public class EscenaService {
             EscenaValidator escenaValidator,
             MotorClient motorClient,
             PlanActivoStore planActivoStore,
+            EmpresaRegistryService empresaRegistryService,
+            SanitizadorTextoExterno sanitizadorTextoExterno,
             ObjectMapper objectMapper,
             // Criterio: 24 h (a validar con la obra y el prevencionista), no viene de una norma.
             @Value("${gremtech.escenas.retencion-horas:24}") long retencionHoras
@@ -81,12 +90,20 @@ public class EscenaService {
         this.escenaValidator = escenaValidator;
         this.motorClient = motorClient;
         this.planActivoStore = planActivoStore;
+        this.empresaRegistryService = empresaRegistryService;
+        this.sanitizadorTextoExterno = sanitizadorTextoExterno;
         this.objectMapper = objectMapper;
         this.retencionHoras = retencionHoras;
     }
 
     @PostConstruct
     void initSecuencia() {
+        for (TenantInfo tenant : empresaRegistryService.listarEmpresas()) {
+            TenantContext.runWithTenant(tenant, () -> initSecuenciaEmpresa(tenant.empresaId()));
+        }
+    }
+
+    private void initSecuenciaEmpresa(String empresaId) {
         long max = 0;
         List<String> ids = new ArrayList<>(escenaRepository.findTodosLosIds());
         ids.addAll(alertaRepository.findEscenaIdsUsados());
@@ -103,11 +120,15 @@ public class EscenaService {
                 }
             }
         }
-        secuencia.set(max);
+        secuenciaPorEmpresa.put(empresaId, new AtomicLong(max));
     }
 
     /** Guarda la escena y emite `PELIGRO_EN_PASO` con `escena_id`. La escena queda guardada antes del aviso por WS. */
     public Map<String, Object> crear(EscenaPeticion req) {
+        String empresaId = empresaRegistryService.obtenerTenantActual().empresaId();
+        if (req != null) {
+            empresaRegistryService.validarORegistrarCamara(req.camara(), empresaId);
+        }
         EscenaValidada v = escenaValidator.validar(req);
 
         EscenaEntity e = new EscenaEntity();
@@ -128,9 +149,10 @@ public class EscenaService {
         e.setEstado("abierta");
         e.setEsEjemplo(Boolean.TRUE.equals(req.esEjemplo()));
 
+        Object idLock = idLockPorEmpresa.computeIfAbsent(empresaId, k -> new Object());
         EscenaEntity guardada;
         synchronized (idLock) {
-            e.setId(siguienteId());
+            e.setId(siguienteId(empresaId));
             guardada = escenaRepository.save(e);
         }
 
@@ -204,6 +226,11 @@ public class EscenaService {
                     "estado", req == null ? null : req.estado(),
                     "El estado debe ser abierta, despejada o falso_positivo")));
         }
+        sanitizadorTextoExterno.validarLargoMaximo(
+                "motivo",
+                req.motivo(),
+                sanitizadorTextoExterno.getMaxLargoMotivo()
+        );
         EscenaEntity e = buscar(id);
         String estado = req.estado().trim();
         String motivo = req.motivo() != null && !req.motivo().isBlank() ? req.motivo().trim() : null;
@@ -439,12 +466,29 @@ public class EscenaService {
                 e.getAlertaId());
     }
 
-    private String siguienteId() {
+    private String siguienteId(String empresaId) {
+        AtomicLong secuencia = obtenerSecuenciaEmpresa(empresaId);
         String id;
         do {
             id = String.format("E-%04d", secuencia.incrementAndGet());
         } while (escenaRepository.existsById(id));
         return id;
+    }
+
+    private AtomicLong obtenerSecuenciaEmpresa(String empresaId) {
+        AtomicLong seq = secuenciaPorEmpresa.get(empresaId);
+        if (seq != null) {
+            return seq;
+        }
+        Object lock = idLockPorEmpresa.computeIfAbsent(empresaId, k -> new Object());
+        synchronized (lock) {
+            seq = secuenciaPorEmpresa.get(empresaId);
+            if (seq == null) {
+                initSecuenciaEmpresa(empresaId);
+                seq = secuenciaPorEmpresa.get(empresaId);
+            }
+            return seq;
+        }
     }
 
     private List<PeligroEscena> parsePeligros(String json) {
