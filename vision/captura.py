@@ -8,7 +8,16 @@ import time
 
 import cv2
 
-ANCHO, ALTO, FPS = 1280, 720, 30
+ANCHO, ALTO, FPS = 1920, 1080, 30
+# Lo que se procesa: más ancho que esto se reduce (detección, QR y censura cuestan por píxel).
+ANCHO_MAX = 1280
+
+
+def parsear_resolucion(texto: str) -> tuple[int, int]:
+    ancho, _, alto = texto.lower().partition("x")
+    if not (ancho.isdigit() and alto.isdigit()):
+        raise ValueError(f"Resolución inválida {texto!r}: use ANCHOxALTO, por ejemplo 1920x1080")
+    return int(ancho), int(alto)
 
 
 def es_webcam(fuente: str) -> bool:
@@ -23,24 +32,29 @@ class Captura:
     la cámara. Video: se leen todos los cuadros en orden.
     """
 
-    def __init__(self, fuente: str):
+    def __init__(self, fuente: str, resolucion: tuple[int, int] = (ANCHO, ALTO), ancho_max: int = ANCHO_MAX):
         self.tipo = "webcam" if es_webcam(fuente) else "video"
         if self.tipo == "webcam":
             api = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
             self.cap = cv2.VideoCapture(int(fuente), api)
             # MJPG primero: con DirectShow muchas webcams USB solo dan 720p a 30 fps en MJPG.
+            # Se pide 1080p y se reduce a ANCHO_MAX: una webcam 2K probada daba 9 fps en 720p y 25 en 1080p,
+            # con el mismo encuadre.
             self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-            self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, ANCHO)
-            self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, ALTO)
+            self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, resolucion[0])
+            self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, resolucion[1])
             self.cap.set(cv2.CAP_PROP_FPS, FPS)
         else:
             self.cap = cv2.VideoCapture(str(fuente))
         if not self.cap.isOpened():
             raise RuntimeError(f"No se pudo abrir la fuente {fuente!r}")
 
-        self.ancho = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-        self.alto = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        self.ancho_camara = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        self.alto_camara = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         self.fps_fuente = self.cap.get(cv2.CAP_PROP_FPS)
+        self._escala = min(1.0, ancho_max / self.ancho_camara) if self.ancho_camara else 1.0
+        self.ancho = round(self.ancho_camara * self._escala)
+        self.alto = round(self.alto_camara * self._escala)
 
         self._cuadro = None
         self._lock = threading.Lock()
@@ -57,6 +71,7 @@ class Captura:
             if not ok:
                 time.sleep(0.01)
                 continue
+            cuadro = self._reducir(cuadro)
             with self._lock:
                 self._cuadro = cuadro
             self._nuevo.set()
@@ -65,7 +80,7 @@ class Captura:
         """Devuelve el siguiente cuadro, o None si la fuente terminó."""
         if self.tipo == "video":
             ok, cuadro = self.cap.read()
-            return cuadro if ok else None
+            return self._reducir(cuadro) if ok else None
         fin = time.monotonic() + 5
         while True:
             # Se entrega y se suelta: la captura no se queda con una copia sin censurar.
@@ -77,6 +92,11 @@ class Captura:
             if restante <= 0 or not self._nuevo.wait(restante):
                 return None
             self._nuevo.clear()
+
+    def _reducir(self, cuadro):
+        if self._escala >= 1.0:
+            return cuadro
+        return cv2.resize(cuadro, (self.ancho, self.alto), interpolation=cv2.INTER_AREA)
 
     def cerrar(self) -> None:
         self._activo = False

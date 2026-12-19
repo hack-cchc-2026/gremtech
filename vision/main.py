@@ -21,7 +21,7 @@ import censura
 import evento
 import qr
 import reglas
-from captura import Captura
+from captura import Captura, parsear_resolucion
 from consentimientos import Consentimientos
 from detector import Detector
 from enviador import Enviador
@@ -38,6 +38,8 @@ def argumentos(argv=None):
     p = argparse.ArgumentParser(description="Agente de terreno Gremtech")
     p.add_argument("--fuente", default="0", help="Índice de webcam (0, 1, ...) o ruta a un video")
     p.add_argument("--modelo", default=os.environ.get("VISION_MODELO"), help="Pesos .pt de YOLO-World (o VISION_MODELO)")
+    p.add_argument("--resolucion", default="1920x1080",
+                   help="Resolución pedida a la webcam (ANCHOxALTO); lo que pase de 1280 de ancho se reduce para procesar")
     p.add_argument("--imgsz", type=int, default=640)
     p.add_argument("--mostrar", action="store_true", help="Ventana con recuadros (q o Esc para salir)")
     p.add_argument("--salida", help="Archivo .jsonl para los eventos; si no se indica, se imprimen")
@@ -197,8 +199,9 @@ def main(argv=None) -> int:
     args = argumentos(argv)
     detector = Detector(args.modelo, imgsz=args.imgsz)
     log(f"modelo {args.modelo} en {detector.device}, imgsz {args.imgsz}")
-    captura = Captura(args.fuente)
-    log(f"fuente {args.fuente} ({captura.tipo}) a {captura.ancho}x{captura.alto}, {captura.fps_fuente:.0f} fps")
+    captura = Captura(args.fuente, parsear_resolucion(args.resolucion))
+    log(f"fuente {args.fuente} ({captura.tipo}) a {captura.ancho_camara}x{captura.alto_camara}, {captura.fps_fuente:.0f} fps"
+        + (f"; se procesa a {captura.ancho}x{captura.alto}" if captura.ancho != captura.ancho_camara else ""))
     segmentador = None
     if args.censura == "silueta":
         from segmentacion import Segmentador  # con --censura caja no se carga
