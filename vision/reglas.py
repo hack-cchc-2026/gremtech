@@ -142,19 +142,32 @@ def evaluar_personas(
     liberados=frozenset(),
     t: float | None = None,
     roles: Mapping[str, str] | None = None,
+    detecciones_epp=None,
+    alto_cuadro: float | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Devuelve (personas, peligros) con los campos del contrato.
 
     `liberados`: tracks que la censura deja nítidos; solo ellos llevan consentimiento=true.
     `roles`: mapa opcional {trabajador_id: rol}; solo se asigna a tracks en `liberados`.
+    `detecciones_epp`: prendas del modelo de EPP (`epp.py`). Con ellas cada persona lleva `epp` y
+    `casco`/`chaleco` repiten `epp.casco`/`epp.chaleco` (contrato v1.4); si una prenda no se ve
+    queda la detección de YOLO-World. Con `None` no se manda `epp` (como en v1.3).
+    `alto_cuadro`: alto del cuadro en píxeles; una persona muy lejana no lleva `false` (ver `epp.py`).
     """
     personas = [d for d in detecciones if d.clase == "person" and d.track is not None]
     cascos = [d.caja for d in detecciones if d.clase == "hard hat"]
     chalecos = [d.caja for d in detecciones if d.clase == "safety vest"]
     objetos = objetos_peligrosos(detecciones)
 
+    personas = sorted(personas, key=lambda d: d.track)
+    epps = None
+    if detecciones_epp is not None:
+        import epp as modulo_epp
+
+        epps = modulo_epp.epp_por_persona([p.caja for p in personas], detecciones_epp, alto_cuadro)
+
     salida = []
-    for p in sorted(personas, key=lambda d: d.track):
+    for i, p in enumerate(personas):
         trab_id = estado.trabajador(p.track, t)
         liberado = p.track in liberados
         rol = None
@@ -162,18 +175,28 @@ def evaluar_personas(
             rol = roles.get(trab_id)
             if rol is None:
                 rol = roles.get(trab_id.strip().upper())
-        salida.append(
+        casco = tiene_casco(p.caja, cascos)
+        chaleco = tiene_chaleco(p.caja, chalecos)
+        if epps is not None:
+            if epps[i]["casco"] is not None:
+                casco = epps[i]["casco"]
+            if epps[i]["chaleco"] is not None:
+                chaleco = epps[i]["chaleco"]
+        persona = (
             {
                 "track": p.track,
                 "trabajador": trab_id,
                 "rol": rol,
                 "consentimiento": liberado,
-                "casco": tiene_casco(p.caja, cascos),
+                "casco": casco,
                 "color_casco": None,
-                "chaleco": tiene_chaleco(p.caja, chalecos),
+                "chaleco": chaleco,
                 "cerca_de": cerca_de(p.caja, objetos),
             }
         )
+        if epps is not None:
+            persona["epp"] = epps[i]
+        salida.append(persona)
 
     peligros = [{"codigo": c, "fuente": "detector"} for c in sorted({c for c, _ in objetos})]
     peligros += [{"codigo": c, "fuente": "qr"} for c in sorted(estado.peligros_qr)]

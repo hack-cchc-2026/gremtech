@@ -49,6 +49,14 @@ python -m unittest discover -s vision/tests              # pruebas, sin modelos 
 - La censura se aplica sobre el mismo cuadro antes de dibujar o mostrar; no queda copia sin censura.
 - Pendiente: `color_casco` (va en null) y `ambiente`.
 
+### EPP por persona (`--modelo-epp`, contrato v1.4)
+
+Un segundo modelo (YOLO11 entrenado con Construction-PPE, CC BY 4.0; `VISION_MODELO_EPP` o `--modelo-epp ruta/best.pt`) detecta casco, chaleco, guantes, lentes y calzado, y sus faltas (`no_helmet`, etc.). Cada persona lleva `epp` con `true` (la usa), `false` (se ve que falta) o `null` (no se ve o se contradice); solo `false` alerta en el backend. `casco` y `chaleco` repiten `epp` cuando el modelo los ve; si no, queda la detección de YOLO-World. Sin `--modelo-epp` el evento sale como en v1.3. Se detecta sobre el cuadro sin pixelar y, si el modelo falla, ese cuadro sale sin `epp` (la censura no depende de él). Los umbrales (presente 0,35; falta 0,50) son criterio hasta medirlos con nuestra cámara. Una persona más baja que el 20 % del cuadro (criterio) nunca lleva `false`: a esa distancia no se distingue el chaleco, y en videos de prueba salía `no_vest` en obreros lejanos; en 6 fotos de validación corrió a unos 25 ms por cuadro en la GTX 1650.
+
+```powershell
+python vision/main.py --fuente obra.mp4 --modelo-epp C:\ruta\best.pt --mostrar
+```
+
 ### Video censurado para «En vivo» (`--video-puerto`)
 
 Para la pantalla En vivo de la app (`web/src/CensoredCamera.jsx`, ver `web/CAMARA_Y_ESCENARIOS.md`). Apagado por defecto: sin `--video-puerto` no se abre ningún puerto.
