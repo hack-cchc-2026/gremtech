@@ -14,6 +14,8 @@ MATERIALES = {"wooden planks", "bricks", "box"}
 MIN_MATERIALES = 3
 MATERIAL_DESORDENADO = "material_desordenado"
 CERCA_FACTOR = 1.5
+VIGENCIA_TRABAJADOR_S = 10.0  # el evento lleva `trabajador` solo si su QR se leyó hace menos de esto
+OLVIDO_TRACK_S = 10.0  # se olvida la asociación de un track que no se ve hace más de esto
 
 
 def centro(caja):
@@ -76,8 +78,27 @@ class Estado:
     zona: str | None = None
     trabajador_por_track: dict[int, str] = field(default_factory=dict)
     qr_visto: dict[int, float] = field(default_factory=dict)  # track -> última lectura de su TRAB (monotonic)
+    track_visto: dict[int, float] = field(default_factory=dict)  # track -> última vez que se vio la persona
     peligros_qr: set[str] = field(default_factory=set)
     _bloque: tuple | None = None  # (zona, hora) a la que pertenecen los peligros por QR
+
+    def ver_tracks(self, tracks, t: float | None = None) -> None:
+        """Registra los tracks presentes y olvida las asociaciones de los que no se ven hace más de 10 s."""
+        t = time.monotonic() if t is None else t
+        for tr in tracks:
+            if tr is not None:
+                self.track_visto[tr] = t
+        for tr in [k for k, visto in self.track_visto.items() if t - visto > OLVIDO_TRACK_S]:
+            del self.track_visto[tr]
+            self.trabajador_por_track.pop(tr, None)
+            self.qr_visto.pop(tr, None)
+
+    def trabajador(self, track, t: float | None = None) -> str | None:
+        """Código del trabajador de un track, solo si su QR se leyó en los últimos 10 s."""
+        t = time.monotonic() if t is None else t
+        if track in self.trabajador_por_track and t - self.qr_visto.get(track, float("-inf")) <= VIGENCIA_TRABAJADOR_S:
+            return self.trabajador_por_track[track]
+        return None
 
     def aplicar_qr(self, lecturas, personas, hora: int, clasificar, t: float | None = None) -> None:
         t = time.monotonic() if t is None else t
@@ -98,13 +119,17 @@ class Estado:
             elif tipo == "trab":
                 p = persona_del_qr(lectura.centro, personas)
                 if p is not None and p.track is not None:
+                    # Un código pertenece a un solo track a la vez.
+                    for otro in [k for k, v in self.trabajador_por_track.items() if v == valor and k != p.track]:
+                        self.trabajador_por_track.pop(otro)
+                        self.qr_visto.pop(otro, None)
                     self.trabajador_por_track[p.track] = valor
                     self.qr_visto[p.track] = t
             elif tipo == "peligro":
                 self.peligros_qr.add(valor)
 
 
-def evaluar_personas(detecciones, estado: Estado, liberados=frozenset()) -> tuple[list[dict], list[dict]]:
+def evaluar_personas(detecciones, estado: Estado, liberados=frozenset(), t: float | None = None) -> tuple[list[dict], list[dict]]:
     """Devuelve (personas, peligros) con los campos del contrato.
 
     `liberados`: tracks que la censura deja nítidos; solo ellos llevan consentimiento=true.
@@ -119,7 +144,7 @@ def evaluar_personas(detecciones, estado: Estado, liberados=frozenset()) -> tupl
         salida.append(
             {
                 "track": p.track,
-                "trabajador": estado.trabajador_por_track.get(p.track),
+                "trabajador": estado.trabajador(p.track, t),
                 "rol": None,  # vendrá de la ficha del trabajador en el backend
                 "consentimiento": p.track in liberados,
                 "casco": tiene_casco(p.caja, cascos),

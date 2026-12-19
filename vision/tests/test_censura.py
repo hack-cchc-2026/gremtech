@@ -50,7 +50,7 @@ class Escena:
         self.estado.aplicar_qr(list(lecturas), personas_det, 11, qr.clasificar, t)
         d = self.censor.decidir(detecciones, self.estado.trabajador_por_track, self.estado.qr_visto, self.consent.vigentes(), t)
         censura.pixelar(img, d.cajas)
-        personas, _ = reglas.evaluar_personas(detecciones, self.estado, d.liberados)
+        personas, _ = reglas.evaluar_personas(detecciones, self.estado, d.liberados, t)
         return original, img, d, personas
 
 
@@ -147,10 +147,23 @@ class TestConsentimientos(unittest.TestCase):
         def caido():
             raise ConnectionError("sin backend")
 
-        c = Consentimientos(obtener=caido)
+        c = Consentimientos(obtener=caido, usar_ejemplo=True)
         self.assertEqual(c.vigentes(), frozenset())  # antes de consultar: todos censurados
         c.consultar()
         self.assertIn("TRAB:W-001", c.vigentes())
+
+    def test_sin_backend_y_sin_opcion_todos_censurados(self):
+        def caido():
+            raise ConnectionError("sin backend")
+
+        e = Escena()
+        e.consent = Consentimientos(obtener=caido)  # sin --consentimientos-ejemplo
+        e.consent.consultar()
+        self.assertEqual(e.consent.vigentes(), frozenset())
+        persona = [Deteccion("person", CAJA, 0.9, track=7)]
+        original, img, d, personas = e.cuadro(persona, t=0.0, lecturas=[LecturaQR("TRAB:W-001", QR_CASCO)])
+        self.assertFalse(np.array_equal(recorte(original, CAJA), recorte(img, CAJA)))
+        self.assertEqual((d.censuradas, d.liberadas, personas[0]["consentimiento"]), (1, 0, False))
 
     def test_si_el_backend_cae_despues_no_revive_revocados(self):
         respuestas = [{"codigos": ["TRAB:W-009"]}, ConnectionError("cayó")]

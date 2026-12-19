@@ -15,22 +15,27 @@ Contrato completo: `docs/contrato.md`.
 
 ## Cómo correrlo
 
-Con el venv de visión (Python 3.12, `vision/requirements.txt`). El modelo sale de `--modelo` o de `VISION_MODELO`; sin ninguno, el programa se detiene con un error.
+Con el venv de visión (Python 3.12, `vision/requirements.txt`). El detector sale de `--modelo` o `VISION_MODELO`, y el de segmentación de `--modelo-seg` o `VISION_MODELO_SEG`; si falta uno, el programa se detiene con un error.
 
 ```powershell
 $env:VISION_MODELO = "C:\ruta\a\yolov8s-worldv2.pt"
-python vision/main.py --fuente 0 --mostrar               # webcam 0, ventana con recuadros (q o Esc para salir)
+$env:VISION_MODELO_SEG = "C:\ruta\a\yolo11n-seg.pt"
+python vision/main.py --fuente 0 --mostrar               # webcam 0, ventana con recuadros y QR (q o Esc para salir)
+python vision/main.py --fuente 0 --censura caja          # pixela el recuadro completo, sin modelo de segmentación
 python vision/main.py --fuente obra.mp4 --salida eventos.jsonl
-python -m unittest discover -s vision/tests              # pruebas, sin modelo ni cámara
+python -m unittest discover -s vision/tests              # pruebas, sin modelos ni cámara
 ```
 
 - Los pesos de CLIP se toman de `weights\clip` junto al modelo.
 - Los eventos salen como JSONL por stdout (o a `--salida`); los mensajes de estado van a stderr.
-- Módulos: `captura.py`, `detector.py` (YOLO-World + ByteTrack), `qr.py`, `reglas.py` (casco, chaleco, `cerca_de`, QR), `consentimientos.py`, `censura.py` y `evento.py`.
+- Módulos: `captura.py`, `detector.py` (YOLO-World + ByteTrack), `qr.py`, `reglas.py` (casco, chaleco, `cerca_de`, QR), `consentimientos.py`, `segmentacion.py`, `censura.py` y `evento.py`.
+- Con `--mostrar` se dibujan también los QR leídos (amarillo, con su texto). Es solo para depurar: muestra el código del trabajador aunque esté censurado.
 
 ### Censura
 
-- Toda persona detectada se pixela, con o sin número de seguimiento, con un margen de 15 % (`VISION_CENSURA_MARGEN`).
+- Toda persona detectada se pixela, con o sin número de seguimiento.
+- `--censura silueta` (por defecto): se pixela solo la silueta, y el fondo queda nítido. A cada persona censurada le toca la máscara de segmentación con mayor IoU con su recuadro (mínimo 0,3, una máscara por persona). La máscara se dilata con un kernel del 4 % de la altura del recuadro (mínimo 7 px).
+- Falla cerrado: sin máscara que calce, si la segmentación falla o en un recuadro retenido, se pixela el recuadro completo con margen de 15 % (`VISION_CENSURA_MARGEN`). `--censura caja` hace siempre eso, sin cargar el modelo de segmentación.
 - Solo queda nítida la persona cuyo track tiene un `TRAB:W-xxx` que está en `GET {BACKEND_URL}/api/consentimientos/vigentes` (cada 10 s). Si el backend nunca respondió, se usa `docs/ejemplos/consentimientos_vigentes.json`; si ya había respondido y se cae, se mantiene su última lista.
 - Contra fugas: una persona censurada que se pierde sigue pixelada 1 s; una liberada vuelve a censurarse si pasan más de 3 s sin leer su QR; una revocación se aplica en la consulta siguiente. Si un recuadro censurado tapa a una persona liberada, la censura gana.
 - La censura se aplica sobre el mismo cuadro antes de dibujar o mostrar; no queda copia sin censura.
