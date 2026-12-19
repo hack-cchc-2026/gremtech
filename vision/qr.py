@@ -1,0 +1,74 @@
+"""Lectura de códigos QR: pyzbar y, de respaldo, cv2.QRCodeDetector."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+import cv2
+
+try:
+    from pyzbar import pyzbar
+    from pyzbar.pyzbar import ZBarSymbol
+except Exception:  # falta la DLL de zbar u otro problema de carga
+    pyzbar = None
+
+ZONA = re.compile(r"^ZONA:(Z-[A-Z0-9]+)$")
+TRAB = re.compile(r"^TRAB:(W-\d{3,})$")
+PELIGRO = re.compile(r"^PELIGRO:[A-Z_]+$")
+
+
+@dataclass
+class LecturaQR:
+    texto: str
+    caja: tuple[float, float, float, float]  # x1, y1, x2, y2
+
+    @property
+    def centro(self) -> tuple[float, float]:
+        x1, y1, x2, y2 = self.caja
+        return (x1 + x2) / 2, (y1 + y2) / 2
+
+
+def clasificar(texto: str) -> tuple[str, str] | None:
+    """Devuelve (tipo, valor): ("zona", "Z-B"), ("trab", "W-001") o ("peligro", "PELIGRO:CARGA")."""
+    texto = texto.strip().upper()
+    if m := ZONA.match(texto):
+        return "zona", m.group(1)
+    if m := TRAB.match(texto):
+        return "trab", m.group(1)
+    if PELIGRO.match(texto):
+        return "peligro", texto
+    return None
+
+
+class LectorQR:
+    def __init__(self):
+        self._cv = cv2.QRCodeDetector()
+
+    def leer(self, cuadro) -> list[LecturaQR]:
+        gris = cv2.cvtColor(cuadro, cv2.COLOR_BGR2GRAY)
+        lecturas = self._pyzbar(gris) if pyzbar else []
+        return lecturas or self._opencv(gris)
+
+    @staticmethod
+    def _pyzbar(gris) -> list[LecturaQR]:
+        salida = []
+        for s in pyzbar.decode(gris, symbols=[ZBarSymbol.QRCODE]):
+            texto = s.data.decode("utf-8", errors="ignore")
+            r = s.rect
+            salida.append(LecturaQR(texto, (r.left, r.top, r.left + r.width, r.top + r.height)))
+        return salida
+
+    def _opencv(self, gris) -> list[LecturaQR]:
+        try:
+            ok, textos, puntos, _ = self._cv.detectAndDecodeMulti(gris)
+        except cv2.error:
+            return []
+        if not ok or puntos is None:
+            return []
+        salida = []
+        for texto, p in zip(textos, puntos):
+            if texto:
+                xs, ys = p[:, 0], p[:, 1]
+                salida.append(LecturaQR(texto, (float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max()))))
+        return salida

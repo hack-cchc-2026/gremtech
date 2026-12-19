@@ -1,0 +1,13 @@
+# Agente de terreno (Python 3.12). Versiones probadas en el notebook de visión.
+# torch para CPU: pip install torch --index-url https://download.pytorch.org/whl/cpu
+# Con GPU NVIDIA, instalar la variante CUDA de torch en su lugar.
+ultralytics==8.4.248
+torch==2.16.0
+torchvision==0.29.2
+opencv-python==5.1.0.95
+numpy==2.5.5
+pyzbar==0.1.9
+clip @ git+https://github.com/ultralytics/CLIP.git@7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40
+requests==2.34.2
+websockets==17.4
+# Opcional, más rápido para ByteTrack: lap>=0.5.12 (sin él se usa el solver en NumPy de ultralytics)
