@@ -21,3 +21,12 @@
   .appframe .railbrand img{width:34px;height:34px}
   .appframe .topbar{top:0;padding:54px 10px 0;min-height:102px;background:linear-gradient(to bottom,#023047 54px,#fffdf7 54px)}
 }
+.appframe .brandrail{background:#fffdf7}
+.appframe .railbrand,.appframe .railbrand:hover,.appframe .railbrand:focus-visible{color:#023047}
+.appframe.welcomeview .brandrail{position:absolute;background:transparent}
+.appframe.welcomeview .railbrand,.appframe.welcomeview .railbrand:hover,.appframe.welcomeview .railbrand:focus-visible{color:white}
+.companyline label{font-size:13px;color:#a8d4e5;margin:0}
+.companyline select{margin:2px 0 8px;background:#023047;color:white;border-color:#8ecae6}
+@media(max-width:850px){
+  .appframe .topbar{background:#fffdf7}
+}

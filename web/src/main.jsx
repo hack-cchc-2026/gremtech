@@ -19,12 +19,18 @@ const pages = [
 ];
 const zones = ['Z-A', 'Z-B', 'Z-C', 'Z-D'];
 const roles = ['constructor', 'soldador', 'operador_maquinaria', 'ingeniero', 'prevencionista', 'supervisor'];
+const companies = [
+  { id: 'empresa-a', name: 'Empresa A de ejemplo', work: 'Obra de ejemplo', hasData: true },
+  { id: 'empresa-b', name: 'Empresa B de ejemplo', work: 'Obra B de ejemplo', hasData: false }
+];
 const fmt = n => Number(n || 0).toLocaleString('es-CL', { maximumFractionDigits: 2 });
 const pct = n => fmt(n * 100) + '%';
 const level = n => n >= 3 ? 'high' : n >= 1.5 ? 'medium' : 'low';
 const labels = { high: 'Alto', medium: 'Medio', low: 'Bajo' };
 function App() {
   const [page, setPage] = useState('welcome');
+  const [companyId, setCompanyId] = useState(companies[0].id);
+  const company = companies.find(c => c.id === companyId);
   const [zone, setZone] = useState('Z-B');
   const [hour, setHour] = useState(11);
   const [alerts, setAlerts] = useState([alertExample]);
@@ -37,6 +43,20 @@ function App() {
   const [voice, setVoice] = useState(false);
   const [cells, setCells] = useState(simulation.celdas);
   const [notice, setNotice] = useState('');
+  function selectCompany(id) {
+    if (id === companyId) return;
+    const next = companies.find(c => c.id === id);
+    if (!next) return;
+    setCompanyId(id);
+    setCells(next.hasData ? simulation.celdas : []);
+    setAlerts(next.hasData ? [alertExample] : []);
+    setWorkers([]);
+    setDecision('');
+    setReason('');
+    setAck('');
+    setVoice(false);
+    setNotice('');
+  }
   const selected = cells.find(c => c.zona === zone && c.hora === hour);
   const recommended = optimization.escenarios.find(s => s.id === optimization.recomendado);
   const speak = message => {
@@ -78,7 +98,13 @@ function App() {
           <div className="welcomekicker">GESTIÓN DE PREVENCIÓN</div>
           <h1>Acceso a la obra</h1>
           <p>Consulta el estado de la obra y las herramientas del prevencionista.</p>
-          <div className="companyline"><span>Empresa de ejemplo</span><strong>Obra de ejemplo</strong></div>
+          <div className="companyline">
+            <label htmlFor="company-select">Empresa activa</label>
+            <select id="company-select" value={companyId} onChange={e => selectCompany(e.target.value)}>
+              {companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <strong>{company.work}</strong>
+          </div>
           <button className="enterwork" onClick={() => go('home')}>Entrar a la obra <ChevronRight size={19}/></button>
         </div>
       </section>}
@@ -88,11 +114,15 @@ function App() {
           {[['home','Inicio'], ...pages.map(([id,label]) => [id,label]), ['prevention','Prevencionista']].map(([id,label]) =>
             <button key={id} className={page === id ? 'current' : ''} onClick={() => go(id)}>{label}</button>)}
         </nav>
-        <span className="topstatus"><i/> Obra de ejemplo</span>
+        <span className="topstatus"><i/> {company.name} · {company.work}</span>
       </header>
       {(page === 'home' || page === 'prevention') && <PanelPrevencionista cells={cells} alerts={alerts} go={go}
-        recommendation={recommendation} openRisk={(z, h) => { setZone(z); setHour(h); go('risk'); }}/>}
-      {page !== 'home' && page !== 'prevention' && <section className="content">
+        company={company} recommendation={company.hasData ? recommendation : null} openRisk={(z, h) => { setZone(z); setHour(h); go('risk'); }}/>}
+      {!company.hasData && page !== 'home' && page !== 'prevention' && <section className="content">
+        <h1>{titles[page]}</h1><p>No hay datos de ejemplo para esta empresa en esta sección.</p>
+        <button className="secondary" onClick={() => go('welcome')}>Cambiar empresa</button>
+      </section>}
+      {company.hasData && page !== 'home' && page !== 'prevention' && <section className="content">
         <div className="eyebrow">CENTRO DE OPERACIONES</div>
         <h1>{titles[page]}</h1>
         {page === 'prevention' && <>
