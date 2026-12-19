@@ -85,3 +85,11 @@ def test_forma_de_la_respuesta():
                                                           "sin_epp", "calor", "fatiga",
                                                           "hacinamiento", "desorden")}
     assert esperado <= claves(r)
+
+
+def test_fuentes():
+    r = cliente.get("/fuentes")
+    assert r.status_code == 200
+    cuerpo = r.json()
+    assert cuerpo["resumen"]["parametros"] == len(cuerpo["parametros"]) == 10
+    assert cuerpo["resumen"]["con_fuente"] + cuerpo["resumen"]["criterio"] == 10

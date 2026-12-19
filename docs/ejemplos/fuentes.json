@@ -1,0 +1,259 @@
+{
+  "resumen": {
+    "parametros": 10,
+    "con_fuente": 3,
+    "criterio": 7,
+    "ids_criterio": [
+      "altura",
+      "maquina_carga",
+      "cercania",
+      "no_identificada",
+      "sin_epp",
+      "hacinamiento",
+      "desorden"
+    ]
+  },
+  "aviso": "Se defiende el riesgo relativo (orden de las celdas y reducción entre planes), no la probabilidad absoluta. Los parámetros de tipo `criterio` no tienen fuente: decirlo así.",
+  "supuestos": [
+    "2.000 horas trabajadas al año por persona (jornada de 42 h semanales, Ley 21.561, unas 47 semanas).",
+    "Las cuotas de caídas (26 %) y golpes (16 %) son de todos los sectores (SUSESO 2022) y se aplican a construcción.",
+    "El calor se cuenta desde 20 °C (supuesto por validar).",
+    "La tasa base es el promedio del sector: sirve para comparar planes, no como cifra absoluta."
+  ],
+  "parametros": [
+    {
+      "id": "LAMBDA0",
+      "nombre": "Tasa base de accidentes",
+      "valor": {
+        "caida": 3.64e-06,
+        "golpe": 2.24e-06
+      },
+      "unidad": "incidentes por hora-persona",
+      "afecta": [
+        "caida",
+        "golpe"
+      ],
+      "tipo": "ajuste",
+      "con_fuente": true,
+      "fuente": "SUSESO, Informe Anual de Seguridad y Salud en el Trabajo 2024, p. 18: construcción 2,8 accidentes por 100 trabajadores (2024); cuotas de caídas 26% y golpes 16% de SUSESO 2022, todos los sectores; 2.000 h/año supuestas",
+      "cita": {
+        "fuente": "SUSESO, Informe Anual SST 2024 y 2022",
+        "referencia": "parámetro LAMBDA0 (ajuste)",
+        "fragmento": "Tasa base de accidentes: 3.6e-06 caídas y 2.2e-06 golpes por hora-persona. Fuente (ajuste): SUSESO, Informe Anual de Seguridad y Salud en el Trabajo 2024, p. 18: construcción 2,8 accidentes por 100 trabajadores (2024); cuotas de caídas 26% y golpes 16% de SUSESO 2022, todos los sectores; 2.000 h/año supuestas."
+      }
+    },
+    {
+      "id": "altura",
+      "nombre": "Trabajo en altura",
+      "valor": 3.0,
+      "unidad": "multiplicador del riesgo",
+      "afecta": [
+        "caida"
+      ],
+      "tipo": "criterio",
+      "con_fuente": false,
+      "fuente": "Caída de altura es la primera causa de accidentes graves y fatales en construcción (SUSESO), pero falta un riesgo relativo por hora expuesta",
+      "cita": {
+        "fuente": "Criterio del equipo (sin fuente)",
+        "referencia": "parámetro altura (criterio)",
+        "fragmento": "Trabajo en altura: multiplica x3 el riesgo de caída. Es un criterio del equipo, sin fuente: se valida con el mentor sectorial. Caída de altura es la primera causa de accidentes graves y fatales en construcción (SUSESO), pero falta un riesgo relativo por hora expuesta."
+      }
+    },
+    {
+      "id": "maquina_carga",
+      "nombre": "Máquina o carga con otra cuadrilla en la zona",
+      "valor": 2.5,
+      "unidad": "multiplicador del riesgo",
+      "afecta": [
+        "golpe"
+      ],
+      "tipo": "criterio",
+      "con_fuente": false,
+      "fuente": "Golpeado por es la segunda forma de accidente grave (SUSESO 2019); falta riesgo relativo",
+      "cita": {
+        "fuente": "Criterio del equipo (sin fuente)",
+        "referencia": "parámetro maquina_carga (criterio)",
+        "fragmento": "Máquina o carga con otra cuadrilla en la zona: multiplica x2.5 el riesgo de golpe. Es un criterio del equipo, sin fuente: se valida con el mentor sectorial. Golpeado por es la segunda forma de accidente grave (SUSESO 2019); falta riesgo relativo."
+      }
+    },
+    {
+      "id": "cercania",
+      "nombre": "Persona cerca de un peligro",
+      "valor": 2.0,
+      "unidad": "multiplicador del riesgo",
+      "afecta": [
+        "caida",
+        "golpe"
+      ],
+      "tipo": "criterio",
+      "con_fuente": false,
+      "fuente": "Sin fuente",
+      "cita": {
+        "fuente": "Criterio del equipo (sin fuente)",
+        "referencia": "parámetro cercania (criterio)",
+        "fragmento": "Persona cerca de un peligro: multiplica x2 el riesgo de caída y golpe. Es un criterio del equipo, sin fuente: se valida con el mentor sectorial. Sin fuente."
+      }
+    },
+    {
+      "id": "no_identificada",
+      "nombre": "Persona sin QR (no identificada)",
+      "valor": 1.5,
+      "unidad": "multiplicador del riesgo",
+      "afecta": [
+        "caida",
+        "golpe"
+      ],
+      "tipo": "criterio",
+      "con_fuente": false,
+      "fuente": "Sin fuente: proxy de persona sin inducción",
+      "cita": {
+        "fuente": "Criterio del equipo (sin fuente)",
+        "referencia": "parámetro no_identificada (criterio)",
+        "fragmento": "Persona sin QR (no identificada): multiplica x1.5 el riesgo de caída y golpe. Es un criterio del equipo, sin fuente: se valida con el mentor sectorial. Sin fuente: proxy de persona sin inducción."
+      }
+    },
+    {
+      "id": "sin_epp",
+      "nombre": "Sin casco o sin chaleco",
+      "valor": 1.5,
+      "unidad": "multiplicador del riesgo",
+      "afecta": [
+        "golpe"
+      ],
+      "tipo": "criterio",
+      "con_fuente": false,
+      "fuente": "El casco reduce sobre todo la gravedad, no la frecuencia; se usa como proxy de cultura de seguridad",
+      "cita": {
+        "fuente": "Criterio del equipo (sin fuente)",
+        "referencia": "parámetro sin_epp (criterio)",
+        "fragmento": "Sin casco o sin chaleco: multiplica x1.5 el riesgo de golpe. Es un criterio del equipo, sin fuente: se valida con el mentor sectorial. El casco reduce sobre todo la gravedad, no la frecuencia; se usa como proxy de cultura de seguridad."
+      }
+    },
+    {
+      "id": "hacinamiento",
+      "nombre": "Más personas que la capacidad de la zona",
+      "valor": 1.3,
+      "unidad": "multiplicador del riesgo",
+      "afecta": [
+        "golpe"
+      ],
+      "tipo": "criterio",
+      "con_fuente": false,
+      "fuente": "Sin fuente",
+      "cita": {
+        "fuente": "Criterio del equipo (sin fuente)",
+        "referencia": "parámetro hacinamiento (criterio)",
+        "fragmento": "Más personas que la capacidad de la zona: multiplica x1.3 el riesgo de golpe. Es un criterio del equipo, sin fuente: se valida con el mentor sectorial. Sin fuente."
+      }
+    },
+    {
+      "id": "desorden",
+      "nombre": "Material desordenado en el paso",
+      "valor": 1.5,
+      "unidad": "multiplicador del riesgo",
+      "afecta": [
+        "caida"
+      ],
+      "tipo": "criterio",
+      "con_fuente": false,
+      "fuente": "Sin fuente",
+      "cita": {
+        "fuente": "Criterio del equipo (sin fuente)",
+        "referencia": "parámetro desorden (criterio)",
+        "fragmento": "Material desordenado en el paso: multiplica x1.5 el riesgo de caída. Es un criterio del equipo, sin fuente: se valida con el mentor sectorial. Sin fuente."
+      }
+    },
+    {
+      "id": "calor",
+      "nombre": "Calor",
+      "valor": 0.01,
+      "unidad": "aumento relativo por °C sobre 20 °C",
+      "afecta": [
+        "caida",
+        "golpe"
+      ],
+      "tipo": "literatura",
+      "con_fuente": true,
+      "fuente": "Revisión paraguas 2026 (PMC12779733): ~1% más lesiones por °C; en obreros de construcción al aire libre, ~0,5% por °C de humidex (CDC stacks 83677)",
+      "cita": {
+        "fuente": "Revisión paraguas 2026 (PMC12779733); CDC stacks 83677",
+        "referencia": "parámetro calor (literatura)",
+        "fragmento": "Calor: +1 % de riesgo por cada °C sobre 20 °C. Fuente (literatura): Revisión paraguas 2026 (PMC12779733): ~1% más lesiones por °C; en obreros de construcción al aire libre, ~0,5% por °C de humidex (CDC stacks 83677)."
+      }
+    },
+    {
+      "id": "fatiga",
+      "nombre": "Fatiga por horas trabajadas",
+      "valor": 0.23,
+      "unidad": "k del crecimiento exponencial desde la 8.ª hora trabajada",
+      "afecta": [
+        "caida",
+        "golpe"
+      ],
+      "tipo": "ajuste",
+      "con_fuente": true,
+      "fuente": "Folkard y Lombardi 2006: turno de 10 h +13%, de 12 h +27,5% frente a 8 h; riesgo de la 12.ª hora más del doble (NIOSH)",
+      "cita": {
+        "fuente": "Folkard y Lombardi 2006 (NIOSH)",
+        "referencia": "parámetro fatiga (ajuste)",
+        "fragmento": "Fatiga por horas trabajadas: riesgo plano hasta la 8.ª hora trabajada y luego exponencial (k = 0.23). Fuente (ajuste): Folkard y Lombardi 2006: turno de 10 h +13%, de 12 h +27,5% frente a 8 h; riesgo de la 12.ª hora más del doble (NIOSH)."
+      }
+    }
+  ],
+  "datos": [
+    {
+      "id": "PERFIL_CLIMA",
+      "nombre": "Clima por hora si la petición no trae pronóstico",
+      "valor": {
+        "8": {
+          "temperatura_c": 17.0,
+          "humedad": 59
+        },
+        "9": {
+          "temperatura_c": 19.2,
+          "humedad": 49
+        },
+        "10": {
+          "temperatura_c": 21.8,
+          "humedad": 43
+        },
+        "11": {
+          "temperatura_c": 23.5,
+          "humedad": 41
+        },
+        "12": {
+          "temperatura_c": 25.6,
+          "humedad": 35
+        },
+        "13": {
+          "temperatura_c": 26.9,
+          "humedad": 32
+        },
+        "14": {
+          "temperatura_c": 27.0,
+          "humedad": 31
+        },
+        "15": {
+          "temperatura_c": 27.2,
+          "humedad": 31
+        },
+        "16": {
+          "temperatura_c": 27.0,
+          "humedad": 32
+        },
+        "17": {
+          "temperatura_c": 26.7,
+          "humedad": 33
+        }
+      },
+      "tipo": "dato",
+      "con_fuente": true,
+      "fuente": "Open-Meteo, pronóstico horario Las Condes 19-12-2026",
+      "cita": {
+        "fuente": "Open-Meteo",
+        "referencia": "parámetro PERFIL_CLIMA (dato)",
+        "fragmento": "Clima de respaldo: Open-Meteo, pronóstico horario Las Condes 19-12-2026. Se usa solo si la petición no trae clima."
+      }
+    }
+  ]
+}

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from . import optimizador, simulador
+from . import fuentes, optimizador, simulador
 from .modelos import OptimizarPeticion, SimularPeticion
 
 VERSION = "0.1.1"
@@ -29,6 +29,12 @@ def _ejemplo(nombre: str) -> dict:
 @app.get("/salud")
 def salud() -> dict:
     return {"estado": "ok", "modo": MODO, "version": VERSION, "ultima_simulacion_ms": _ultima_ms}
+
+
+@app.get("/fuentes")
+def obtener_fuentes() -> dict:
+    """De dónde sale cada parámetro del modelo, con citas listas para el agente. Igual en los dos modos."""
+    return fuentes.catalogo()
 
 
 @app.post("/simular")
