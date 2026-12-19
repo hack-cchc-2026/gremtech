@@ -561,38 +561,62 @@ class TrabajadorConsentimientoVisionTest {
         assertThat(crearTrabajador("W-581", "QA FailClosed Vig 581", "prevencionista", null).statusCode()).isEqualTo(201);
         assertThat(otorgarConsentimiento("W-581", "Firma Vig", "Demo", "2026-12-18", "v1").statusCode()).isEqualTo(200);
 
-        // 1. Revocado pero Vision envia consentimiento: true (cache viejo) -> fail-closed
+        assertThat(crearTrabajador("W-582", "QA FailClosed Pend 582", "constructor", "C-MOL").statusCode()).isEqualTo(201);
+
+        // 1. Revocado pero Vision envia consentimiento: true (cache viejo) -> fail-closed, SIN_CONSENTIMIENTO (no cuenta en no_identificadas)
         HttpResponse<String> r1 = httpPostJson("/api/eventos", crearEventoPersona("W-580", "constructor", true));
         assertThat(r1.statusCode()).isEqualTo(201);
         JsonNode j1 = objectMapper.readTree(r1.body());
-        assertThat(hasAlertCodigo(j1, "PERSONA_NO_IDENTIFICADA")).isTrue();
+        assertThat(hasAlertCodigo(j1, "SIN_CONSENTIMIENTO")).isTrue();
+        assertThat(hasAlertCodigo(j1, "PERSONA_NO_IDENTIFICADA")).isFalse();
         ObservacionEntity obs1 = observacionRepository.findById(j1.path("id").asLong()).orElseThrow();
-        assertThat(obs1.getNoIdentificadas()).isGreaterThanOrEqualTo(1);
+        assertThat(obs1.getNoIdentificadas()).isZero();
         assertThat(obs1.getPayloadJson()).contains("\"consentimiento\":false");
 
-        // 2. Trabajador no registrado con TRAB:W-998 y consentimiento: true -> downgrade a false
+        // 2. Registrado sin consentimiento (pendiente) -> SIN_CONSENTIMIENTO, no cuenta en no_identificadas
+        HttpResponse<String> rPend = httpPostJson("/api/eventos", crearEventoPersona("W-582", "constructor", false));
+        assertThat(rPend.statusCode()).isEqualTo(201);
+        JsonNode jPend = objectMapper.readTree(rPend.body());
+        assertThat(hasAlertCodigo(jPend, "SIN_CONSENTIMIENTO")).isTrue();
+        assertThat(hasAlertCodigo(jPend, "PERSONA_NO_IDENTIFICADA")).isFalse();
+        ObservacionEntity obsPend = observacionRepository.findById(jPend.path("id").asLong()).orElseThrow();
+        assertThat(obsPend.getNoIdentificadas()).isZero();
+
+        // 3. Trabajador no registrado con TRAB:W-998 y consentimiento: true -> downgrade a false, PERSONA_NO_IDENTIFICADA y no_identificadas=1
         HttpResponse<String> r2 = httpPostJson("/api/eventos", crearEventoPersona("TRAB:W-998", "constructor", true));
         assertThat(r2.statusCode()).isEqualTo(201);
         JsonNode j2 = objectMapper.readTree(r2.body());
         assertThat(hasAlertCodigo(j2, "PERSONA_NO_IDENTIFICADA")).isTrue();
+        assertThat(hasAlertCodigo(j2, "SIN_CONSENTIMIENTO")).isFalse();
         ObservacionEntity obs2 = observacionRepository.findById(j2.path("id").asLong()).orElseThrow();
-        assertThat(obs2.getNoIdentificadas()).isGreaterThanOrEqualTo(1);
+        assertThat(obs2.getNoIdentificadas()).isEqualTo(1);
         assertThat(obs2.getPayloadJson()).contains("\"consentimiento\":false");
 
-        // 3. Trabajador vigente pero Vision envia consentimiento: false (QR vencido >3s) -> sigue false
+        // 4. Persona sin QR (trabajador: null) -> PERSONA_NO_IDENTIFICADA y no_identificadas=1
+        HttpResponse<String> rSinQr = httpPostJson("/api/eventos", crearEventoPersona(null, null, false));
+        assertThat(rSinQr.statusCode()).isEqualTo(201);
+        JsonNode jSinQr = objectMapper.readTree(rSinQr.body());
+        assertThat(hasAlertCodigo(jSinQr, "PERSONA_NO_IDENTIFICADA")).isTrue();
+        assertThat(hasAlertCodigo(jSinQr, "SIN_CONSENTIMIENTO")).isFalse();
+        ObservacionEntity obsSinQr = observacionRepository.findById(jSinQr.path("id").asLong()).orElseThrow();
+        assertThat(obsSinQr.getNoIdentificadas()).isEqualTo(1);
+
+        // 5. Trabajador vigente pero Vision envia consentimiento: false (QR vencido >3s o cache viejo) -> SIN_CONSENTIMIENTO, no cuenta en no_identificadas
         HttpResponse<String> r3 = httpPostJson("/api/eventos", crearEventoPersona("W-581", "prevencionista", false));
         assertThat(r3.statusCode()).isEqualTo(201);
         JsonNode j3 = objectMapper.readTree(r3.body());
-        assertThat(hasAlertCodigo(j3, "PERSONA_NO_IDENTIFICADA")).isTrue();
+        assertThat(hasAlertCodigo(j3, "SIN_CONSENTIMIENTO")).isTrue();
+        assertThat(hasAlertCodigo(j3, "PERSONA_NO_IDENTIFICADA")).isFalse();
         ObservacionEntity obs3 = observacionRepository.findById(j3.path("id").asLong()).orElseThrow();
-        assertThat(obs3.getNoIdentificadas()).isGreaterThanOrEqualTo(1);
+        assertThat(obs3.getNoIdentificadas()).isZero();
         assertThat(obs3.getPayloadJson()).contains("\"consentimiento\":false");
 
-        // 4. Trabajador vigente con TRAB:W-581 y consentimiento: true -> normalizado y sin alerta
+        // 6. Trabajador vigente con TRAB:W-581 y consentimiento: true -> normalizado y sin alerta
         HttpResponse<String> r4 = httpPostJson("/api/eventos", crearEventoPersona("TRAB:W-581", "prevencionista", true));
         assertThat(r4.statusCode()).isEqualTo(201);
         JsonNode j4 = objectMapper.readTree(r4.body());
         assertThat(hasAlertCodigo(j4, "PERSONA_NO_IDENTIFICADA")).isFalse();
+        assertThat(hasAlertCodigo(j4, "SIN_CONSENTIMIENTO")).isFalse();
         ObservacionEntity obs4 = observacionRepository.findById(j4.path("id").asLong()).orElseThrow();
         assertThat(obs4.getNoIdentificadas()).isZero();
         JsonNode payload4 = objectMapper.readTree(obs4.getPayloadJson());

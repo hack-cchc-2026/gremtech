@@ -33,6 +33,7 @@ gremtech:
     cooldown-segundos: 30
   eventos:
     solo-horario-jornada: false
+    hora-simulada: ${EVENTOS_HORA_SIMULADA:}
   clima:
     cache-ttl-minutos: ${CLIMA_CACHE_TTL_MINUTOS:15}
     open-meteo:

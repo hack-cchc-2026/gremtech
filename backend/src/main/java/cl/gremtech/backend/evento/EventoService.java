@@ -69,7 +69,9 @@ public class EventoService {
     public Map<String, Object> procesarEvento(EventoObservacionRequest request) {
         EventoValidado validado = eventoValidator.validar(request);
 
-        List<EventoObservacionRequest.PersonaObservadaDto> personas = resolverFichaYConsentimientoDesdeBD(request.personas());
+        PersonasResueltas personasResueltas = resolverFichaYConsentimientoDesdeBD(request.personas());
+        List<EventoObservacionRequest.PersonaObservadaDto> personas = personasResueltas.personas();
+        Map<String, TrabajadorEntity> fichasPorId = personasResueltas.fichasPorId();
         List<EventoObservacionRequest.PeligroObservadoDto> peligros = request.peligros();
 
         int personasCount = personas.size();
@@ -79,7 +81,7 @@ public class EventoService {
         int cercaDePeligro = 0;
 
         for (EventoObservacionRequest.PersonaObservadaDto p : personas) {
-            if (Boolean.FALSE.equals(p.consentimiento())) {
+            if (Boolean.FALSE.equals(p.consentimiento()) && !esTrabajadorRegistrado(p, fichasPorId)) {
                 noIdentificadas++;
             }
             if (Boolean.FALSE.equals(p.casco())) {
@@ -120,7 +122,7 @@ public class EventoService {
         obraWebSocketHandler.broadcast(observacionNormalizada);
 
         // Evaluacion de reglas de alerta
-        List<Map<String, Object>> alertasGeneradas = evaluarYRegistrarAlertas(request, validado, personas);
+        List<Map<String, Object>> alertasGeneradas = evaluarYRegistrarAlertas(request, validado, personas, fichasPorId);
 
         // Solicitar recalculo debounced de riesgo en tiempo real
         riesgoRealtimeService.solicitarRecalculo(request.zona(), validado.hora(), validado.fecha(), "observacion");
@@ -129,6 +131,10 @@ public class EventoService {
         response.put("ok", true);
         response.put("id", saved.getId());
         response.put("ts", ContratoConstantes.formatIso(validado.ts()));
+        if (validado.horaSimulada()) {
+            response.put("hora_simulada", true);
+            response.put("ts_original", ContratoConstantes.formatIso(validado.tsOriginal()));
+        }
         response.put("fecha", validado.fecha().toString());
         response.put("hora", validado.hora());
         response.put("zona", request.zona());
@@ -174,7 +180,8 @@ public class EventoService {
     private List<Map<String, Object>> evaluarYRegistrarAlertas(
             EventoObservacionRequest request,
             EventoValidado validado,
-            List<EventoObservacionRequest.PersonaObservadaDto> personas
+            List<EventoObservacionRequest.PersonaObservadaDto> personas,
+            Map<String, TrabajadorEntity> fichasPorId
     ) {
         List<Map<String, Object>> alertas = new ArrayList<>();
         String zona = request.zona();
@@ -187,18 +194,48 @@ public class EventoService {
         // 1. Reglas por persona
         for (EventoObservacionRequest.PersonaObservadaDto p : personas) {
             if (Boolean.FALSE.equals(p.consentimiento())) {
-                alertaDispatchService.emitirAlertaSiCorresponde(
-                        alertas,
-                        "PERSONA_NO_IDENTIFICADA",
-                        zona,
-                        "alta",
-                        p.track(),
-                        p.trabajador(),
-                        p.rol(),
-                        "Persona no identificada en " + nombreZona,
-                        List.of("supervisor", "portador"),
-                        ts
-                );
+                TrabajadorEntity ficha = p.trabajador() == null ? null : fichasPorId.get(p.trabajador());
+                if (ficha == null) {
+                    String mensaje = (p.trabajador() == null || p.trabajador().isBlank())
+                            ? "Persona sin QR en " + nombreZona
+                            : "Persona con QR no registrado (" + p.trabajador() + ") en " + nombreZona;
+                    alertaDispatchService.emitirAlertaSiCorresponde(
+                            alertas,
+                            "PERSONA_NO_IDENTIFICADA",
+                            zona,
+                            "alta",
+                            p.track(),
+                            p.trabajador(),
+                            p.rol(),
+                            mensaje,
+                            List.of("supervisor", "portador"),
+                            ts
+                    );
+                } else {
+                    String mensaje;
+                    if (ficha.isConsentimiento()) {
+                        mensaje = "Trabajador " + ficha.getId()
+                                + " con QR registrado pero consentimiento no confirmado por cámara en " + nombreZona;
+                    } else if (ficha.getRevocadoEn() != null) {
+                        mensaje = "Trabajador " + ficha.getId()
+                                + " con consentimiento revocado en " + nombreZona;
+                    } else {
+                        mensaje = "Trabajador " + ficha.getId()
+                                + " con QR pero sin consentimiento vigente en " + nombreZona;
+                    }
+                    alertaDispatchService.emitirAlertaSiCorresponde(
+                            alertas,
+                            "SIN_CONSENTIMIENTO",
+                            zona,
+                            "media",
+                            p.track(),
+                            p.trabajador(),
+                            p.rol(),
+                            mensaje,
+                            List.of("supervisor", "portador"),
+                            ts
+                    );
+                }
             }
 
             if (Boolean.FALSE.equals(p.casco())) {
@@ -321,11 +358,24 @@ public class EventoService {
         return alertas;
     }
 
-    private List<EventoObservacionRequest.PersonaObservadaDto> resolverFichaYConsentimientoDesdeBD(
+    private boolean esTrabajadorRegistrado(
+            EventoObservacionRequest.PersonaObservadaDto persona,
+            Map<String, TrabajadorEntity> fichasPorId
+    ) {
+        return persona.trabajador() != null && fichasPorId.containsKey(persona.trabajador());
+    }
+
+    private record PersonasResueltas(
+            List<EventoObservacionRequest.PersonaObservadaDto> personas,
+            Map<String, TrabajadorEntity> fichasPorId
+    ) {
+    }
+
+    private PersonasResueltas resolverFichaYConsentimientoDesdeBD(
             List<EventoObservacionRequest.PersonaObservadaDto> personas
     ) {
         if (personas == null || personas.isEmpty()) {
-            return List.of();
+            return new PersonasResueltas(List.of(), Map.of());
         }
         Set<String> ids = new LinkedHashSet<>();
         for (EventoObservacionRequest.PersonaObservadaDto p : personas) {
@@ -335,7 +385,7 @@ public class EventoService {
             }
         }
         if (ids.isEmpty()) {
-            return personas;
+            return new PersonasResueltas(personas, Map.of());
         }
         Map<String, TrabajadorEntity> fichasPorId = new HashMap<>();
         for (TrabajadorEntity entity : trabajadorRepository.findAllById(ids)) {
@@ -400,7 +450,7 @@ public class EventoService {
                 resueltas.add(p);
             }
         }
-        return resueltas;
+        return new PersonasResueltas(resueltas, fichasPorId);
     }
 
     private Map<String, Object> buildObservacionPayload(

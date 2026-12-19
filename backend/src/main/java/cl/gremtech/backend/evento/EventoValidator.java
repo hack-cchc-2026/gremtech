@@ -4,6 +4,7 @@ import cl.gremtech.backend.common.ContratoConstantes;
 import cl.gremtech.backend.common.EventoValidacionException;
 import cl.gremtech.backend.common.ValidationFieldError;
 import cl.gremtech.backend.plan.PlanActivoStore;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -23,13 +24,45 @@ public class EventoValidator {
 
     private final PlanActivoStore planActivoStore;
     private final boolean soloHorarioJornada;
+    private final Integer horaSimulada;
 
     public EventoValidator(
             PlanActivoStore planActivoStore,
-            @Value("${gremtech.eventos.solo-horario-jornada:false}") boolean soloHorarioJornada
+            boolean soloHorarioJornada
+    ) {
+        this(planActivoStore, soloHorarioJornada, null);
+    }
+
+    @Autowired
+    public EventoValidator(
+            PlanActivoStore planActivoStore,
+            @Value("${gremtech.eventos.solo-horario-jornada:false}") boolean soloHorarioJornada,
+            @Value("${gremtech.eventos.hora-simulada:}") String horaSimuladaRaw
     ) {
         this.planActivoStore = planActivoStore;
         this.soloHorarioJornada = soloHorarioJornada;
+        this.horaSimulada = parseHoraSimulada(horaSimuladaRaw);
+    }
+
+    private Integer parseHoraSimulada(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        final int parsed;
+        try {
+            parsed = Integer.parseInt(trimmed);
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException(
+                    "gremtech.eventos.hora-simulada (EVENTOS_HORA_SIMULADA) debe ser un entero entre 8 y 17, recibido: " + raw
+            );
+        }
+        if (parsed < 8 || parsed > 17) {
+            throw new IllegalArgumentException(
+                    "gremtech.eventos.hora-simulada (EVENTOS_HORA_SIMULADA) debe estar entre 8 y 17, recibido: " + parsed
+            );
+        }
+        return parsed;
     }
 
     public EventoValidado validar(EventoObservacionRequest req) {
@@ -58,6 +91,8 @@ public class EventoValidator {
 
         // 2. ts (fecha y hora)
         OffsetDateTime parsedTs = null;
+        OffsetDateTime tsOriginal = null;
+        boolean horaSimuladaAplicada = false;
         LocalDate fecha = null;
         int hora = 0;
 
@@ -77,8 +112,15 @@ public class EventoValidator {
                         "Formato de fecha/hora invalido. Debe ser ISO-8601 valido con zona horaria (ej. 2026-12-19T11:42:05.120-03:00)"
                 ));
             } else {
+                tsOriginal = parsedTs;
                 fecha = parsedTs.toLocalDate();
                 hora = parsedTs.getHour();
+
+                if (horaSimulada != null) {
+                    parsedTs = parsedTs.withHour(horaSimulada);
+                    hora = horaSimulada;
+                    horaSimuladaAplicada = true;
+                }
 
                 int year = fecha.getYear();
                 if (year < 2020 || year > 2100) {
@@ -180,7 +222,14 @@ public class EventoValidator {
             throw new EventoValidacionException(errores);
         }
 
-        return new EventoValidado(parsedTs, fecha, hora, fuenteNormalizada);
+        return new EventoValidado(
+                parsedTs,
+                fecha,
+                hora,
+                fuenteNormalizada,
+                horaSimuladaAplicada,
+                horaSimuladaAplicada ? tsOriginal : null
+        );
     }
 
     private OffsetDateTime parseStrictOffsetDateTime(String ts) {

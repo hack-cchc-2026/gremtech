@@ -19,8 +19,9 @@ Rutas, mensajes y ejemplos: `docs/contrato.md` y `docs/ejemplos/`.
   - `GET /api/consentimientos/vigentes` responde `{ts, codigos}` (o detalle con `?incluir_detalle=true`) con `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`, `Pragma: no-cache`, `ETag` y `X-Consentimiento-Version`; registra cámara desde `?camara=` o header `X-Camara`.
   - `GET /api/consentimientos/estado-vision` expone telemetría de sincronización (`vision_activa`, `sincronizado`, `ultima_camara_poll`, `total_polls`, versión y conteos).
   - `GET /api/qr/consultar?codigo=...` y `POST /api/qr/consultar-lote` consultan códigos `TRAB:`, `ZONA:`, `PELIGRO:`/`MAQ:` aplicando `censurar: true` por defecto ante pendientes, revocados, no registrados o desconocidos.
-- **Validación fail-closed en `POST /api/eventos`:** normaliza `TRAB:W-XXX` → `W-XXX`, contrasta `rol` y consentimiento contra BD y fuerza `consentimiento: false` (generando `PERSONA_NO_IDENTIFICADA`) si el trabajador no existe o fue revocado aunque Visión envíe un caché antiguo.
+- **Validación fail-closed en `POST /api/eventos`:** normaliza `TRAB:W-XXX` → `W-XXX` y contrasta `rol` y consentimiento contra BD. Sin QR o con QR no registrado fuerza `consentimiento: false`, suma a `no_identificadas` y emite `PERSONA_NO_IDENTIFICADA` (`alta`); trabajador registrado sin consentimiento/revocado (o no confirmado por cámara) fuerza `consentimiento: false`, emite `SIN_CONSENTIMIENTO` (`media`) y **no** suma a `no_identificadas` del motor.
+- **Hora simulada para pruebas nocturnas:** variable opcional `EVENTOS_HORA_SIMULADA` (`8..17`, vacía por defecto) que fija la hora efectiva del evento (y el `LocalTime` de `ts`) devolviendo `hora_simulada: true` y `ts_original`.
 - **WebSocket `/ws/obra`:** emite `tipo: "consentimiento"` (`accion: "otorgado" | "revocado"`, `trabajador`, `qr_codigo`, `codigos_vigentes`, `version`, `ts`) **sin** el campo `alias`.
 - **Caché:** usa `spring-boot-starter-cache` (`@EnableCaching`) exclusivamente para el PNG estático del QR (`qrPng`); las lecturas de consentimiento nunca se cachean.
 
-Pruebas automatizadas: `./mvnw test` (48/48 tests OK).
+Pruebas automatizadas: `./mvnw test` (50/50 tests OK).
