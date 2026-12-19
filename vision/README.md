@@ -45,7 +45,7 @@ python -m unittest discover -s vision/tests              # pruebas, sin modelos 
 
 ### Backend de prueba y métricas
 
-- `python vision/backend_falso.py` (127.0.0.1:8080, `--puerto`): sirve consentimientos y restricciones de ejemplo, valida los `POST /api/eventos` contra `observacion.json` (400 con detalle si faltan claves) e imprime un resumen por evento. Solo para desarrollo. Con `--sin-backend` el agente no envía nada; con `--consentimientos-ejemplo` usa el ejemplo si el backend nunca responde.
+- `python vision/backend_falso.py` (127.0.0.1:8080, `--puerto`): sirve consentimientos y restricciones de ejemplo, valida los `POST /api/eventos` contra `observacion.json` (400 con detalle si faltan claves) e imprime un resumen por evento. Solo para desarrollo. También recibe escenas (contrato v1.3): `POST /api/escenas` (valida contra `escena.json`, exige `zona` y `silla` o `escalera`; `201 {"id": "E-0001"}`), `GET /api/escenas?zona=&estado=` (lista sin imágenes), `GET /api/escenas/{id}` y `PATCH /api/escenas/{id}` (`estado`: `abierta`, `despejada` o `falso_positivo`); las guarda en memoria y su resumen no imprime la imagen. Cuerpo máximo 5 MB. Con `--sin-backend` el agente no envía nada; con `--consentimientos-ejemplo` usa el ejemplo si el backend nunca responde.
 - `--metricas archivo.csv`: una fila por cuadro con `ts`, `fps`, ms por etapa (captura, detección, segmentación, QR, censura, dibujo, envío), personas, censuradas y liberadas; sin imágenes ni códigos de trabajador. Al cerrar imprime el promedio y el p95 por etapa. Una etapa que no corre en ese cuadro cuenta 0 ms. `--duracion S` termina solo, para medir.
 
 ### Rendimiento: OpenVINO y reutilización entre cuadros
