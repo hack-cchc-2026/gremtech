@@ -45,3 +45,5 @@
   .panelzones{grid-template-columns:repeat(2,1fr)}
   .panelcard{padding:15px}
 }
+.panelhour{display:flex;align-items:center;gap:10px;font-size:13px;color:#526b78;margin:12px 0}
+.panelhour select{width:auto;padding:5px 8px;margin:0}

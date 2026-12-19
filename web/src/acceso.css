@@ -30,3 +30,13 @@
 @media(max-width:850px){
   .appframe .topbar{background:#fffdf7}
 }
+.appframe .railbrand img{
+  width:44px;height:44px;flex:none;padding:3px;
+  background:#023047;border:1px solid #8ecae6;border-radius:9px;
+  object-fit:contain
+}
+@media(max-width:850px){
+  .appframe .railbrand img{width:37px;height:37px}
+}
+.connectionbar,.testnotice{padding:9px 20px;background:#dceef3;color:#023047;font-size:13px;margin:0}
+.testnotice{background:#fff1d0}
