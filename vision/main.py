@@ -58,6 +58,9 @@ def argumentos(argv=None):
     p.add_argument("--salida", help="Archivo .jsonl para los eventos; si no se indica, se imprimen")
     p.add_argument("--censura", choices=["silueta", "caja"], default="silueta",
                    help="silueta: pixela solo la persona (modelo de segmentación); caja: el recuadro completo")
+    p.add_argument("--modelo-epp", default=os.environ.get("VISION_MODELO_EPP"),
+                   help="Pesos .pt de YOLO entrenado en Construction-PPE (o VISION_MODELO_EPP): agrega `epp` por "
+                        "persona (casco, chaleco, guantes, lentes, calzado). Sin él, el evento sale como en v1.3")
     p.add_argument("--modelo-seg", default=os.environ.get("VISION_MODELO_SEG"),
                    help="Pesos .pt de YOLO de segmentación (o VISION_MODELO_SEG); solo con --censura silueta")
     p.add_argument("--imgsz-seg", type=int, default=None,
@@ -141,8 +144,10 @@ class Proceso:
     """Un cuadro entra sin censura y sale censurado; el original no sale de `procesar`."""
 
     def __init__(self, detector: Detector, consentimientos: Consentimientos, censor: censura.Censor, segmentador=None,
-                 seg_cada: int = 1, qr_cada: int = 1):
+                 seg_cada: int = 1, qr_cada: int = 1, detector_epp=None):
         self.detector = detector
+        self.detector_epp = detector_epp  # None: sin `epp` en el evento
+        self._aviso_epp = False
         self.segmentador = segmentador  # None: censura por recuadro
         self._aviso_seg = False
         self.consentimientos = consentimientos
@@ -179,6 +184,17 @@ class Proceso:
         seg_pendiente = self._hilo_seg.submit(self._mascaras_medidas, cuadro) if nueva else None
         with medir(tiempos, "deteccion"):
             detecciones = self.detector.detectar(cuadro)
+        # Las prendas se detectan sobre el cuadro sin pixelar (aún nadie lo ha tocado); si falla, ese
+        # cuadro sale sin `epp` (no se inventa nada) y la censura no se ve afectada.
+        detecciones_epp = None
+        if self.detector_epp is not None:
+            with medir(tiempos, "deteccion"):
+                try:
+                    detecciones_epp = self.detector_epp.detectar(cuadro)
+                except Exception as e:
+                    if not self._aviso_epp:
+                        self._aviso_epp = True
+                        log(f"el modelo de EPP falló ({type(e).__name__}: {e}); sin `epp` mientras falle")
         personas_det = [d for d in detecciones if d.clase == "person"]
         self.estado.ver_tracks([d.track for d in personas_det], t)
         if qr_pendiente is not None:
@@ -208,7 +224,8 @@ class Proceso:
         with medir(tiempos, "censura"):
             censura.aplicar(cuadro, decision)
         personas, peligros = reglas.evaluar_personas(
-            detecciones, self.estado, decision.liberados, t, roles=self.consentimientos.roles()
+            detecciones, self.estado, decision.liberados, t, roles=self.consentimientos.roles(),
+            detecciones_epp=detecciones_epp,
         )
         return cuadro, detecciones, personas, peligros, decision, lecturas
 
@@ -386,7 +403,13 @@ def main(argv=None) -> int:
     censor = censura.Censor()
     log(f"consentimientos ({args.camara}) desde {consentimientos.url} cada {consentimientos.intervalo_s:.0f} s; margen de censura {censor.margen:.0%}")
 
-    proceso = Proceso(detector, consentimientos, censor, segmentador, args.seg_cada, args.qr_cada)
+    detector_epp = None
+    if args.modelo_epp:
+        from epp import DetectorEpp
+
+        detector_epp = DetectorEpp(args.modelo_epp, imgsz=args.imgsz, dispositivo=args.dispositivo)
+        log(f"EPP por persona con {args.modelo_epp} en {detector_epp.device}")
+    proceso = Proceso(detector, consentimientos, censor, segmentador, args.seg_cada, args.qr_cada, detector_epp)
     if args.zona:
         proceso.estado.fijar_zona_inicial(args.zona)
         log(f"zona inicial {args.zona} (hasta que se lea un QR ZONA:*)")
