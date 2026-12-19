@@ -223,7 +223,7 @@ Sin petición. Respuesta (`fuentes.json`): `resumen` (`parametros`, `con_fuente`
 
 | Ruta | Quién | Petición | Respuesta |
 |---|---|---|---|
-| `POST /api/recomendaciones` | App (botón), tarea horaria o escalamiento | `{origen, alerta_id}` (`recomendacion_peticion.json`); `origen`: `boton`, `horaria`, `escalamiento` | `recomendacion.json` (estado `borrador`, con `instrucciones[]`) |
+| `POST /api/recomendaciones` | App (botón), tarea horaria o escalamiento | `{origen, alerta_id}` (`recomendacion_peticion.json`); `origen`: `boton`, `horaria`, `escalamiento`, `agente_area` (borrador que deja el agente de área tras un hallazgo) | `recomendacion.json` (estado `borrador`, con `instrucciones[]`) |
 | `GET /api/recomendaciones/{id}` | App | — | `recomendacion.json` |
 | `POST /api/recomendaciones/{id}/decision` | Jefe de obra | `decision_peticion.json` | Recomendación con estado `aprobada` o `rechazada`; si se aprueba, envía sus instrucciones |
 | `GET /api/restricciones/vigentes` | Visión | — | `restricciones_vigentes.json` |

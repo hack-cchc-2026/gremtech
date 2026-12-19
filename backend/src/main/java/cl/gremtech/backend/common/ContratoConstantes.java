@@ -49,7 +49,7 @@ public final class ContratoConstantes {
     public static final Set<String> FUENTES_EVENTO = Set.of("webcam", "video", "fija", "area");
     public static final Set<String> FUENTES_PELIGRO = Set.of("detector", "qr");
     public static final Set<String> FUENTES_AMBIENTE = Set.of("pronostico", "sensor", "manual");
-    public static final Set<String> ORIGENES_RECOMENDACION = Set.of("boton", "horaria", "escalamiento");
+    public static final Set<String> ORIGENES_RECOMENDACION = Set.of("boton", "horaria", "escalamiento", "agente_area");
     public static final Set<String> ESTADOS_ACUSE = Set.of("recibida", "cumplida", "no_aplica");
 
     public static final Set<String> PRENDAS_EPP = Set.of("casco", "chaleco", "guantes", "lentes", "calzado");

@@ -1,5 +1,6 @@
 package cl.gremtech.backend.restriccion;
 
+import cl.gremtech.backend.agente.AgenteAreaService;
 import cl.gremtech.backend.common.ContratoConstantes;
 import cl.gremtech.backend.common.EventoValidacionException;
 import cl.gremtech.backend.common.RecursoNoEncontradoException;
@@ -41,6 +42,7 @@ public class RestriccionController {
     private final EmpresaRegistryService empresaRegistryService;
     private final MensajeAgenteService mensajeAgenteService;
     private final ObjectMapper objectMapper;
+    private final AgenteAreaService agenteAreaService;
 
     public RestriccionController(
             RestriccionRepository restriccionRepository,
@@ -48,7 +50,8 @@ public class RestriccionController {
             InstruccionInspeccionService instruccionInspeccionService,
             EmpresaRegistryService empresaRegistryService,
             MensajeAgenteService mensajeAgenteService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            AgenteAreaService agenteAreaService
     ) {
         this.restriccionRepository = restriccionRepository;
         this.instruccionRepository = instruccionRepository;
@@ -56,6 +59,7 @@ public class RestriccionController {
         this.empresaRegistryService = empresaRegistryService;
         this.mensajeAgenteService = mensajeAgenteService;
         this.objectMapper = objectMapper;
+        this.agenteAreaService = agenteAreaService;
     }
 
     @GetMapping("/restricciones/vigentes")
@@ -159,6 +163,8 @@ public class RestriccionController {
                 "plantilla",
                 false
         );
+
+        agenteAreaService.procesarAcuse(saved, estado, hallazgos);
 
         return toInstruccionResponse(saved);
     }

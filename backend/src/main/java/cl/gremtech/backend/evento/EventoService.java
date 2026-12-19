@@ -1,5 +1,6 @@
 package cl.gremtech.backend.evento;
 
+import cl.gremtech.backend.agente.AgenteAreaService;
 import cl.gremtech.backend.alerta.AlertaDispatchService;
 import cl.gremtech.backend.common.ContratoConstantes;
 import cl.gremtech.backend.epp.EppPorRolService;
@@ -49,6 +50,7 @@ public class EventoService {
     private final TrabajadorRepository trabajadorRepository;
     private final EppPorRolService eppPorRolService;
     private final EmpresaRegistryService empresaRegistryService;
+    private final AgenteAreaService agenteAreaService;
 
     public EventoService(
             EventoValidator eventoValidator,
@@ -62,7 +64,8 @@ public class EventoService {
             RiesgoRealtimeService riesgoRealtimeService,
             TrabajadorRepository trabajadorRepository,
             EppPorRolService eppPorRolService,
-            EmpresaRegistryService empresaRegistryService
+            EmpresaRegistryService empresaRegistryService,
+            AgenteAreaService agenteAreaService
     ) {
         this.eventoValidator = eventoValidator;
         this.observacionRepository = observacionRepository;
@@ -76,6 +79,7 @@ public class EventoService {
         this.trabajadorRepository = trabajadorRepository;
         this.eppPorRolService = eppPorRolService;
         this.empresaRegistryService = empresaRegistryService;
+        this.agenteAreaService = agenteAreaService;
     }
 
     public Map<String, Object> procesarEvento(EventoObservacionRequest request) {
@@ -249,6 +253,9 @@ public class EventoService {
             evaluarAlertasZona(alertasGeneradas, z.zona(), z.personas(), peligros, validado.ts());
 
             riesgoRealtimeService.solicitarRecalculo(z.zona(), validado.hora(), validado.fecha(), "area");
+
+            // El agente de área decide si esta zona necesita que el terreno la inspeccione.
+            agenteAreaService.evaluarZona(z.zona(), z.personas(), maquinaria, detalleSuficiente);
         }
 
         Map<String, Object> wsPayload = new LinkedHashMap<>();
