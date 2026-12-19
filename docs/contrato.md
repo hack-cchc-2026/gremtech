@@ -79,8 +79,9 @@ Cómo se hablan:
 Nunca viaja una imagen en el evento. El video censurado va aparte, de visión a la app (formato por definir: MJPEG por HTTP es lo más simple).
 
 Visión consulta cada 10 s:
-- `GET /api/consentimientos/vigentes` (`consentimientos_vigentes.json`): solo esos `codigos` se muestran sin censura. Soporta `?camara=` o header `X-Camara` y `?incluir_detalle=true`; responde siempre con `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`, `Pragma: no-cache`, `ETag` y `X-Consentimiento-Version`.
+- `GET /api/consentimientos/vigentes` (`consentimientos_vigentes.json`): solo esos `codigos` se muestran sin censura. Soporta `?camara=` o header `X-Camara`, `?incluir_detalle=true` (incluye `rol`, `cuadrilla`, `fecha_consentimiento` y `valido_hasta`) e `If-None-Match` (responde `304 Not Modified` si el `ETag` coincide, registrando igualmente el heartbeat de la cámara); responde siempre con `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`, `Pragma: no-cache`, `ETag` y `X-Consentimiento-Version`.
 - `GET /api/restricciones/vigentes` (`restricciones_vigentes.json`): zonas restringidas, horario y roles permitidos.
+- `WS /ws/obra?cliente=vision&camara=...`: push inmediato de eventos `tipo: "consentimiento"` para revocación o cambio de rol en `< 1 s` (el polling HTTP cada 10 s permanece como respaldo y aplica TTL fail-closed en visión).
 
 ### 1b. Escena del peligro (v1.3, propuesta)
 
@@ -115,7 +116,7 @@ Para pruebas fuera de la jornada (18:00 a 07:59), el backend soporta opcionalmen
 | `riesgo` | El riesgo cambió por una observación (celdas antes y después) | `ws_riesgo.json` |
 | `observacion` | Reenvío del evento de visión, para el panel En vivo | `observacion.json` |
 | `instruccion` | El jefe aprobó una recomendación con instrucciones; el celular lee `mensaje_voz` | `ws_instruccion.json` |
-| `consentimiento` | Se otorgó o revocó el consentimiento de un trabajador (`accion: "otorgado" \| "revocado"`, `trabajador`, `qr_codigo`, `codigos_vigentes`, `version`, `ts`; sin `alias`) | — |
+| `consentimiento` | Se otorgó, actualizó (rol de un vigente) o revocó el consentimiento de un trabajador (`accion: "otorgado" \| "actualizado" \| "revocado"`, `trabajador`, `qr_codigo`, `consentimiento`, `estado_consentimiento`, `rol`, `motivo`, `valido_hasta`, `codigos_vigentes`, `version`, `ts`; sin `alias`) | — |
 
 Una `alerta` puede traer `escena_id` (v1.3, opcional): la escena que la originó, para abrir la simulación desde ella.
 
@@ -187,18 +188,31 @@ Sin petición. Respuesta (`fuentes.json`): `resumen` (`parametros`, `con_fuente`
 | `GET /api/trabajadores` | App / Prevencionista | Query opcionales: `consentimiento`, `rol`, `cuadrilla`, `q` | Lista de trabajadores |
 | `GET /api/trabajadores/siguiente-id` | Prevencionista | — | `{id, qr_codigo, qr_url}` |
 | `GET /api/trabajadores/{id}` | App / Prevencionista | — | Ficha del trabajador |
-| `POST /api/trabajadores` | Prevencionista | `trabajador_peticion.json` (`id` opcional; autogenera `W-XXX`, normaliza `TRAB:`, rechaza RUT en `alias`) | Trabajador (`409 CONFLICTO` si `id` o `alias` ya existen) |
-| `PUT /api/trabajadores/{id}` | Prevencionista | `{alias, rol, cuadrilla}` (no altera `consentimiento`) | Trabajador actualizado (`409` si `alias` duplicado) |
-| `POST /api/trabajadores/{id}/consentimiento` | Prevencionista | `consentimiento_peticion.json` (`aceptado: false` → `400`) | Trabajador con consentimiento |
-| `DELETE /api/trabajadores/{id}/consentimiento` | Prevencionista | Opcional `{motivo, revocado_por}` (o query params) | Revoca: vuelve a censurarse |
+| `POST /api/trabajadores` | Prevencionista | `trabajador_peticion.json` (`id` opcional; autogenera `W-XXX`, normaliza `TRAB:`, soporta `alias_alternativos[]`, rechaza RUT exacto o embebido en `alias`/`alias_alternativos`) | Trabajador (`409 CONFLICTO` si `id`, `alias` o `alias_alternativos` colisionan) |
+| `POST /api/trabajadores/lote` | Prevencionista | `{trabajadores: [...]}` (máx. 100, atómico) | `{total, trabajadores[]}` (`201`; `400`/`409` sin guardar parciales) |
+| `PUT /api/trabajadores/{id}` | Prevencionista | `{alias, alias_alternativos, rol, cuadrilla}` (no altera `consentimiento`; si cambia `rol` de un vigente notifica por WS) | Trabajador actualizado (`409` si alias duplicado) |
+| `POST /api/trabajadores/{id}/consentimiento` | Prevencionista | `consentimiento_peticion.json` (`aceptado: false` → `400`; `valido_hasta` opcional `YYYY-MM-DD >= fecha`; rechaza RUT en `firmado_por`) | Trabajador con consentimiento |
+| `DELETE /api/trabajadores/{id}/consentimiento` y `POST /api/trabajadores/{id}/consentimiento/revocar` | Prevencionista | Opcional `{motivo, revocado_por}` (o query params) | Revoca (conserva `fecha_consentimiento`): vuelve a censurarse |
 | `GET /api/trabajadores/{id}/consentimiento/historial` | Prevencionista / Auditoría | — | Historial descendente `OTORGADO`/`REVOCADO` |
-| `GET /api/trabajadores/{id}/qr` | App | Query opcional: `size` (`128..1024`) | Imagen PNG Nivel M con `TRAB:{id}` (`X-QR-Content`) |
-| `GET /api/trabajadores/{id}/qr/etiqueta` | App / Prevencionista | — | Etiqueta SVG imprimible `10cm × 12cm` para casco |
-| `GET /api/consentimientos/vigentes` | Visión | Opcional: `incluir_detalle=true`, `camara` / `X-Camara` | `consentimientos_vigentes.json` (`no-store`, `ETag`, `X-Consentimiento-Version`) |
-| `GET /api/consentimientos/estado-vision` | App / Diagnóstico | — | Telemetría de sync (`vision_activa`, `sincronizado`, `ultima_camara_poll`, `total_polls`, versión, conteos) |
-| `GET /api/qr/consultar` | Visión / App | Query: `codigo` (`TRAB:`, `ZONA:`, `PELIGRO:`/`MAQ:`) | Validación individual fail-closed (`censurar: true` por defecto) |
-| `POST /api/qr/consultar-lote` | Visión / App | `{codigos: [...]}` (máx. 100) | Resultados en orden + resumen |
-| `POST /api/plan` | Oficina técnica | Excel (multipart, campo `archivo`) | `{ok, errores[], plan}` |
+| `GET /api/consentimientos/historial` | Prevencionista / Auditoría | Query opcionales: `trabajador_id`, `accion`, `desde`, `hasta`, `limit` (`1..500`) | Historial global filtrable `OTORGADO`/`REVOCADO` |
+| `GET /api/consentimientos/historial/export` | Prevencionista / Auditoría | Mismos filtros que `/api/consentimientos/historial` | CSV UTF-8 descargable (con protección contra CSV injection) |
+| `GET /api/trabajadores/{id}/qr` | App | Query opcional: `size` (`128..1024`) | Imagen PNG Nivel M con `TRAB:{id}` (`X-QR-Content`, cache Caffeine) |
+| `GET /api/trabajadores/{id}/qr/etiqueta` | App / Prevencionista | — | Etiqueta SVG imprimible `10cm × 12cm` para casco (`PENDIENTE`/`VIGENTE`/`EXPIRADO`/`REVOCADO`) |
+| `GET /api/qr/generar` | App / Prevencionista | Query: `codigo` (`TRAB:`, `ZONA:`, `PELIGRO:`, `MAQ:`), `size` (`128..1024`) | Imagen PNG Nivel M (`X-QR-Content`, cache Caffeine) |
+| `POST /api/qr/verificar-imagen` | App / Visión | Multipart `archivo` (o `file`) o body `image/png` (+ opcional `camara` / `X-Camara`) | Decodifica PNG y devuelve consulta fail-closed (`decodificado`, `qr_decodificado`) |
+| `GET /api/consentimientos/vigentes` | Visión | Opcional: `incluir_detalle=true`, `camara` / `X-Camara`, `If-None-Match` | `consentimientos_vigentes.json` (`200` o `304`, `no-store`, `ETag`, `X-Consentimiento-Version`) |
+| `GET /api/consentimientos/estado-vision` | App / Diagnóstico | — | Telemetría multi-cámara (`vision_activa`, `sincronizado`, `camaras_activas`, `camaras[]`, `total_consultas_qr`, `total_not_modified`, `consentimientos_expirados`, versión y conteos) |
+| `GET /api/qr/consultar` | Visión / App | Query: `codigo` (`TRAB:`, `ZONA:`, `PELIGRO:`/`MAQ:`), opcional `camara` / `X-Camara` | Validación individual fail-closed (`censurar: true` ante pendiente/revocado/expirado/desconocido) |
+| `POST /api/qr/consultar-lote` | Visión / App | `{codigos: [...]}` (máx. 100), opcional `camara` / `X-Camara` | Resultados en orden + resumen + `version_consentimientos` |
+| `POST /api/plan` | Oficina técnica | Excel (multipart, campo `archivo`, opcional `?estricto=true` y `?cargado_por=`) | `{ok, errores[], errores_detalle[], errores_por_hoja{}, advertencias[], advertencias_detalle[], resumen{}, almacenamiento{}, plan}` (persiste en `planes_obra`) |
+| `POST /api/plan/validar` | Oficina técnica | Excel (multipart, campo `archivo`, opcional `?estricto=true`) | Dry-run sin guardar (`guardado: false`) con errores/advertencias por hoja, fila y columna |
+| `GET /api/plan/plantilla` | Oficina técnica / App | Query opcional: `con_ejemplo=true\|false` | Descarga plantilla `.xlsx` sin color azul (desplegables + hoja `Instrucciones`) |
+| `GET /api/plan/exportar` | Oficina técnica / App | — | Exporta el plan actualmente activo a `.xlsx` sin color azul |
+| `GET /api/plan/esquema` | App / Documentación | — | Metadatos de hojas, columnas obligatorias/opcionales, validaciones y paleta sin azul |
+| `GET /api/plan/estado` | App / Diagnóstico | — | Estado, versión, SHA-256 y conteos del plan activo (`persistido_en_bd`) |
+| `GET /api/plan/historial` | Oficina técnica | Query opcional: `limit` (`1..100`) | Historial descendente de versiones almacenadas |
+| `GET /api/plan/historial/{id}` | Oficina técnica | — | Detalle completo (`plan`, `advertencias_detalle`) de una versión |
+| `POST /api/plan/historial/{id}/activar` | Oficina técnica | — | Restaura una versión previa como activa, sincroniza trabajadores y recalcula riesgo |
 
 Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragmento`, y salen de `buscar_normativa`. Ningún número de la recomendación lo escribe el modelo: vienen del motor.
 

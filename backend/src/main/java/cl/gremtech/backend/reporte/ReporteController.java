@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -108,8 +109,11 @@ public class ReporteController {
                 .filter(r -> "rechazada".equalsIgnoreCase(r.getEstado()))
                 .count();
 
+        LocalDate hoy = LocalDate.now(ContratoConstantes.ZONA_CHILE);
         long totalTrabajadores = trabajadorRepository.count();
-        long consentimientosVigentes = trabajadorRepository.countByConsentimientoTrue();
+        long consentimientosExpirados = trabajadorRepository.countByConsentimientoTrueAndValidoHastaBefore(hoy);
+        long totalConsentimientoTrue = trabajadorRepository.countByConsentimientoTrue();
+        long consentimientosVigentes = Math.max(0L, totalConsentimientoTrue - consentimientosExpirados);
         long consentimientosRevocados = trabajadorRepository.countByConsentimientoFalseAndRevocadoEnIsNotNull();
         long trabajadoresPendientes = Math.max(0L, totalTrabajadores - consentimientosVigentes - consentimientosRevocados);
 
@@ -124,6 +128,7 @@ public class ReporteController {
         response.put("restricciones_activas", restriccionRepository.findByActivaTrueOrderByIdAsc().size());
         response.put("trabajadores_registrados", totalTrabajadores);
         response.put("consentimientos_vigentes", consentimientosVigentes);
+        response.put("consentimientos_expirados", consentimientosExpirados);
         response.put("consentimientos_revocados", consentimientosRevocados);
         response.put("trabajadores_pendientes", trabajadoresPendientes);
         return response;

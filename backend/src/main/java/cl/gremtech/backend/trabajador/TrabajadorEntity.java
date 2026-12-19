@@ -1,14 +1,23 @@
 package cl.gremtech.backend.trabajador;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 @Entity
-@Table(name = "trabajadores")
+@Table(
+        name = "trabajadores",
+        indexes = {
+                @Index(name = "idx_trabajadores_consentimiento", columnList = "consentimiento"),
+                @Index(name = "idx_trabajadores_rol", columnList = "rol"),
+                @Index(name = "idx_trabajadores_cuadrilla", columnList = "cuadrilla")
+        }
+)
 public class TrabajadorEntity {
 
     @Id
@@ -27,6 +36,12 @@ public class TrabajadorEntity {
     private String alcanceConsentimiento;
 
     private LocalDate fechaConsentimiento;
+
+    @Column(name = "valido_hasta")
+    private LocalDate validoHasta;
+
+    @Column(name = "alias_alternativos_json", columnDefinition = "TEXT")
+    private String aliasAlternativosJson;
 
     private OffsetDateTime revocadoEn;
 
@@ -103,6 +118,22 @@ public class TrabajadorEntity {
 
     public void setFechaConsentimiento(LocalDate fechaConsentimiento) {
         this.fechaConsentimiento = fechaConsentimiento;
+    }
+
+    public LocalDate getValidoHasta() {
+        return validoHasta;
+    }
+
+    public void setValidoHasta(LocalDate validoHasta) {
+        this.validoHasta = validoHasta;
+    }
+
+    public String getAliasAlternativosJson() {
+        return aliasAlternativosJson;
+    }
+
+    public void setAliasAlternativosJson(String aliasAlternativosJson) {
+        this.aliasAlternativosJson = aliasAlternativosJson;
     }
 
     public OffsetDateTime getRevocadoEn() {

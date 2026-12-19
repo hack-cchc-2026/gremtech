@@ -17,7 +17,8 @@ public record ConsentimientosVigentesDetalleResponse(
             String alias,
             String rol,
             String cuadrilla,
-            @JsonProperty("fecha_consentimiento") String fechaConsentimiento
+            @JsonProperty("fecha_consentimiento") String fechaConsentimiento,
+            @JsonProperty("valido_hasta") String validoHasta
     ) {
         public static TrabajadorVigenteDto fromEntity(TrabajadorEntity entity) {
             return new TrabajadorVigenteDto(
@@ -26,7 +27,8 @@ public record ConsentimientosVigentesDetalleResponse(
                     entity.getAlias(),
                     entity.getRol(),
                     entity.getCuadrilla(),
-                    entity.getFechaConsentimiento() == null ? null : entity.getFechaConsentimiento().toString()
+                    entity.getFechaConsentimiento() == null ? null : entity.getFechaConsentimiento().toString(),
+                    entity.getValidoHasta() == null ? null : entity.getValidoHasta().toString()
             );
         }
     }

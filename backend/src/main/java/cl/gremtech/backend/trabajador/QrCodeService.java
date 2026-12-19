@@ -28,6 +28,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -62,8 +63,39 @@ public class QrCodeService {
         return size;
     }
 
+    public String validarCodigoQrGenerable(String rawCodigo) {
+        String normalizado = rawCodigo == null ? "" : rawCodigo.trim().toUpperCase(Locale.ROOT);
+        if (ContratoConstantes.QR_TRABAJADOR_PATTERN.matcher(normalizado).matches()) {
+            return normalizado;
+        }
+        if (ContratoConstantes.TRABAJADOR_ID_PATTERN.matcher(normalizado).matches()) {
+            return ContratoConstantes.QR_PREFIJO_TRABAJADOR + normalizado;
+        }
+        if (ContratoConstantes.QR_ZONA_PATTERN.matcher(normalizado).matches()
+                || ContratoConstantes.QR_PELIGRO_PATTERN.matcher(normalizado).matches()) {
+            return normalizado;
+        }
+        throw new EventoValidacionException(
+                "Codigo QR invalido para generacion",
+                List.of(new ValidationFieldError(
+                        "codigo",
+                        rawCodigo,
+                        "El codigo debe tener formato TRAB:W-XXX, W-XXX, ZONA:Z-XXX, PELIGRO:XXX o MAQ:XXX"
+                ))
+        );
+    }
+
     @Cacheable(value = "qrPng", key = "#contenido + ':' + #size")
     public byte[] generarQrPng(String contenido, int size) {
+        return encodePngBytes(contenido, size);
+    }
+
+    @Cacheable(value = "qrGenericoPng", key = "#contenido + ':' + #size")
+    public byte[] generarQrGenericoPng(String contenido, int size) {
+        return encodePngBytes(contenido, size);
+    }
+
+    private byte[] encodePngBytes(String contenido, int size) {
         try {
             QRCodeWriter writer = new QRCodeWriter();
             BitMatrix matrix = writer.encode(contenido, BarcodeFormat.QR_CODE, size, size, crearEncodeHints());
@@ -89,7 +121,9 @@ public class QrCodeService {
 
         String estado = ContratoConstantes.estadoConsentimiento(
                 trabajador.isConsentimiento(),
-                trabajador.getRevocadoEn()
+                trabajador.getRevocadoEn(),
+                trabajador.getValidoHasta(),
+                LocalDate.now(ContratoConstantes.ZONA_CHILE)
         );
         BadgeColors badge = resolverBadge(estado);
 
@@ -220,6 +254,7 @@ public class QrCodeService {
         return switch (estado) {
             case "vigente" -> new BadgeColors("VIGENTE", "#dcfce7", "#16a34a", "#166534");
             case "revocado" -> new BadgeColors("REVOCADO", "#fee2e2", "#dc2626", "#991b1b");
+            case "expirado" -> new BadgeColors("EXPIRADO", "#ffedd5", "#ea580c", "#9a3412");
             default -> new BadgeColors("PENDIENTE", "#fef3c7", "#d97706", "#92400e");
         };
     }

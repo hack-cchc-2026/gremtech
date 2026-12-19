@@ -7,4 +7,6 @@ import java.util.List;
 public interface ConsentimientoHistorialRepository extends JpaRepository<ConsentimientoHistorialEntity, Long> {
 
     List<ConsentimientoHistorialEntity> findByTrabajadorIdOrderByTsDescIdDesc(String trabajadorId);
+
+    List<ConsentimientoHistorialEntity> findAllByOrderByTsDescIdDesc();
 }

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from datetime import datetime, timedelta, timezone
 
 ZONA_CHILE = timezone(timedelta(hours=-3))
-CAMARA = "cam-01"
+CAMARA = os.environ.get("VISION_CAMARA", "cam-01")
 INTERVALO_S = 1.0
 # Anti-rebote: un cambio se emite al tiro, pero no más de 5 eventos por segundo.
 MIN_ENTRE_CAMBIOS_S = 0.2
@@ -22,12 +23,21 @@ def marca_tiempo(t: datetime | None = None) -> str:
     return (t or ahora()).astimezone(ZONA_CHILE).isoformat(timespec="milliseconds")
 
 
-def construir(*, fuente: str, zona: str | None, fps: float, personas: list, peligros: list, ts: str | None = None) -> dict:
+def construir(
+    *,
+    fuente: str,
+    zona: str | None,
+    fps: float,
+    personas: list,
+    peligros: list,
+    ts: str | None = None,
+    camara: str | None = None,
+) -> dict:
     """Mismo orden y claves que observacion.json; `ambiente` es opcional y se omite."""
     return {
         "tipo": "observacion",
         "ts": ts or marca_tiempo(),
-        "camara": CAMARA,
+        "camara": camara or CAMARA,
         "fuente": fuente,
         "zona": zona,
         "fps": round(fps, 1),

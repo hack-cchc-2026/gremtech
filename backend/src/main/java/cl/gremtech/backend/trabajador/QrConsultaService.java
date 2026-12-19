@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,20 +28,32 @@ public class QrConsultaService {
     private final PlanActivoStore planActivoStore;
     private final RestriccionRepository restriccionRepository;
     private final ObjectMapper objectMapper;
+    private final ConsentimientoVisionSyncService visionSyncService;
 
     public QrConsultaService(
             TrabajadorRepository trabajadorRepository,
             PlanActivoStore planActivoStore,
             RestriccionRepository restriccionRepository,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            ConsentimientoVisionSyncService visionSyncService
     ) {
         this.trabajadorRepository = trabajadorRepository;
         this.planActivoStore = planActivoStore;
         this.restriccionRepository = restriccionRepository;
         this.objectMapper = objectMapper;
+        this.visionSyncService = visionSyncService;
     }
 
     public Map<String, Object> consultar(String rawCodigo) {
+        return consultar(rawCodigo, null);
+    }
+
+    public Map<String, Object> consultar(String rawCodigo, String camara) {
+        visionSyncService.registrarConsultaQr(camara);
+        return consultarInterno(rawCodigo);
+    }
+
+    private Map<String, Object> consultarInterno(String rawCodigo) {
         String normalizado = rawCodigo == null ? "" : rawCodigo.trim().toUpperCase(Locale.ROOT);
         String ts = ContratoConstantes.nowIso();
 
@@ -74,6 +87,10 @@ public class QrConsultaService {
     }
 
     public Map<String, Object> consultarLote(List<String> codigos) {
+        return consultarLote(codigos, null);
+    }
+
+    public Map<String, Object> consultarLote(List<String> codigos, String camara) {
         if (codigos == null) {
             throw new EventoValidacionException(
                     "Error de validacion en consulta de QR por lote",
@@ -91,13 +108,15 @@ public class QrConsultaService {
             );
         }
 
+        visionSyncService.registrarConsultaQr(camara);
+
         List<Map<String, Object>> resultados = new ArrayList<>(codigos.size());
         int validos = 0;
         int trabajadoresAutorizados = 0;
         int trabajadoresCensurados = 0;
 
         for (String codigo : codigos) {
-            Map<String, Object> resultado = consultar(codigo);
+            Map<String, Object> resultado = consultarInterno(codigo);
             resultados.add(resultado);
             if (Boolean.TRUE.equals(resultado.get("valido"))) {
                 validos++;
@@ -113,6 +132,7 @@ public class QrConsultaService {
 
         Map<String, Object> respuesta = new LinkedHashMap<>();
         respuesta.put("ts", ContratoConstantes.nowIso());
+        respuesta.put("version_consentimientos", visionSyncService.getVersionActual());
         respuesta.put("total", resultados.size());
         respuesta.put("validos", validos);
         respuesta.put("trabajadores_autorizados", trabajadoresAutorizados);
@@ -132,10 +152,17 @@ public class QrConsultaService {
 
         if (encontrado) {
             TrabajadorEntity entity = entityOpt.get();
-            consentimientoVigente = entity.isConsentimiento();
+            LocalDate hoy = LocalDate.now(ContratoConstantes.ZONA_CHILE);
+            consentimientoVigente = ContratoConstantes.consentimientoEfectivoVigente(
+                    entity.isConsentimiento(),
+                    entity.getValidoHasta(),
+                    hoy
+            );
             estadoConsentimiento = ContratoConstantes.estadoConsentimiento(
-                    consentimientoVigente,
-                    entity.getRevocadoEn()
+                    entity.isConsentimiento(),
+                    entity.getRevocadoEn(),
+                    entity.getValidoHasta(),
+                    hoy
             );
             trabajadorMap = new LinkedHashMap<>();
             trabajadorMap.put("id", entity.getId());
@@ -146,12 +173,19 @@ public class QrConsultaService {
                     "fecha_consentimiento",
                     entity.getFechaConsentimiento() == null ? null : entity.getFechaConsentimiento().toString()
             );
+            trabajadorMap.put(
+                    "valido_hasta",
+                    entity.getValidoHasta() == null ? null : entity.getValidoHasta().toString()
+            );
+            trabajadorMap.put("version_consentimiento", entity.getVersionConsentimiento());
+            trabajadorMap.put("alias_alternativos", parseStringList(entity.getAliasAlternativosJson()));
             trabajadorMap.put("revocado_en", ContratoConstantes.formatIso(entity.getRevocadoEn()));
             trabajadorMap.put("motivo_revocacion", entity.getMotivoRevocacion());
         }
 
         Map<String, Object> respuesta = new LinkedHashMap<>();
         respuesta.put("ts", ts);
+        respuesta.put("version_consentimientos", visionSyncService.getVersionActual());
         respuesta.put("codigo_consultado", rawCodigo);
         respuesta.put("codigo_normalizado", codigoNormalizado);
         respuesta.put("valido", true);
@@ -189,6 +223,7 @@ public class QrConsultaService {
 
         Map<String, Object> respuesta = new LinkedHashMap<>();
         respuesta.put("ts", ts);
+        respuesta.put("version_consentimientos", visionSyncService.getVersionActual());
         respuesta.put("codigo_consultado", rawCodigo);
         respuesta.put("codigo_normalizado", normalizado);
         respuesta.put("valido", encontrada);
@@ -211,6 +246,7 @@ public class QrConsultaService {
 
         Map<String, Object> respuesta = new LinkedHashMap<>();
         respuesta.put("ts", ts);
+        respuesta.put("version_consentimientos", visionSyncService.getVersionActual());
         respuesta.put("codigo_consultado", rawCodigo);
         respuesta.put("codigo_normalizado", normalizado);
         respuesta.put("valido", peligroValido);
