@@ -76,6 +76,12 @@
             <artifactId>javase</artifactId>
             <version>3.5.3</version>
         </dependency>
+        <!-- SDK oficial de Claude: lectura de planos (v1.4) y agente de área -->
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>3.24.0</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -132,7 +132,44 @@ public class PlanPersistenceService {
         List<PlanValidationIssue> advertenciasDetalle = nullSafeList(result.advertenciasDetalle());
         int advertenciasCount = advertenciasDetalle.isEmpty() ? advertencias.size() : advertenciasDetalle.size();
 
-        String checksum = calcularSha256Hex(bytes);
+        Map<String, Object> almacenamiento = almacenarPlanValido(
+                plan, advertenciasCount, advertenciasDetalle, calcularSha256Hex(bytes), nombreArchivo, cargadoPor, "excel");
+        incrementar(cargasOkCounter);
+
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("ok", true);
+        resp.put("errores", List.of());
+        resp.put("errores_detalle", List.of());
+        resp.put("errores_por_hoja", Map.of());
+        resp.put("advertencias", advertencias);
+        resp.put("advertencias_detalle", advertenciasDetalle);
+        resp.put("resumen", nullSafeMap(result.resumen()));
+        resp.put("almacenamiento", almacenamiento);
+        resp.put("plan", plan);
+        return resp;
+    }
+
+    /**
+     * Guarda como nueva versión activa un plan que no viene de un Excel (por ejemplo, el plan activo con
+     * las zonas confirmadas desde un plano, contrato v1.4). Sincroniza trabajadores y recalcula el riesgo.
+     */
+    @Transactional
+    public Map<String, Object> guardarPlanDerivado(
+            Map<String, Object> plan, String origen, String nombreArchivo, String cargadoPor
+    ) {
+        String checksum = calcularSha256Hex(serializarJson(plan, "plan").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return almacenarPlanValido(plan, 0, List.of(), checksum, nombreArchivo, cargadoPor, origen);
+    }
+
+    private Map<String, Object> almacenarPlanValido(
+            Map<String, Object> plan,
+            int advertenciasCount,
+            List<PlanValidationIssue> advertenciasDetalle,
+            String checksum,
+            String nombreArchivo,
+            String cargadoPor,
+            String origen
+    ) {
         String obraId = extraerObraCampo(plan, "id");
         String obraNombre = extraerObraCampo(plan, "nombre");
         String fechaStr = extraerObraCampo(plan, "fecha");
@@ -163,7 +200,7 @@ public class PlanPersistenceService {
             PlanObraEntity entity = new PlanObraEntity();
             entity.setVersion(planObraRepository.findMaxVersion() + 1);
             entity.setActivo(true);
-            entity.setOrigen("excel");
+            entity.setOrigen(origen);
             entity.setObraId(obraId);
             entity.setObraNombre(obraNombre);
             entity.setFechaPlan(fechaPlan);
@@ -211,19 +248,7 @@ public class PlanPersistenceService {
 
         trabajadorService.sincronizarDesdePlan(plan);
         riesgoRealtimeService.invalidarYRecalcular("plan", fechaPlan);
-        incrementar(cargasOkCounter);
-
-        Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("ok", true);
-        resp.put("errores", List.of());
-        resp.put("errores_detalle", List.of());
-        resp.put("errores_por_hoja", Map.of());
-        resp.put("advertencias", advertencias);
-        resp.put("advertencias_detalle", advertenciasDetalle);
-        resp.put("resumen", nullSafeMap(result.resumen()));
-        resp.put("almacenamiento", almacenamiento);
-        resp.put("plan", plan);
-        return resp;
+        return almacenamiento;
     }
 
     public Map<String, Object> obtenerEstadoPlanActivo() {
