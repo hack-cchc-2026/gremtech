@@ -1,0 +1,6 @@
+# Embeddings locales para el RAG. Opcional: trae torch (cientos de MB) y, al primer uso,
+# descarga el modelo de HuggingFace (RAG_EMBEDDING_MODEL). En Docker se instala con
+#   docker compose build --build-arg RAG_EMBEDDINGS=true motor
+# Fuera de Docker, instalar antes torch de CPU para no bajar las librerías CUDA:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+sentence-transformers>=3.3

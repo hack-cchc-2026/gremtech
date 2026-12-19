@@ -14,6 +14,7 @@ import cl.gremtech.backend.evento.ObservacionAreaEntity;
 import cl.gremtech.backend.evento.ObservacionAreaRepository;
 import cl.gremtech.backend.evento.ObservacionEntity;
 import cl.gremtech.backend.evento.ObservacionRepository;
+import cl.gremtech.backend.normativa.NormativaRagMotor;
 import cl.gremtech.backend.normativa.NormativaService;
 import cl.gremtech.backend.recomendacion.RecomendacionService;
 import cl.gremtech.backend.restriccion.InstruccionInspeccionRequest;
@@ -56,6 +57,7 @@ public class HerramientasBackendService {
     private final NormativaService normativaService;
     private final RedactorClaude redactorClaude;
     private final ClaudeCliente claudeCliente;
+    private final NormativaRagMotor normativaRagMotor;
 
     public HerramientasBackendService(
             ObservacionRepository observacionRepository,
@@ -71,7 +73,8 @@ public class HerramientasBackendService {
             ObjectMapper objectMapper,
             NormativaService normativaService,
             RedactorClaude redactorClaude,
-            ClaudeCliente claudeCliente
+            ClaudeCliente claudeCliente,
+            NormativaRagMotor normativaRagMotor
     ) {
         this.observacionRepository = observacionRepository;
         this.alertaRepository = alertaRepository;
@@ -87,6 +90,7 @@ public class HerramientasBackendService {
         this.normativaService = normativaService;
         this.redactorClaude = redactorClaude;
         this.claudeCliente = claudeCliente;
+        this.normativaRagMotor = normativaRagMotor;
     }
 
     public Map<String, Object> consultarEstadoObra(String zona) {
@@ -339,7 +343,11 @@ public class HerramientasBackendService {
         );
     }
 
-    /** Cita normativa (DS 594, Ley 16.744) desde el esquema común; la consulta es texto no confiable. */
+    /**
+     * Cita normativa: primero el RAG documental del motor (PDF en pgvector); si está apagado, no
+     * responde o no encuentra evidencia, la búsqueda por palabras en el esquema común (DS 594 y
+     * Ley 16.744). {@code origen} dice cuál respondió. La consulta es texto no confiable.
+     */
     public Map<String, Object> buscarNormativa(String consulta) {
         DatoNoConfiable segura = sanitizadorTextoExterno.encapsular(
                 "consulta_normativa", consulta, sanitizadorTextoExterno.getMaxLargoMotivo());
@@ -351,12 +359,20 @@ public class HerramientasBackendService {
                 0.0,
                 segura.sospechaInyeccion(),
                 () -> {
+                    Map<String, Object> out = new LinkedHashMap<>();
+                    var rag = normativaRagMotor.buscar(segura.contenido(), 3);
+                    if (rag.isPresent()) {
+                        out.put("citas", rag.get());
+                        out.put("fuente", "RAG documental del motor (PDF normativos)");
+                        out.put("origen", "rag_motor");
+                        return out;
+                    }
                     List<Map<String, Object>> citas = normativaService.buscar(segura.contenido(), 3).stream()
                             .map(NormativaService.Norma::cita)
                             .toList();
-                    Map<String, Object> out = new LinkedHashMap<>();
                     out.put("citas", citas);
                     out.put("fuente", "esquema común (DS 594 y Ley 16.744)");
+                    out.put("origen", "palabras");
                     return out;
                 }
         );

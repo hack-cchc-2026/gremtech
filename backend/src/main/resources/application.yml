@@ -31,6 +31,10 @@ gremtech:
     base-url: ${MOTOR_URL:http://localhost:8000}
     connect-timeout-ms: ${MOTOR_CONNECT_TIMEOUT_MS:3000}
     read-timeout-ms: ${MOTOR_READ_TIMEOUT_MS:10000}
+  normativa:
+    # buscar_normativa pregunta primero al RAG del motor; si falla o no hay evidencia, busca por palabras.
+    rag-motor: ${NORMATIVA_RAG_MOTOR:true}
+    rag-timeout-ms: ${NORMATIVA_RAG_TIMEOUT_MS:3000}
   docs-dir: ${DOCS_DIR:../docs}
   alertas:
     cooldown-segundos: 30

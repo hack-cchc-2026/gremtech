@@ -77,6 +77,8 @@ class NormativaYRedaccionTest {
         List<Map<String, Object>> citas = (List<Map<String, Object>>) r.get("citas");
         assertThat(citas).isNotEmpty();
         assertThat(citas.getFirst().get("fuente")).isEqualTo("Ley 16.744");
+        // En las pruebas no hay motor (puerto 19999): vuelve a la búsqueda por palabras.
+        assertThat(r.get("origen")).isEqualTo("palabras");
     }
 
     @Test

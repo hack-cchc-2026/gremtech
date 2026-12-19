@@ -219,6 +219,9 @@ Sin petición. Respuesta (`fuentes.json`): `resumen` (`parametros`, `con_fuente`
 ### `GET /salud`
 `{estado, modo, version, ultima_simulacion_ms}` (`salud.json`). `modo` es `ejemplo` o `real` (variable `MOTOR_MODO`).
 
+### `POST /buscar_normativa` (v1.4, propuesta, opcional)
+RAG documental: fragmentos de PDF normativos indexados en pgvector (tablas `rag_documentos` y `rag_fragmentos`). Petición `{consulta, limite?, tematica?, tipo_documento?}` (`consulta` de 1 a 2000 caracteres, `limite` de 1 a 20, 5 por defecto). Respuesta `{evidencia_suficiente, consulta, fragmentos[], mensaje}`; cada fragmento trae `documento`, `texto`, `pagina_desde`, `pagina_hasta`, `tipo_documento`, `tematica`, `distancia` y `relevancia`. Si nada pasa el umbral (`RAG_DISTANCE_THRESHOLD`), `evidencia_suficiente: false` y `fragmentos` vacío: no se inventa. Apagado por defecto (`RAG_EMBEDDING_PROVIDER=desactivado`): responde `503` con `detail`, igual que sin base o sin índice. `422` si la consulta viene vacía.
+
 ## 4. App y agente → backend
 
 | Ruta | Quién | Petición | Respuesta |
@@ -262,7 +265,7 @@ Sin petición. Respuesta (`fuentes.json`): `resumen` (`parametros`, `con_fuente`
 | `GET /api/epp/por-rol` | App, visión | — | `epp_por_rol.json` (v1.4) |
 | `GET /api/empresas` | App | — | `[{id, nombre}]` de las empresas que puede ver el usuario (v1.4; en la demo, `EMP-01` y `EMP-02`) |
 
-Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragmento`, y salen de `buscar_normativa`. Ningún número de la recomendación lo escribe el modelo: vienen del motor. `buscar_normativa` consulta la normativa del esquema común (DS 594 y Ley 16.744) por palabras; si ninguna calza, `citas` va vacío y no se inventa. El campo `modelo` de una recomendación es el que realmente escribió la explicación: `plantilla` (con `costo_usd` 0) cuando Claude no se usó, sin clave, con el saldo bajo la reserva (USD 1 de los USD 5), si falló o si su texto traía una cifra que no estaba en los datos del motor.
+Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragmento`, y salen de `buscar_normativa`. Ningún número de la recomendación lo escribe el modelo: vienen del motor. `buscar_normativa` (herramienta del agente) pregunta primero al RAG del motor (`POST /buscar_normativa`, sección 3) y, si está apagado, no responde en `NORMATIVA_RAG_TIMEOUT_MS` (3 s) o no tiene evidencia, consulta la normativa del esquema común (DS 594 y Ley 16.744) por palabras; si ninguna calza, `citas` va vacío y no se inventa. Su respuesta trae `origen`: `rag_motor` (entonces `fuente` de cada cita es el nombre del PDF y `referencia` la página, `pág. 12`) o `palabras` (norma y artículo). Las citas de las recomendaciones automáticas siguen saliendo de la búsqueda por palabras. El campo `modelo` de una recomendación es el que realmente escribió la explicación: `plantilla` (con `costo_usd` 0) cuando Claude no se usó, sin clave, con el saldo bajo la reserva (USD 1 de los USD 5), si falló o si su texto traía una cifra que no estaba en los datos del motor.
 
 ### 4b. Escenas (v1.3, propuesta)
 
@@ -302,7 +305,7 @@ Claude con visión lee el plano y **propone**; nada entra al plan sin que una pe
 | `consultar_estado_obra` | Datos del backend (eventos y alertas recientes) |
 | `simular_escenario` | `POST /simular` del motor |
 | `optimizar` | `POST /optimizar` del motor |
-| `buscar_normativa` | Búsqueda por palabras sobre `comun.normativa_rag` (DS 594 y Ley 16.744); sin PGVector por ahora |
+| `buscar_normativa` | `POST /buscar_normativa` del motor (RAG con pgvector, opcional) y, si no responde o no hay evidencia, búsqueda por palabras sobre `comun.normativa_rag` (DS 594 y Ley 16.744); `origen` dice cuál respondió |
 | `citar_fuentes` | `GET /fuentes` del motor: fuente de cada parámetro del modelo, para citarla y para decir qué es `criterio` |
 | `proponer_plan` | Guarda la recomendación como `borrador`, con sus `instrucciones[]` (`restringir_zona`) |
 | `estado_zonas` (v1.4) | Última vista de arriba (`area`) y riesgo por zona del motor |
