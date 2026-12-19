@@ -1,0 +1,19 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:gremtech;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+
+gremtech:
+  docs-dir: ../docs
+  motor:
+    base-url: http://localhost:19999
+  alertas:
+    cooldown-segundos: 30
+  eventos:
+    solo-horario-jornada: false

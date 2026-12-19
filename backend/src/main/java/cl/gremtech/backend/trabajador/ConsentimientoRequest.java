@@ -1,0 +1,10 @@
+package cl.gremtech.backend.trabajador;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+public record ConsentimientoRequest(
+        @JsonProperty("firmado_por") String firmadoPor,
+        String fecha,
+        String alcance
+) {
+}
