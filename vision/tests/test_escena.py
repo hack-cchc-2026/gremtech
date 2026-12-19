@@ -91,6 +91,88 @@ class TestDisparador(unittest.TestCase):
         self.assertEqual(d.evaluar("Z-B", ["silla"], 2), ["silla"])
 
 
+class CapturadorFalso:
+    """Registra lo que se pide; `ocupado` simula el hilo de profundidad trabajando."""
+
+    def __init__(self):
+        self.pedidos = []
+        self.ocupado = False
+
+    def pedir(self, cuadro_censurado, peligros, zona, fuente):
+        # Registra todo, también un pedido vacío: así la prueba ve si `intentar` lo intentó.
+        self.pedidos.append((zona, [p["codigo"] for p in peligros]))
+        return not self.ocupado
+
+
+SILLA = Det("chair", (100.0, 200.0, 180.0, 330.0), 0.8)
+
+
+class TestEscenaSinPeligroQueDesaparece(unittest.TestCase):
+    """El bug de escena_2026-12-19T042824: se disparó y en el cuadro permitido ya no estaba la silla."""
+
+    def correr(self, d, cap, desde, hasta, con_silla, permitido=lambda t: True, conf=0.8):
+        """Cuadros cada 0,1 s en [desde, hasta]; devuelve los códigos pedidos en cada cuadro que pidió."""
+        pedidos = []
+        for i in range(round((hasta - desde) * 10) + 1):
+            t = round(desde + i / 10, 2)
+            dets = [Det("chair", SILLA.caja, conf)] if con_silla(t) else []
+            r = escena.intentar(d, cap, "Z-B", escena.peligros_de(dets), permitido(t), cuadro(), "webcam", t)
+            if r:
+                pedidos.append((t, r))
+        return pedidos
+
+    def test_si_el_cuadro_permitido_no_trae_el_peligro_no_hay_escena(self):
+        d, cap = escena.Disparador(espera_s=3, repetir_s=120), CapturadorFalso()
+        # 3 s viendo la silla; el cuadro que dispara (t=3,0) no es permitido y desde t=3,1 ya no se ve.
+        self.correr(d, cap, 0, 3.0, con_silla=lambda t: True, permitido=lambda t: t < 3.0)
+        pedidos = self.correr(d, cap, 3.1, 8.0, con_silla=lambda t: False)
+        self.assertEqual((pedidos, cap.pedidos), ([], []))
+
+    def test_descartar_no_consume_los_2_min(self):
+        d, cap = escena.Disparador(espera_s=3, repetir_s=120), CapturadorFalso()
+        self.correr(d, cap, 0, 3.0, con_silla=lambda t: t < 3.0)
+        self.correr(d, cap, 3.1, 8.0, con_silla=lambda t: False)
+        # Vuelve a verse: dispara tras otros 3 s seguidos, no tras 2 min.
+        pedidos = self.correr(d, cap, 10.0, 13.5, con_silla=lambda t: True)
+        self.assertEqual(pedidos, [(13.0, ["silla"])])
+
+    def test_si_reaparece_dentro_de_2_s_si_hay_escena_y_trae_el_peligro(self):
+        d, cap = escena.Disparador(espera_s=3, repetir_s=120), CapturadorFalso()
+        self.correr(d, cap, 0, 3.0, con_silla=lambda t: True, permitido=lambda t: t < 3.0)
+        # Falta desde t=3,1 y reaparece a t=4,9: 1,8 s después (más que el olvido de 1,5 s, menos que 2 s).
+        pedidos = self.correr(d, cap, 3.1, 6.0, con_silla=lambda t: t >= 4.9)
+        self.assertEqual(pedidos, [(4.9, ["silla"])])
+        self.assertEqual(cap.pedidos, [("Z-B", ["silla"])])
+
+    def test_con_dos_peligros_va_solo_el_que_esta(self):
+        d, cap = escena.Disparador(espera_s=0, repetir_s=120), CapturadorFalso()
+        escalera = Det("ladder", (300.0, 100.0, 380.0, 330.0), 0.8)
+        escena.intentar(d, cap, "Z-B", escena.peligros_de([SILLA, escalera]), False, cuadro(), "webcam", 0.0)
+        r = escena.intentar(d, cap, "Z-B", escena.peligros_de([SILLA]), True, cuadro(), "webcam", 0.1)
+        self.assertEqual(r, ["silla"])  # la escalera queda reintentándose aparte
+        r = escena.intentar(d, cap, "Z-B", escena.peligros_de([SILLA, escalera]), True, cuadro(), "webcam", 0.2)
+        self.assertEqual(r, ["escalera"])
+
+    def test_confianza_bajo_el_minimo_no_dispara(self):
+        d, cap = escena.Disparador(espera_s=3, repetir_s=120), CapturadorFalso()
+        pedidos = self.correr(d, cap, 0, 6.0, con_silla=lambda t: True, conf=0.3)
+        self.assertEqual((pedidos, cap.pedidos), ([], []))
+        self.assertEqual(escena.peligros_de([Det("chair", SILLA.caja, 0.3)]), [])
+        self.assertEqual(len(escena.peligros_de([Det("chair", SILLA.caja, escena.CONF_ESCENA)])), 1)
+
+    def test_confianza_minima_es_0_4(self):
+        self.assertEqual(escena.CONF_ESCENA, 0.4)
+
+    def test_el_capturador_nunca_guarda_una_escena_sin_peligros(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            enviados = []
+            c = escena.Capturador(profundidad_falsa, backend_url="http://x", carpeta=carpeta,
+                                  post=lambda url, e: enviados.append(e) or Respuesta(201))
+            self.assertFalse(c.pedir(cuadro(), [], "Z-B", "webcam"))
+            self.assertFalse(c.procesar_pendiente())
+            self.assertEqual((enviados, list(Path(carpeta).iterdir()), c.hechas), ([], [], 0))
+
+
 class TestConstruir(unittest.TestCase):
     def setUp(self):
         self.peligros = escena.peligros_de([Det("chair", (10.04, 20.0, 110.0, 200.0), 0.584), Det("person", (0, 0, 5, 5)), Det("ladder", (300, 40, 380, 350))])
@@ -190,6 +272,13 @@ class TestCapturador(unittest.TestCase):
         c.procesar_pendiente()
         self.assertEqual(c.hechas, 0)
         self.assertIn("RuntimeError", c.ultimo_error)
+
+    def test_la_escena_lleva_la_camara_de_main(self):
+        enviados = []
+        c, _ = self.hacer(lambda url, e: enviados.append(e) or Respuesta(201), camara="cam-02")
+        c.pedir(cuadro(), self.peligros(), "Z-B", "webcam")
+        c.procesar_pendiente()
+        self.assertEqual(enviados[0]["camara"], "cam-02")  # como el evento con --camara cam-02
 
     def test_guarda_copia_en_carpeta_sin_enviar(self):
         with tempfile.TemporaryDirectory() as tmp:

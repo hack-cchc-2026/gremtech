@@ -47,17 +47,16 @@ class Mascara:
 
 
 class Segmentador:
-    def __init__(self, modelo: str, imgsz: int = 480):
-        import torch
+    def __init__(self, modelo: str, imgsz: int = 480, dispositivo: str = "auto"):
+        import dispositivo as disp
         from ultralytics import YOLO
 
         ruta = Path(modelo)
-        if not ruta.is_file():
+        if not (ruta.is_file() or disp.es_openvino(ruta)):
             raise FileNotFoundError(f"No existe el modelo de segmentación {ruta}")
-        self.gpu = torch.cuda.is_available()
-        self.device = "cuda:0" if self.gpu else "cpu"
+        self.device, self.gpu = disp.resolver(dispositivo, ruta)
         self.imgsz = imgsz
-        self.modelo = YOLO(str(ruta))
+        self.modelo = YOLO(str(ruta), task="segment")
 
     def mascaras(self, cuadro) -> list[Mascara]:
         r = self.modelo.predict(

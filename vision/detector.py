@@ -111,27 +111,32 @@ def _a_detecciones(xyxy, clases, confs, ids, nombres) -> list[Deteccion]:
 
 
 class Detector:
-    def __init__(self, modelo: str, imgsz: int = 640):
-        import torch
-        from ultralytics import YOLOWorld
+    def __init__(self, modelo: str, imgsz: int = 640, dispositivo: str = "auto"):
+        import dispositivo as disp
+        from ultralytics import YOLO, YOLOWorld
 
         ruta = Path(modelo)
-        if not ruta.is_file():
+        openvino = disp.es_openvino(ruta)
+        if not (ruta.is_file() or openvino):
             raise FileNotFoundError(f"No existe el modelo {ruta}")
         _sin_lap()
-        _pesos_clip_locales(ruta)
-
-        self.gpu = torch.cuda.is_available()
-        self.device = "cuda:0" if self.gpu else "cpu"
+        self.device, self.gpu = disp.resolver(dispositivo, ruta)
         # FP32 por defecto: en una GTX 1650 FP16 dio NaN en 131 de 222 cajas y fue más lento (90 ms
         # contra 28 ms por cuadro). VISION_FP16=1 lo activa en GPUs donde sí sirva.
         self.fp16 = self.gpu and os.environ.get("VISION_FP16") == "1"
-        if not self.gpu:
+        if self.device == "cpu" and not openvino:
+            import torch
+
             # PyTorch parte con la mitad de los hilos lógicos; con todos la detección baja ~10 %.
             torch.set_num_threads(max(1, os.cpu_count() or 1))
         self.imgsz = imgsz
-        self.modelo = YOLOWorld(str(ruta))
-        self.modelo.set_classes(CLASES)
+        if openvino:
+            # Las clases ya van fijas en la exportación (set_classes antes de exportar).
+            self.modelo = YOLO(str(ruta), task="detect")
+        else:
+            _pesos_clip_locales(ruta)
+            self.modelo = YOLOWorld(str(ruta))
+            self.modelo.set_classes(CLASES)
         self._crudas: list[Deteccion] = []
         # Se registra antes que el callback del tracker, así ve las cajas antes de que las filtre.
         self.modelo.add_callback("on_predict_postprocess_end", self._guardar_crudas)

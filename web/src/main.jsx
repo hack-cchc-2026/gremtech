@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { AlertTriangle, Camera, ChevronRight, Volume2, LayoutDashboard, Radio, Map, Layers, Users, Smartphone, HardHat } from 'lucide-react';
 import planExample from '../../docs/ejemplos/plan.json';
 import observationExample from '../../docs/ejemplos/observacion.json';
+import escenaEjemplo from '../../docs/ejemplos/escena.json';
 import PanelPrevencionista, { consentState, StateBadge } from './PanelPrevencionista';
 import { AlertReview, useAlertReviews } from './AlertReview';
 import CensoredCamera from './CensoredCamera';
@@ -180,4 +181,28 @@ function App() {
     </main>
   </div>;
 }
-createRoot(document.getElementById('root')).render(<App/>);
+// Ruta de prueba sin backend: #simulacion-demo reproduce la escena de docs/ejemplos/escena.json
+// con el componente 3D (SimulacionPeligro + sim3d). El ejemplo no trae `id`; se le da uno fijo.
+class FalloDemo extends React.Component {
+  state = { error: null };
+  static getDerivedStateFromError(error) { return { error }; }
+  render() { return this.state.error ? <p role="alert">La simulación falló: {String(this.state.error.message || this.state.error)}</p> : this.props.children; }
+}
+// Carga diferida: three y cannon (~660 kB) solo bajan al abrir la ruta de prueba o una simulación.
+const SimulacionPeligro = React.lazy(() => import('./SimulacionPeligro'));
+const escenaDemo = { id: 'E-DEMO', ...escenaEjemplo };
+function Raiz() {
+  const [hash, setHash] = useState(window.location.hash);
+  useEffect(() => {
+    const f = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', f);
+    return () => window.removeEventListener('hashchange', f);
+  }, []);
+  return hash === '#simulacion-demo'
+    ? <div style={{ padding: 16 }}>
+        <p><a href="#">Volver a la app</a></p>
+        <FalloDemo><React.Suspense fallback={<p>Cargando simulación…</p>}><SimulacionPeligro escena={escenaDemo}/></React.Suspense></FalloDemo>
+      </div>
+    : <App/>;
+}
+createRoot(document.getElementById('root')).render(<Raiz/>);
