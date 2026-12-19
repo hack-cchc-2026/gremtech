@@ -1,5 +1,6 @@
 import React, { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { originLabel } from './dataOrigin.js';
 import { ESTADOS, OBJETOS, getEscena, getImpacto, nombrePeligros, patchEscena } from './escenas';
 import './simulacion-escena.css';
 
@@ -112,7 +113,8 @@ export function VerSimulacion({ escenaId, onClose, onEstado }) {
         <div>
           <h2 id="escena-titulo">{escena ? nombrePeligros(escena) + ' en zona de paso · ' + escena.zona : 'Escena ' + escenaId}</h2>
           {escena && <small>{escena.id} · {escena.ts?.replace('T', ' ').slice(0, 16)} · {ESTADOS[escena.estado] || escena.estado}
-            {escena.es_ejemplo && <span className="escenaetiqueta ejemplo">escena de ejemplo (sintética)</span>}</small>}
+            <span className="escenaetiqueta ejemplo">{originLabel(escena.es_ejemplo)}</span>
+            {escena.ilustrativa && <span className="escenaetiqueta ejemplo">Ilustrativa</span>}</small>}
         </div>
         <button ref={cerrar} type="button" onClick={onClose} aria-label="Cerrar"><X size={18} aria-hidden="true"/></button>
       </div>

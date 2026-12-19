@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { scenarioPoints } from './scenarioPoints.js';
 import { InfoHelp } from './UiHelp';
 import './risk-delay-chart.css';
+import { originLabel } from './dataOrigin.js';
 
 const num = (n, digits = 3) => n.toLocaleString('es-CL', { maximumFractionDigits: digits });
 const pct = n => num(n * 100) + '%';
@@ -28,7 +29,7 @@ export default function RiskDelayChart({ recommendations = [], current }) {
     <p>Compara el riesgo estimado de la jornada y el atraso de las recomendaciones recibidas. Selecciona una opción para ver sus valores.</p>
     <p className="uisource">Origen · recomendaciones recibidas del backend. <InfoHelp label="Riesgo y atraso">El riesgo es una probabilidad estimada por el motor. El atraso son las horas adicionales respecto al plan base.</InfoHelp></p>
     {!points.length ? <p role="status">Aún no hay recomendaciones con riesgo y atraso disponibles.</p> : <>
-      {points.some(p => p.example) && <p className="riskdelaynote">Incluye datos marcados como ejemplo.</p>}
+      {points.some(p => p.example === true) && <p className="datasourcelabel">Incluye datos marcados como ejemplo.</p>}
       <svg viewBox={'0 0 ' + width + ' ' + height} role="img" aria-label="Gráfico de riesgo estimado frente a horas de atraso. Los valores también están en la lista inferior.">
         {Array.from({ length: 5 }, (_, i) => {
           const risk = maxRisk * i / 4, delay = maxDelay * i / 4;
@@ -52,6 +53,7 @@ export default function RiskDelayChart({ recommendations = [], current }) {
       </div>
       {selected && <div className="chartdetail" role="status">
         <strong>{selected.id} · {selected.name}</strong>
+        <span className="datasourcelabel">{originLabel(selected.example)}</span>
         <span>Riesgo {pct(selected.risk)} · Atraso {num(selected.delay, 2)} h</span>
         {selected.interval?.length === 2 && selected.interval.every(n => Number.isFinite(n) && n >= 0 && n <= 1) &&
           <span>IC 95% · {pct(selected.interval[0])} a {pct(selected.interval[1])}</span>}

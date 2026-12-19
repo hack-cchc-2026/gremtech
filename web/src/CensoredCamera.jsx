@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Camera, RefreshCw } from 'lucide-react';
 import { JpegFrames } from './jpegFrames.js';
 import './censored-camera.css';
+import { streamOriginLabel } from './dataOrigin.js';
 
 export default function CensoredCamera({ configured = __CENSORED_STREAM_CONFIGURED__, streamPath = '/camera-stream', label = 'Cámara censurada' }) {
   const [attempt, retry] = useState(0);
@@ -70,8 +71,10 @@ export default function CensoredCamera({ configured = __CENSORED_STREAM_CONFIGUR
     disconnected: 'Desconectada',
     error: 'Error de conexión'
   };
+  const kind = streamPath === '/area-camera-stream' ? __AREA_CENSORED_STREAM_KIND__ : __CENSORED_STREAM_KIND__;
   return <section className="censoredcamera" aria-label={label}>
     <div className="camerastatus" role="status"><span data-status={state.status}>{labels[state.status]}</span></div>
+    {configured && <p className="datasourcelabel">{streamOriginLabel(kind)}</p>}
     {state.status === 'live' && state.url ? <img className="cameraframe" src={state.url} alt={label}/> :
       <div className="cameraempty"><Camera size={28} aria-hidden="true"/>
         <strong>{state.status === 'connecting' ? 'Esperando el primer cuadro' : 'Video censurado no disponible'}</strong>

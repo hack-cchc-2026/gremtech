@@ -8,3 +8,9 @@ React (Vite), puerto 5173. Pantallas P1: En vivo, Mapa de riesgo, Escenarios, Tr
 - Trabajadores: el formulario pide `rol` (ver contrato).
 
 Contrato completo: `docs/contrato.md`.
+
+## Origen del video censurado
+
+Vite acepta `GREMTECH_CENSORED_STREAM_KIND=example` para identificar el video sintético de Dacier. Usa `camera` para declarar una cámara real. Sin esta variable la interfaz indica que el origen no está informado. Reinicia Vite después de cambiarla.
+
+Para la cámara superior se usa `GREMTECH_AREA_CENSORED_STREAM_KIND` con los mismos valores. La declaración depende de quien configura la transmisión y no verifica su contenido.

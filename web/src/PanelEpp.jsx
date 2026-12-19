@@ -4,6 +4,7 @@ import example from '../../docs/ejemplos/observacion_epp.json';
 import criteria from '../../docs/ejemplos/epp_por_rol.json';
 import { eppRows } from './eppData.js';
 import './panel-epp.css';
+import { originLabel } from './dataOrigin.js';
 
 const labels = { casco: 'Casco', chaleco: 'Chaleco', guantes: 'Guantes', lentes: 'Lentes', calzado: 'Calzado' };
 const states = { detected: 'Detectado', missing: 'Falta según visión', unknown: 'No visible / sin dato' };
@@ -25,7 +26,7 @@ export default function PanelEpp({ observation, receivedAt, connected }) {
       </select></label>
     </div>
     <p className="datasourcelabel" role="status">{source === 'example' || data?.es_ejemplo === true ? 'Datos de ejemplo'
-      : !data ? 'Sin observaciones recibidas' : fresh ? 'Observación recibida por WebSocket' : 'Última observación recibida · puede estar desactualizada'}
+      : !data ? 'Sin observaciones recibidas' : (fresh ? 'Observación recibida por WebSocket' : 'Última observación recibida · puede estar desactualizada') + ' · ' + originLabel(data.es_ejemplo)}
       {data?.zona && <> · {data.zona}</>}{data?.ts && <> · {data.ts}</>}</p>
     {!people.length ? <p>No hay personas informadas en esta observación.</p> :
       <div className="eppgrid">{people.map((person, index) => <article key={person.track ?? index} className="eppcard">
