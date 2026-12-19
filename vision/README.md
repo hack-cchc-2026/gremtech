@@ -65,6 +65,20 @@ $env:GREMTECH_CENSORED_STREAM_URL = 'http://127.0.0.1:8081/video'
 - El bucle de visión solo copia el cuadro (~0,2 ms en promedio, etapa `video` de `--metricas`). Un hilo hace el JPEG y cada cliente tiene su hilo. Un cliente lento se salta cuadros y nunca frena la visión; uno que no lee en 10 s se corta.
 - Medido en este notebook (webcam 1280x720, `--dispositivo intel:gpu`): 15 fps en el cliente, directo y a través del proxy `/camera-stream` de Vite, con ~75 ms de la captura al cliente (p95 ~85 ms). Cada JPEG pesa ~60 KB.
 
+#### Video falso, sin modelos ni cámara (para desarrollar la app)
+
+```powershell
+python vision/video_falso.py                  # http://127.0.0.1:8081/video (página de prueba en http://127.0.0.1:8081/)
+python vision/video_falso.py --puerto 8090    # si 8081 está ocupado
+```
+
+- Solo usa la librería estándar de Python: sirve sin el venv de visión, sin OpenCV, numpy ni Pillow.
+- Entrega los JPEG sintéticos de `docs/ejemplos/video_falso/` a 10 fps, con el mismo servidor de `video.py`: mismo `multipart/x-mixed-replace`, mismos encabezados (`X-Ts` incluido), solo en 127.0.0.1, solo a un `Host` local y máximo 3 clientes. Para la app es lo mismo que el video real: `GREMTECH_CENSORED_STREAM_URL = 'http://127.0.0.1:8081/video'`.
+- Los cuadros son una obra dibujada (silla, bloques, grúa) con bloques pixelados que imitan personas censuradas. No hay fotos ni personas reales. Son 10 cuadros de 640x480, unos 300 KB en total.
+- Cada cuadro trae en grande una décima de segundo (`.0` a `.9`) y se entrega el de la décima actual del reloj: si el número cambia, el video avanza. La hora completa de cada cuadro va en `X-Ts`.
+- Para regenerarlos (este script sí usa OpenCV y numpy): `python docs/generar_video_falso.py`.
+- No correr junto al agente con `--video-puerto` en el mismo puerto.
+
 ### Backend de prueba y métricas
 
 - `python vision/backend_falso.py` (127.0.0.1:8080, `--puerto`): sirve consentimientos y restricciones de ejemplo, responde `GET /api/qr/consultar?codigo=` y `POST /api/qr/consultar-lote` (consulta fail-closed sobre los ejemplos), valida los `POST /api/eventos` contra `observacion.json` (400 con detalle si faltan claves) e imprime un resumen por evento. Solo para desarrollo. También recibe escenas (contrato v1.3): `POST /api/escenas` (valida contra `escena.json`, exige `zona` y `silla` o `escalera`; `201 {"id": "E-0001"}`), `GET /api/escenas?zona=&estado=` (lista sin imágenes), `GET /api/escenas/{id}` y `PATCH /api/escenas/{id}` (`estado`: `abierta`, `despejada` o `falso_positivo`); las guarda en memoria y su resumen no imprime la imagen. Cuerpo máximo 5 MB. Con `--sin-backend` el agente no envía nada; con `--consentimientos-ejemplo` usa el ejemplo si el backend nunca responde.

@@ -12,6 +12,9 @@ ni siquiera un cuadro que se estaba codificando, hasta el próximo cuadro bueno.
 
 El bucle de visión solo deja la copia y sigue: un hilo codifica el JPEG y cada cliente tiene el
 suyo. Un cliente lento se salta cuadros (siempre recibe el último) y nunca frena la visión.
+
+OpenCV solo se importa al codificar: video_falso.py usa este mismo servidor con JPEG ya hechos
+(`publicar_jpeg`) y corre solo con la librería estándar.
 """
 
 from __future__ import annotations
@@ -22,8 +25,6 @@ import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
-import cv2
 
 HOST = "127.0.0.1"  # fijo: nunca se escucha en otra interfaz
 PUERTO = 8081
@@ -50,6 +51,8 @@ PAGINA = """<!doctype html>
 
 
 def codificar(cuadro, calidad: int = CALIDAD_JPEG) -> bytes:
+    import cv2  # aquí y no arriba: video_falso.py no lo necesita
+
     ok, buf = cv2.imencode(".jpg", cuadro, [cv2.IMWRITE_JPEG_QUALITY, calidad])
     if not ok:
         raise RuntimeError("no se pudo codificar el cuadro en JPEG")
@@ -93,17 +96,35 @@ class Transmision:
         with self._cond:
             return not self.cerrada and self.clientes > 0 and self._reloj() >= self._proximo
 
+    def _turno(self) -> bool:
+        """¿Se acepta un cuadro ahora? (con el candado tomado). Si sí, reserva el turno."""
+        if self.cerrada or self.clientes == 0:
+            return False
+        ahora = self._reloj()
+        if ahora < self._proximo:
+            return False
+        self._proximo = max(self._proximo + self.intervalo, ahora)
+        self.suspendida = False  # un cuadro bueno: vuelve a emitir
+        return True
+
     def publicar(self, cuadro, ts: str) -> bool:
         """`cuadro` debe ser una copia propia, ya censurada y sin etiquetas. Solo la deja y vuelve."""
         with self._cond:
-            if self.cerrada or self.clientes == 0:
+            if not self._turno():
                 return False
-            ahora = self._reloj()
-            if ahora < self._proximo:
-                return False
-            self._proximo = max(self._proximo + self.intervalo, ahora)
-            self.suspendida = False  # un cuadro bueno: vuelve a emitir
             self._pendiente = (cuadro, ts, self._generacion)
+            self._cond.notify_all()
+            return True
+
+    def publicar_jpeg(self, jpeg: bytes, ts: str) -> bool:
+        """Un JPEG ya hecho (video_falso.py): sale tal cual, sin pasar por el codificador."""
+        with self._cond:
+            if not self._turno():
+                return False
+            self._pendiente = None
+            self._numero += 1
+            self._listo = (self._numero, bytes(jpeg), ts)
+            self.publicados += 1
             self._cond.notify_all()
             return True
 
