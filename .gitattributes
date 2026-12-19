@@ -1,0 +1,6 @@
+# Scripts que corren dentro de contenedores Linux: siempre con fin de línea LF,
+# aunque Git en Windows use core.autocrlf=true (si no, "./mvnw: not found").
+mvnw text eol=lf
+*.sh text eol=lf
+*.sql text eol=lf
+Dockerfile text eol=lf
