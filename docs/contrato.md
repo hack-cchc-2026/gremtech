@@ -136,6 +136,9 @@ El optimizador real (`MOTOR_MODO=real`) solo propone `mover_hora`. `escenarios[0
 
 Campos opcionales que agrega el modo real (el ejemplo no los trae; no rompen a quien no los lea): en la respuesta `candidatos_evaluados` y `duracion_ms`; en cada escenario `atraso_p90_h` y `termino_p90`.
 
+### `GET /fuentes`
+Sin petición. Respuesta (`fuentes.json`): `resumen` (`parametros`, `con_fuente`, `criterio`, `ids_criterio`), `aviso`, `supuestos[]`, `parametros[]` y `datos[]`. Cada parámetro trae `id`, `nombre`, `valor`, `unidad`, `afecta`, `tipo` (`oficial`, `literatura`, `ajuste`, `dato` o `criterio`), `con_fuente`, `fuente` y una `cita` con la forma de `citas[]` de la recomendación (`fuente`, `referencia`, `fragmento`). Lo que sale de `valor` se lee del código del motor, así que no se desfasa. Los de tipo `criterio` no tienen fuente: el agente debe decirlo.
+
 ### `GET /salud`
 `{estado, modo, version, ultima_simulacion_ms}` (`salud.json`). `modo` es `ejemplo` o `real` (variable `MOTOR_MODO`).
 
@@ -166,6 +169,7 @@ Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragm
 | `simular_escenario` | `POST /simular` del motor |
 | `optimizar` | `POST /optimizar` del motor |
 | `buscar_normativa` | RAG en PGVector |
+| `citar_fuentes` | `GET /fuentes` del motor: fuente de cada parámetro del modelo, para citarla y para decir qué es `criterio` |
 | `proponer_plan` | Guarda la recomendación como `borrador`, con sus `instrucciones[]` (por ahora solo `restringir_zona`) |
 
 ## Lo que todavía no está fijo

@@ -15,6 +15,7 @@ FastAPI en el puerto 8000. Con `MOTOR_MODO=ejemplo` (por defecto) valida cada pe
 | `GET /salud` | — | `salud.json` |
 | `POST /simular` | `simular_peticion.json` | `simular_respuesta.json` |
 | `POST /optimizar` | `optimizar_peticion.json` | `optimizar_respuesta.json` |
+| `GET /fuentes` | — | `fuentes.json` (fuente de cada parámetro, para citar) |
 
 Una petición que no cumple el contrato (zona inexistente, hora mal escrita, peligro desconocido) recibe 422 con el campo que falla. Documentación interactiva: http://localhost:8000/docs
 
