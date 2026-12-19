@@ -24,6 +24,7 @@ from captura import Captura
 from consentimientos import Consentimientos
 from detector import Detector
 from enviador import Enviador
+from metricas import Metricas, medir
 
 COLOR_QR = (0, 255, 255)  # amarillo
 
@@ -43,6 +44,8 @@ def argumentos(argv=None):
     p.add_argument("--modelo-seg", default=os.environ.get("VISION_MODELO_SEG"),
                    help="Pesos .pt de YOLO de segmentación (o VISION_MODELO_SEG); solo con --censura silueta")
     p.add_argument("--imgsz-seg", type=int, default=480)
+    p.add_argument("--metricas", metavar="ARCHIVO.csv",
+                   help="Escribe una fila por cuadro con fps y ms por etapa; al cerrar imprime promedio y p95")
     p.add_argument("--sin-backend", action="store_true",
                    help="No enviar eventos al backend: solo imprimirlos o escribirlos en --salida")
     p.add_argument("--consentimientos-ejemplo", action="store_true",
@@ -73,23 +76,30 @@ class Proceso:
         self.censor = censor
         self.lector = qr.LectorQR()
         self.estado = reglas.Estado()
+        self.tiempos: dict[str, float] = {}  # ms por etapa del último cuadro
 
     def procesar(self, cuadro):
         t = time.monotonic()
-        detecciones = self.detector.detectar(cuadro)
+        self.tiempos = tiempos = {}
+        with medir(tiempos, "deteccion"):
+            detecciones = self.detector.detectar(cuadro)
         personas_det = [d for d in detecciones if d.clase == "person"]
         # El QR del casco se lee antes de pixelar: queda dentro del recuadro de la persona.
-        lecturas = self.lector.leer(cuadro)
+        with medir(tiempos, "qr"):
+            lecturas = self.lector.leer(cuadro)
         self.estado.ver_tracks([d.track for d in personas_det], t)
         self.estado.aplicar_qr(lecturas, personas_det, evento.ahora().hour, qr.clasificar, t)
-        mascaras = self._mascaras(cuadro) if personas_det else []
-        decision = self.censor.decidir(
-            detecciones, self.estado.trabajador_por_track, self.estado.qr_visto, self.consentimientos.vigentes(), t,
-            mascaras=mascaras,
-        )
+        with medir(tiempos, "segmentacion"):
+            mascaras = self._mascaras(cuadro) if personas_det else []
+        with medir(tiempos, "censura"):
+            decision = self.censor.decidir(
+                detecciones, self.estado.trabajador_por_track, self.estado.qr_visto, self.consentimientos.vigentes(), t,
+                mascaras=mascaras,
+            )
         # Sobre el mismo arreglo: desde aquí no queda una versión sin censura en memoria
         # (ultralytics y la captura apuntan a este mismo arreglo, no a una copia).
-        censura.aplicar(cuadro, decision)
+        with medir(tiempos, "censura"):
+            censura.aplicar(cuadro, decision)
         personas, peligros = reglas.evaluar_personas(detecciones, self.estado, decision.liberados, t)
         return cuadro, detecciones, personas, peligros, decision, lecturas
 
@@ -168,12 +178,15 @@ def main(argv=None) -> int:
     enviador = None if args.sin_backend else Enviador().iniciar()
     log("sin envío al backend" if enviador is None else f"eventos a {enviador.url}")
 
+    metricas = Metricas(args.metricas) if args.metricas else None
     fps = 0.0
     cuadros = 0
     t_inicio = t_prev = time.perf_counter()
     try:
         while True:
-            cuadro = captura.leer()
+            tiempos = {}
+            with medir(tiempos, "captura"):
+                cuadro = captura.leer()
             if cuadro is None:
                 break
             cuadro, detecciones, personas, peligros, decision, lecturas = proceso.procesar(cuadro)
@@ -185,22 +198,33 @@ def main(argv=None) -> int:
             cuadros += 1
 
             ev = evento.construir(fuente=captura.tipo, zona=proceso.estado.zona, fps=fps, personas=personas, peligros=peligros)
-            if emisor.quizas_emitir(ev) and enviador:
-                enviador.enviar(ev)
+            with medir(tiempos, "envio"):
+                if emisor.quizas_emitir(ev) and enviador:
+                    enviador.enviar(ev)
 
+            salir = False
             if args.mostrar:
-                dibujar(cuadro, detecciones, personas, decision, proceso.estado.zona, fps,
-                        None if enviador is None else enviador.conectado)
-                dibujar_qr(cuadro, lecturas)
-                cv2.imshow("Gremtech vision", cuadro)
-                if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
-                    break
+                with medir(tiempos, "dibujo"):
+                    dibujar(cuadro, detecciones, personas, decision, proceso.estado.zona, fps,
+                            None if enviador is None else enviador.conectado)
+                    dibujar_qr(cuadro, lecturas)
+                    cv2.imshow("Gremtech vision", cuadro)
+                    salir = cv2.waitKey(1) & 0xFF in (ord("q"), 27)
+            if metricas:
+                metricas.registrar(ev["ts"], fps, {**proceso.tiempos, **tiempos}, len(personas),
+                                   decision.censuradas, decision.liberadas)
+            if salir:
+                break
     except KeyboardInterrupt:
         pass
     finally:
         total = time.perf_counter() - t_inicio
         if cuadros:
             log(f"{cuadros} cuadros en {total:.1f} s: {cuadros / total:.1f} fps promedio")
+        if metricas:
+            if metricas.filas:
+                log("tiempos por etapa:\n" + metricas.texto())
+            metricas.cerrar()
         consentimientos.detener()
         if enviador:
             enviador.detener()
