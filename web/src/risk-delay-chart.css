@@ -1,0 +1,13 @@
+.riskdelay { color:#193746; }
+.riskdelay svg { display:block; width:100%; max-width:860px; height:auto; overflow:visible; }
+.riskdelay svg text { fill:#385360; font-size:12px; }
+.chartgrid { stroke:#d9e5e9; stroke-width:1; }
+.chartaxis { stroke:#637f8a; stroke-width:1.5; fill:none; }
+.chartpoint { fill:#219ebc; stroke:#fff; stroke-width:2; cursor:pointer; }
+.chartpoint.selected { fill:#086788; stroke:#ffb703; stroke-width:3; }
+.chartchoices { display:flex; flex-wrap:wrap; gap:.45rem; }
+.chartchoices button { font:inherit; font-size:.85rem; border:1px solid #a7bec8; border-radius:.5rem; padding:.45rem .65rem; color:#193746; background:white; cursor:pointer; }
+.chartchoices button[aria-pressed="true"] { background:#dceff3; border-color:#086788; }
+.chartchoices button:focus-visible { outline:3px solid #086788; outline-offset:2px; }
+.chartdetail { display:grid; gap:.15rem; background:#edf4f6; border-radius:.6rem; padding:.75rem; margin-top:.75rem; }
+.riskdelaynote { font-size:.85rem; color:#47616c; }

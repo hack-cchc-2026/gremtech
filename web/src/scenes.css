@@ -1,0 +1,31 @@
+.scenebutton,.scenecontrols button,.sceneclose { display:inline-flex; align-items:center; gap:.45rem; border:1px solid #91aeb8; background:#fff; color:#06445b; border-radius:.55rem; padding:.55rem .8rem; font:inherit; font-weight:600; cursor:pointer; }
+.scenebutton { margin-top:.65rem; }
+.scenebutton:hover,.scenecontrols button:hover,.sceneclose:hover { background:#e3f2f5; }
+.scenebutton:focus-visible,.scenecontrols button:focus-visible,.sceneclose:focus-visible { outline:3px solid #086788; outline-offset:3px; }
+.scenedialog { width:min(760px, calc(100% - 2rem)); max-height:90dvh; overflow:auto; border:1px solid #c9d9df; border-radius:1rem; padding:0; color:#16394d; background:#fff; }
+.scenedialog::backdrop { background:rgba(2,32,46,.65); }
+.scenecontent { padding:clamp(1rem, 3vw, 1.75rem); }
+.sceneheader,.scenecontrols { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
+.sceneheader h2,.sceneheader p,.riskcomparison h3 { margin:0; }
+.sceneheader p,.scenehint,.scenecontrols span,.riskcomparison p { color:#405c69; font-size:.9rem; }
+.sceneheader { margin-bottom:1rem; }
+.sceneclose { padding:.55rem; }
+.sceneviewport { position:relative; overflow:hidden; background:#e3edf0; border-radius:.7rem; }
+.sceneviewport img,.figurecanvas { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; }
+.figurecanvas { pointer-events:none; }
+.scenecontrols { margin-top:.75rem; flex-wrap:wrap; }
+.sceneempty,.riskcomparison { background:#edf4f6; border-radius:.7rem; padding:1rem; margin-top:1rem; }
+.sceneempty p,.riskcomparison p { margin:.4rem 0 0; }
+.riskvalues { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; margin-top:.7rem; }
+.riskvalues div { display:grid; gap:.15rem; }
+.riskvalues span { font-size:.85rem; color:#405c69; }
+.riskvalues strong { font-size:1.3rem; }
+.dailyzones { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:.65rem; }
+.dailyzones div { display:grid; gap:.2rem; padding:.75rem; border:1px solid #c8d8de; border-radius:.6rem; }
+.dailyzones small { color:#405c69; }
+@media(max-width:480px) { .riskvalues { grid-template-columns:1fr; } .scenecontrols button,.sceneclose,.scenebutton { min-height:44px; } }
+
+.sceneheader { height:auto; padding:0; background:transparent; border:0; font-weight:inherit; }
+.dailyrecurrence { display:flex; justify-content:space-between; align-items:center; gap:.75rem; flex-wrap:wrap; padding:.5rem 0; border-bottom:1px solid #d3e1e5; }
+.dailyoverview { margin-bottom:1rem; }
+@media print { .dailyprint .dailyzones { display:grid; grid-template-columns:repeat(4,1fr); } }

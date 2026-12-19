@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { AlertTriangle, ArrowUpRight, ClipboardList, FileText, Map, ShieldCheck, Users } from 'lucide-react';
+import { RiskComparison, SceneButton } from './SceneViewer';
+import RiskGuide from './RiskGuide';
+import { useDailyScenes } from './scenes';
 import { AlertReview, alertLevel } from './AlertReview';
 
 export function consentState(worker) {
@@ -17,7 +20,7 @@ const riskLabel = n => n >= 3 ? 'Alto' : n >= 1.5 ? 'Medio' : 'Bajo';
 const riskClass = n => n >= 3 ? 'high' : n >= 1.5 ? 'medium' : 'low';
 const number = n => Number(n).toLocaleString('es-CL', { maximumFractionDigits: 2 });
 
-function DailyReport({ obra, fecha, zones, cells, alerts, reviews }) {
+function DailyReport({ obra, fecha, zones, cells, alerts, reviews, scenes }) {
   const dailyAlerts = fecha ? alerts.filter(a => a.ts?.slice(0, 10) === fecha) : [];
   return <section className="dailyprint" aria-label="Resumen diario imprimible">
     <h1>Reporte diario de riesgo</h1><p>{obra} · {fecha || 'Fecha del plan no disponible'}</p>
@@ -29,13 +32,30 @@ function DailyReport({ obra, fecha, zones, cells, alerts, reviews }) {
     <h2>Alertas recibidas en la fecha del plan</h2>
     {!fecha ? <p>Sin fecha para filtrar alertas.</p> : !dailyAlerts.length ? <p>Sin alertas recibidas para esta fecha.</p> :
       <ul>{dailyAlerts.map(a => <li key={a.id}>{a.zona} · {reviews ? alertLevel(a, reviews) : a.severidad} · {a.mensaje}</li>)}</ul>}
+    <h2>Recurrencia por zona</h2>
+    <DailyZones zones={zones} alerts={dailyAlerts} fecha={fecha} scenes={scenes}/>
+    {scenes.state === 'ready' && <><h2>Escenas del día</h2>
+      {scenes.items.length ? <ul>{scenes.items.map(s => <li key={s.id}>{s.zona} · {s.estado || 'Sin estado'} ·
+        {(s.peligros || []).map(p => p.codigo).join(', ') || 'Peligro sin detalle'}</li>)}</ul> : <p>Sin escenas registradas.</p>}</>}
     <p>Resumen de los datos disponibles en la aplicación.</p>
   </section>;
 }
 
+function DailyZones({ zones, alerts, fecha, scenes }) {
+  return <div className="dailyzones">{zones.map(z => <div key={z.id}>
+    <strong>{z.id}</strong><small>{z.nombre}</small>
+    <span>{fecha ? alerts.filter(a => a.zona === z.id).length + ' alertas' : 'Sin fecha'}</span>
+    <small>{scenes.state === 'ready' ? scenes.items.filter(s => s.zona === z.id).length + ' escenas' :
+      scenes.state === 'loading' ? 'Cargando escenas' : 'Escenas no disponibles'}</small>
+  </div>)}</div>;
+}
+
 export default function PanelPrevencionista({ cells, alerts, go, openRisk, recommendation, obra, zoneList = [], connected = false,
-  workers = [], backendStatus = '', backendError = '', fecha, reviews }) {
+  workers = [], changes = [], backendStatus = '', backendError = '', fecha, reviews }) {
   const [hour, setHour] = useState(11);
+  const [reportOpen, setReportOpen] = useState(false);
+  const scenes = useDailyScenes(fecha);
+  const dailyAlerts = fecha ? alerts.filter(a => a.ts?.slice(0, 10) === fecha) : [];
   const zones = zoneList.map(z => ({ ...z, cell: cells.find(c => c.zona === z.id && c.hora === hour) }));
   const measured = zones.filter(z => z.cell);
   const critical = measured.filter(z => z.cell.indice >= 3).length;
@@ -56,7 +76,7 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
     <div className="panelheading">
       <div className="paneltitle"><h1>Panel del prevencionista</h1><p>{obra}</p></div>
       <div className="panelheadactions"><StateBadge state={connected ? 'Conectado' : loading ? 'Cargando' : 'Sin conexión'}/>
-        <button className="reportbutton" onClick={() => window.print()}><FileText size={17}/> Reporte diario</button></div>
+        <button className="reportbutton" aria-expanded={reportOpen} onClick={() => setReportOpen(!reportOpen)}><FileText size={17}/> Reporte diario</button></div>
     </div>
     {backendError && <p className="panelerror" role="alert">No se pudieron cargar todos los datos. {backendError}</p>}
     <section className="taskboard" aria-labelledby="task-title" aria-busy={loading}>
@@ -66,11 +86,24 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
         <span className="taskdetail">{t.detail}</span><StateBadge state={loading && t.state !== 'Crítico' ? 'Cargando' : t.state}/>
       </button>)}</div>
     </section>
+    {reportOpen && <section className="panelcard dailyoverview" aria-label="Reporte diario">
+      <div className="panelcardhead"><h2>Reporte diario</h2><button onClick={() => window.print()}>Imprimir reporte</button></div>
+      <p>{fecha || 'Fecha no disponible'} · Recurrencia de alertas recibidas</p>
+      <DailyZones zones={zones} alerts={dailyAlerts} fecha={fecha} scenes={scenes}/>
+      <p>{scenes.state === 'ready' ? scenes.items.length + ' escenas disponibles para la fecha.' :
+        scenes.state === 'loading' ? 'Cargando escenas…' : 'El detalle de escenas requiere el servicio v1.3.'}</p>
+      {scenes.state === 'ready' && scenes.items.map(s => <div className="dailyrecurrence" key={s.id}>
+        <span>{s.zona} · {s.estado || 'Sin estado'} · {(s.peligros || []).map(p => p.codigo).join(', ')}</span>
+        {s.id && <SceneButton alert={{ escena_id: s.id, zona: s.zona }} changes={changes}/>}
+      </div>)}
+    </section>}
     <div className="summaryrow">
       <div><span>Zonas con riesgo alto</span><strong>{measured.length ? <>{critical} <small>de {measured.length}</small></> : '—'}</strong></div>
       <div><span>Alertas recibidas</span><strong>{connected || alerts.length ? alerts.length : '—'}</strong></div>
       <div><span>Recomendación</span><strong className="summarytext">{recommendation ? (recommendation.estado === 'borrador' ? 'Por revisar' : recommendation.estado) : 'Sin generar'}</strong></div>
     </div>
+    {changes.length > 0 && <RiskComparison before={changes[changes.length - 1].before}
+      after={changes[changes.length - 1].after} label="Último cambio recibido del motor"/>}
     <div className="panelgrid">
       <article className="panelcard riskboard">
         <div className="panelcardhead"><h2><Map size={19}/> Riesgo por zona</h2><button onClick={() => go('risk')}>Abrir mapa <ArrowUpRight size={15}/></button></div>
@@ -78,6 +111,7 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
           <select value={hour} onChange={e=>setHour(Number(e.target.value))}>
             {hours.map(h=><option key={h} value={h}>{h}:00</option>)}
           </select></label></div>
+        <RiskGuide zones={zones} hour={hour}/>
         <div className="panelzones">{zones.map(z => <button key={z.id} disabled={!z.cell}
           className={'panelzone ' + (z.cell ? riskClass(z.cell.indice) : 'unknown')}
           onClick={() => openRisk(z.id, hour)}>
@@ -91,7 +125,7 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
       <article className="panelcard alertboard">
         <div className="panelcardhead"><h2><AlertTriangle size={19}/> Alertas recientes</h2><button onClick={() => go('live')}>Ver en vivo <ArrowUpRight size={15}/></button></div>
         {alerts.length === 0 && <p className="panelhint">{loading ? 'Cargando alertas…' : connected ? 'No hay alertas registradas.' : 'Esperando conexión con el backend.'}</p>}
-        {alerts.slice(0, 3).map(a => <AlertReview key={a.id} alert={a} reviews={reviews}/>) }
+        {alerts.slice(0, 3).map(a => <AlertReview key={a.id} alert={a} reviews={reviews} changes={changes}/>) }
       </article>
       <article className="panelcard actionboard">
         <div className="panelcardhead"><h2><ShieldCheck size={19}/> Recomendación</h2></div>
@@ -104,6 +138,6 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
         <button className="panelaction" onClick={() => go('workers')}>Abrir registros <ArrowUpRight size={15}/></button>
       </article>
     </div>
-    <DailyReport obra={obra} fecha={fecha} zones={zones} cells={cells} alerts={alerts} reviews={reviews}/>
+    <DailyReport obra={obra} fecha={fecha} zones={zones} cells={cells} alerts={alerts} reviews={reviews} scenes={scenes}/>
   </section>;
 }

@@ -1,0 +1,85 @@
+import React, { useEffect, useState } from 'react';
+import { Camera, RefreshCw } from 'lucide-react';
+import { JpegFrames } from './jpegFrames.js';
+import './censored-camera.css';
+
+export default function CensoredCamera() {
+  const [attempt, retry] = useState(0);
+  const [state, setState] = useState({ status: __CENSORED_STREAM_CONFIGURED__ ? 'connecting' : 'unconfigured' });
+
+  useEffect(() => {
+    if (!__CENSORED_STREAM_CONFIGURED__) return;
+    const controller = new AbortController();
+    let active = true, timer, frameUrl, lastPaint = 0, timedOut = false;
+    function deadline() {
+      clearTimeout(timer);
+      timer = setTimeout(() => { timedOut = true; controller.abort(); }, 10000);
+    }
+    function clearFrame() {
+      if (frameUrl) URL.revokeObjectURL(frameUrl);
+      frameUrl = undefined;
+    }
+    setState({ status: 'connecting' });
+    deadline();
+    async function connect() {
+      try {
+        const response = await fetch('/camera-stream', { signal: controller.signal, cache: 'no-store' });
+        if (!response.ok || !response.body || !/^multipart\/x-mixed-replace\b/i.test(response.headers.get('content-type') || '')) {
+          throw new Error('La fuente no entregó una transmisión MJPEG válida.');
+        }
+        const reader = response.body.getReader();
+        const frames = new JpegFrames();
+        while (active) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          for (const jpeg of frames.push(value)) {
+            const blob = new Blob([jpeg], { type: 'image/jpeg' });
+            const bitmap = await createImageBitmap(blob);
+            bitmap.close();
+            if (!active) return;
+            deadline();
+            const now = performance.now();
+            if (frameUrl && now - lastPaint < 125) continue;
+            const next = URL.createObjectURL(blob);
+            const previous = frameUrl;
+            frameUrl = next;
+            lastPaint = now;
+            setState({ status: 'live', url: next });
+            if (previous) URL.revokeObjectURL(previous);
+          }
+        }
+        if (active) {
+          clearFrame();
+          setState({ status: 'disconnected' });
+        }
+      } catch (error) {
+        if (active) {
+          clearFrame();
+          setState({ status: timedOut ? 'disconnected' : 'error' });
+        }
+      } finally { clearTimeout(timer); controller.abort(); }
+    }
+    connect();
+    return () => { active = false; clearTimeout(timer); controller.abort(); clearFrame(); };
+  }, [attempt]);
+
+  const labels = {
+    unconfigured: 'Sin configurar',
+    connecting: 'Conectando',
+    live: 'En vivo',
+    disconnected: 'Desconectada',
+    error: 'Error de conexión'
+  };
+  return <section className="censoredcamera" aria-label="Cámara censurada">
+    <div className="camerastatus" role="status"><span data-status={state.status}>{labels[state.status]}</span></div>
+    {state.status === 'live' && state.url ? <img className="cameraframe" src={state.url} alt="Transmisión censurada de la obra"/> :
+      <div className="cameraempty"><Camera size={28} aria-hidden="true"/>
+        <strong>{state.status === 'connecting' ? 'Esperando el primer cuadro' : 'Video censurado no disponible'}</strong>
+        <p>{state.status === 'unconfigured' ? 'Configura la fuente censurada de visión para habilitarla.' :
+          state.status === 'error' ? 'La fuente no responde o no entrega MJPEG válido.' :
+            state.status === 'disconnected' ? 'La transmisión se interrumpió.' : 'La conexión puede tardar unos segundos.'}</p>
+      </div>}
+    {(state.status === 'error' || state.status === 'disconnected') &&
+      <button className="cameraretry" type="button" onClick={() => retry(n => n + 1)}><RefreshCw size={16}/> Reintentar</button>}
+  </section>;
+}

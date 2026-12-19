@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './backend';
+import { SceneButton } from './SceneViewer';
 import { ChevronDown } from 'lucide-react';
 
 function readReviews(key) {
@@ -34,7 +35,7 @@ export function alertLevel(alert, reviews) {
   return ({ alta: 'alto', media: 'medio', baja: 'bajo' })[alert.severidad?.toLowerCase()] || 'sin dato';
 }
 
-export function AlertReview({ alert, reviews }) {
+export function AlertReview({ alert, reviews, changes = [] }) {
   const [reason, setReason] = useState('');
   const [discarding, setDiscarding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -61,6 +62,7 @@ export function AlertReview({ alert, reviews }) {
     <div className="reviewalerthead"><div><strong>{alert.mensaje}</strong>
       <small>{alert.zona} · {manual && level !== 'descartada' ? 'Criterio local · Sistema: ' + (alert.severidad || 'sin dato') : 'Alerta ' + alert.id}</small></div>
       <span className="reviewlevel" title={manual ? 'Evaluación del prevencionista' : 'Severidad del sistema'}>{labels[level]}</span></div>
+    <SceneButton alert={alert} changes={changes}/>
     {level === 'descartada' ? <p className="reviewnote">Alerta descartada como falso positivo.{alert.motivo_falso_positivo ? ' ' + alert.motivo_falso_positivo : ''}</p> :
       <details className="reviewdetails"><summary>Evaluar alerta <ChevronDown size={15} aria-hidden="true"/></summary>
         <p className="reviewnote">Selecciona el riesgo según tu criterio. Alto y bajo se guardan en este navegador.</p>

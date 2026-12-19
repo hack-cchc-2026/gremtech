@@ -5,6 +5,8 @@ import planExample from '../../docs/ejemplos/plan.json';
 import observationExample from '../../docs/ejemplos/observacion.json';
 import PanelPrevencionista, { consentState, StateBadge } from './PanelPrevencionista';
 import { AlertReview, useAlertReviews } from './AlertReview';
+import CensoredCamera from './CensoredCamera';
+import RiskDelayChart from './RiskDelayChart';
 import { api, useBackend } from './backend';
 import './style.css';
 import './portada.css';
@@ -99,7 +101,7 @@ function App() {
         {notice && <p className="testnotice" role="status">{notice}</p>}
         {page === 'home' && <PanelPrevencionista cells={backend.cells} alerts={backend.alerts} go={go}
           obra={obra} zoneList={zones} connected={connected} recommendation={rec} workers={backend.workers}
-          backendStatus={backend.status} backendError={backend.error} fecha={plan.obra?.fecha} reviews={reviews}
+          changes={backend.riskChanges} backendStatus={backend.status} backendError={backend.error} fecha={plan.obra?.fecha} reviews={reviews}
           openRisk={(z,h)=>{setZone(z);setHour(h);go('risk');}}/>}
         {page !== 'home' && <section className="content">
           {page === 'risk' && <>
@@ -129,16 +131,17 @@ function App() {
           </>}
           {page === 'live' && <>
             <h1>Monitoreo en vivo</h1>
-            <div className="grid2"><article><h2><Camera size={20}/> Cámara</h2><div className="camera">Video censurado pendiente de conexión</div></article>
+            <div className="grid2"><article><h2><Camera size={20}/> Cámara</h2><CensoredCamera/></article>
               <article><h2><AlertTriangle size={20}/> Alertas</h2>
                 <button className="primary" onClick={sendObservation}>Enviar observación del contrato</button>
-                {backend.alerts.map(a=><AlertReview key={a.id} alert={a} reviews={reviews}/>)}
+                {backend.alerts.map(a=><AlertReview key={a.id} alert={a} reviews={reviews} changes={backend.riskChanges}/>)}
                 {!backend.alerts.length && <p>Sin alertas recibidas.</p>}
               </article></div>
           </>}
           {page === 'scenarios' && <>
             <h1>Escenarios y recomendaciones</h1>
             <button className="primary" onClick={()=>run(()=>backend.createRecommendation(),'Recomendación generada.')}>Generar recomendación</button>
+            <RiskDelayChart recommendations={backend.recommendations} current={rec}/>
             <article><h2>Recomendación</h2>{rec ? <>
               <p>{rec.resumen}</p><p>{rec.explicacion}</p>
               <p>Escenario {rec.escenario?.nombre} · Atraso {fmt(rec.escenario?.atraso_h)} h</p>
