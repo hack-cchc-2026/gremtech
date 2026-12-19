@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { InfoHelp } from './UiHelp';
 import './risk-guide.css';
 
 const factors = {
@@ -43,9 +44,9 @@ export default function RiskGuide({ zones, hour }) {
           </select>
         </label>
         <div className="riskguidemetrics">
-          <div><span>Índice relativo</span><strong>{format(cell.indice)}</strong></div>
+          <div><span>Índice relativo <InfoHelp label="Índice relativo">Un valor de 2 indica el doble del riesgo de referencia del modelo. No equivale a una probabilidad del 2%.</InfoHelp></span><strong>{format(cell.indice)}</strong></div>
           {Number.isFinite(cell.personas) && <div><span>Personas estimadas</span><strong>{format(cell.personas, 0)}</strong></div>}
-          {Number.isFinite(cell.prob) && <div><span>Prob. de incidente</span><strong>{percent(cell.prob)}</strong></div>}
+          {Number.isFinite(cell.prob) && <div><span>Prob. de incidente <InfoHelp label="Probabilidad">Estimación del motor para esta zona y hora. No indica que el incidente vaya a ocurrir.</InfoHelp></span><strong>{percent(cell.prob)}</strong></div>}
         </div>
         {(Number.isFinite(cell.prob_caida) || Number.isFinite(cell.prob_golpe)) && <p className="riskguideprob">
           {Number.isFinite(cell.prob_caida) && <>Caída: {percent(cell.prob_caida)} </>}

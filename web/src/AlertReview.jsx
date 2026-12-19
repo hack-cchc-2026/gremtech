@@ -43,10 +43,12 @@ export function AlertReview({ alert, reviews, escenas = [] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [viendo, setViendo] = useState(false);
+  const [feedback, setFeedback] = useState('');
   const level = alertLevel(alert, reviews);
   const manual = Boolean(reviews.values[alert.id]);
   function assess(value) {
     setError(''); setDiscarding(false); reviews.save(alert.id, value);
+    setFeedback(value ? 'Evaluación ' + value + ' aplicada en este navegador.' : 'Se restauró el criterio del sistema.');
   }
   async function discard(event) {
     event.preventDefault();
@@ -62,7 +64,7 @@ export function AlertReview({ alert, reviews, escenas = [] }) {
       if (!hecho) await api('/alertas/' + encodeURIComponent(alert.id) + '/falso-positivo', {
         method: 'POST', body: JSON.stringify({ motivo: reason.trim() })
       });
-      reviews.save(alert.id, 'descartada'); setDiscarding(false);
+      reviews.save(alert.id, 'descartada'); setDiscarding(false); setFeedback('Descarte registrado en el backend.');
     } catch (e) { setError('No se pudo descartar la alerta. ' + e.message); }
     finally { setBusy(false); }
   }
@@ -76,7 +78,8 @@ export function AlertReview({ alert, reviews, escenas = [] }) {
       onEstado={estado => { if (estado === 'falso_positivo' && alert.escena_id) reviews.save(alert.id, 'descartada'); }}/>}
     {level === 'descartada' ? <p className="reviewnote">Alerta descartada como falso positivo.{alert.motivo_falso_positivo ? ' ' + alert.motivo_falso_positivo : ''}</p> :
       <details className="reviewdetails"><summary>Evaluar alerta <ChevronDown size={15} aria-hidden="true"/></summary>
-        <p className="reviewnote">Selecciona el riesgo según tu criterio. Alto y bajo se guardan en este navegador.</p>
+        <p className="reviewnote">Revisa el aviso y clasifica el riesgo según tu criterio. Alto y bajo se guardan solo en este navegador y ajustan el conteo local de alertas altas.</p>
+        <ul className="reviewexplanations"><li><b>Alto</b> · Prioriza la revisión en terreno.</li><li><b>Bajo</b> · Registra tu evaluación local.</li><li><b>Descartar</b> · Marca un falso positivo con un motivo enviado al backend.</li></ul>
         <div className="reviewchoices">
           {['alto', 'bajo'].map(value => <button key={value} type="button" aria-pressed={manual && level === value} onClick={()=>assess(value)}>{labels[value]}</button>)}
           <button type="button" onClick={()=>setDiscarding(!discarding)} aria-expanded={discarding}>Descartar</button>
@@ -89,5 +92,6 @@ export function AlertReview({ alert, reviews, escenas = [] }) {
         {error && <p className="reviewerror" role="alert">{error}</p>}
         {!reviews.persistent && <p className="reviewerror" role="status">El navegador no permite guardar. La evaluación durará esta sesión.</p>}
       </details>}
+    {feedback && <p className="reviewfeedback" role="status">{feedback}</p>}
   </div>;
 }

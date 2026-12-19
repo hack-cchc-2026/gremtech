@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, ArrowUpRight, ClipboardList, Download, FileText, Map, ShieldCheck, Users } from 'lucide-react';
 import { RiskComparison, SceneButton } from './SceneViewer';
 import RiskGuide from './RiskGuide';
+import { InfoHelp, UiDialog } from './UiHelp';
 import { useDailyScenes } from './scenes';
 import { AlertReview, alertLevel } from './AlertReview';
 import { VerSimulacion } from './SimulacionEscena';
@@ -79,7 +80,7 @@ function DailyZones({ zones, alerts, fecha, scenes }) {
 }
 
 export default function PanelPrevencionista({ cells, alerts, go, openRisk, recommendation, obra, zoneList = [], connected = false,
-  workers = [], changes = [], backendStatus = '', backendError = '', fecha, reviews }) {
+  workers = [], changes = [], backendStatus = '', backendError = '', fecha, reviews, riskExample, planFallback }) {
   const [hour, setHour] = useState(11);
   const [verEscena, setVerEscena] = useState(null);
   const peligros = useEscenas(connected, fecha, alerts);
@@ -104,10 +105,12 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
   ];
   return <section className="prevention-panel">
     <div className="panelheading">
-      <div className="paneltitle"><h1>Panel del prevencionista</h1><p>{obra}</p></div>
+      <div className="paneltitle"><h1>Panel del prevencionista</h1><p>{obra} · Revisa las zonas y decide qué atender primero.</p></div>
       <div className="panelheadactions"><StateBadge state={connected ? 'Conectado' : loading ? 'Cargando' : 'Sin conexión'}/>
-        <button className="reportbutton" aria-expanded={reportOpen} onClick={() => setReportOpen(!reportOpen)}><FileText size={17}/> Reporte diario</button></div>
+        <button className="reportbutton" aria-haspopup="dialog" onClick={() => setReportOpen(true)}><FileText size={17}/> Reporte diario</button></div>
     </div>
+    <p className="uisource">{planFallback ? 'Plan de ejemplo local · esperando el plan del backend.' : 'Plan recibido del backend.'} {' '}
+      {riskExample === true ? 'Riesgo calculado con datos de ejemplo.' : riskExample === false ? 'Riesgo recibido del motor Monte Carlo.' : 'El modo del motor aún no está informado.'}</p>
     {backendError && <p className="panelerror" role="alert">No se pudieron cargar todos los datos. {backendError}</p>}
     <section className="taskboard" aria-labelledby="task-title" aria-busy={loading}>
       <div className="taskhead"><h2 id="task-title">Pendientes y revisiones</h2><span>Accesos de la jornada</span></div>
@@ -116,8 +119,11 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
         <span className="taskdetail">{t.detail}</span><StateBadge state={loading && t.state !== 'Crítico' ? 'Cargando' : t.state}/>
       </button>)}</div>
     </section>
-    {reportOpen && <section className="panelcard dailyoverview" aria-label="Reporte diario">
-      <div className="panelcardhead"><h2>Reporte diario</h2><button onClick={() => window.print()}>Imprimir reporte</button></div>
+    <UiDialog open={reportOpen} onClose={() => setReportOpen(false)} title="Reporte diario" className="reportdialog">
+      <div className="reportactions"><button type="button" onClick={() => window.print()}>Imprimir reporte</button>
+        <button type="button" disabled={!peligros.escenas.length} onClick={() => descargarCsv('peligros-' + (fecha || 'del-dia') + '.csv', escenasCsv(peligros.escenas))}>Descargar peligros (CSV)</button></div>
+      <section className="dailyoverview" aria-label="Resumen del reporte">
+      <p>Resumen del plan y de las alertas recibidas para la fecha indicada.</p>
       <p>{fecha || 'Fecha no disponible'} · Recurrencia de alertas recibidas</p>
       <DailyZones zones={zones} alerts={dailyAlerts} fecha={fecha} scenes={scenes}/>
       <p>{scenes.state === 'ready' ? scenes.items.length + ' escenas disponibles para la fecha.' :
@@ -126,7 +132,7 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
         <span>{s.zona} · {s.estado || 'Sin estado'} · {(s.peligros || []).map(p => p.codigo).join(', ')}</span>
         {s.id && <SceneButton alert={{ escena_id: s.id, zona: s.zona }} changes={changes}/>}
       </div>)}
-    </section>}
+    </section></UiDialog>
     <div className="summaryrow">
       <div><span>Zonas con riesgo alto</span><strong>{measured.length ? <>{critical} <small>de {measured.length}</small></> : '—'}</strong></div>
       <div><span>Alertas recibidas</span><strong>{connected || alerts.length ? alerts.length : '—'}</strong></div>
@@ -137,7 +143,8 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
     <div className="panelgrid">
       <article className="panelcard riskboard">
         <div className="panelcardhead"><h2><Map size={19}/> Riesgo por zona</h2><button onClick={() => go('risk')}>Abrir mapa <ArrowUpRight size={15}/></button></div>
-        <div className="boardtoolbar"><span>Índice por hora</span><label className="panelhour">Hora
+        <p className="panelhint">Compara zonas a una hora determinada. Selecciona una zona para revisar sus factores.</p>
+        <div className="boardtoolbar"><span>Índice por hora <InfoHelp label="Índice de riesgo">Un índice de 1 corresponde a la referencia del motor. Los colores indican rangos orientativos de la interfaz.</InfoHelp></span><label className="panelhour">Hora
           <select value={hour} onChange={e=>setHour(Number(e.target.value))}>
             {hours.map(h=><option key={h} value={h}>{h}:00</option>)}
           </select></label></div>
@@ -154,6 +161,7 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
       </article>
       <article className="panelcard alertboard">
         <div className="panelcardhead"><h2><AlertTriangle size={19}/> Alertas recientes</h2><button onClick={() => go('live')}>Ver en vivo <ArrowUpRight size={15}/></button></div>
+        <p className="panelhint">El backend comunica los avisos. Evalúa cada uno según lo observado en terreno.</p>
         {alerts.length === 0 && <p className="panelhint">{loading ? 'Cargando alertas…' : connected ? 'No hay alertas registradas.' : 'Esperando conexión con el backend.'}</p>}
         {alerts.slice(0, 3).map(a => <AlertReview key={a.id} alert={a} reviews={reviews} escenas={peligros.escenas}/>) }
       </article>

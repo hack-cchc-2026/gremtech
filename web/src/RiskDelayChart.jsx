@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { scenarioPoints } from './scenarioPoints.js';
+import { InfoHelp } from './UiHelp';
 import './risk-delay-chart.css';
 
 const num = (n, digits = 3) => n.toLocaleString('es-CL', { maximumFractionDigits: digits });
@@ -24,7 +25,8 @@ export default function RiskDelayChart({ recommendations = [], current }) {
   const y = n => top + plotH - n / maxRisk * plotH;
   return <article className="riskdelay" aria-labelledby="riskdelay-title">
     <h2 id="riskdelay-title">Riesgo versus atraso</h2>
-    <p>Compara el riesgo estimado de la jornada y el atraso de las recomendaciones recibidas.</p>
+    <p>Compara el riesgo estimado de la jornada y el atraso de las recomendaciones recibidas. Selecciona una opción para ver sus valores.</p>
+    <p className="uisource">Origen · recomendaciones recibidas del backend. <InfoHelp label="Riesgo y atraso">El riesgo es una probabilidad estimada por el motor. El atraso son las horas adicionales respecto al plan base.</InfoHelp></p>
     {!points.length ? <p role="status">Aún no hay recomendaciones con riesgo y atraso disponibles.</p> : <>
       {points.some(p => p.example) && <p className="riskdelaynote">Incluye datos marcados como ejemplo.</p>}
       <svg viewBox={'0 0 ' + width + ' ' + height} role="img" aria-label="Gráfico de riesgo estimado frente a horas de atraso. Los valores también están en la lista inferior.">
