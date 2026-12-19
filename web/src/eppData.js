@@ -11,3 +11,11 @@ export function eppRows(person, criteria) {
       state: value === true ? 'detected' : value === false ? 'missing' : 'unknown' };
   });
 }
+
+// Requisitos por rol que entrega la API. Devuelve null si la respuesta no tiene la forma del contrato.
+export function criteriosEpp(r) {
+  const lista = v => Array.isArray(v) && v.every(x => typeof x === 'string');
+  const roles = r?.por_rol;
+  if (!roles || typeof roles !== 'object' || Array.isArray(roles) || !lista(r.sin_rol) || !Object.values(roles).every(lista)) return null;
+  return r;
+}
