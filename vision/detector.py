@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -53,6 +54,18 @@ def fusionar(crudas: list[Deteccion], seguidas: list[Deteccion]) -> list[Detecci
         usadas.add(j)
     salida = [replace(c, track=track_de.get(i)) for i, c in enumerate(crudas)]
     salida += [s for j, s in enumerate(seguidas) if j not in usadas]
+    return salida
+
+
+def sanear(detecciones: list[Deteccion], ancho: int, alto: int) -> list[Deteccion]:
+    """Cajas con NaN o infinito (se vio una en GPU). Falla cerrado: una persona así pasa a ser
+    el cuadro completo, que se pixela entero; cualquier otra clase se descarta."""
+    salida = []
+    for d in detecciones:
+        if all(math.isfinite(v) for v in d.caja):
+            salida.append(d)
+        elif d.clase == "person":
+            salida.append(replace(d, caja=(0.0, 0.0, float(ancho), float(alto)), track=None))
     return salida
 
 
@@ -110,6 +123,9 @@ class Detector:
 
         self.gpu = torch.cuda.is_available()
         self.device = "cuda:0" if self.gpu else "cpu"
+        # FP32 por defecto: en una GTX 1650 FP16 dio NaN en 131 de 222 cajas y fue más lento (90 ms
+        # contra 28 ms por cuadro). VISION_FP16=1 lo activa en GPUs donde sí sirva.
+        self.fp16 = self.gpu and os.environ.get("VISION_FP16") == "1"
         if not self.gpu:
             # PyTorch parte con la mitad de los hilos lógicos; con todos la detección baja ~10 %.
             torch.set_num_threads(max(1, os.cpu_count() or 1))
@@ -139,7 +155,7 @@ class Detector:
             imgsz=self.imgsz,
             conf=CONF,
             device=self.device,
-            quantize=16 if self.gpu else None,  # FP16 en GPU; en CPU siempre FP32
+            quantize=16 if self.fp16 else None,
             verbose=False,
         )[0]
         cajas = r.boxes
@@ -152,4 +168,5 @@ class Detector:
                 cajas.id.cpu().numpy(),
                 r.names,
             )
-        return fusionar(self._crudas, seguidas)
+        alto, ancho = cuadro.shape[:2]
+        return sanear(fusionar(self._crudas, seguidas), ancho, alto)

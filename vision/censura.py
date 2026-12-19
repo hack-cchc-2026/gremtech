@@ -141,6 +141,26 @@ def kernel_dilatacion(caja) -> int:
     return max(DILATACION_MIN_PX, int(round(DILATACION * (caja[3] - caja[1]))))
 
 
+def dilatar(m, k: int):
+    """Dilata la máscara (uint8 0/1) con una elipse de lado `k`.
+
+    Con `k` grande (persona cerca de la cámara) la dilatación exacta tarda decenas de ms; se hace
+    sobre una grilla de celdas de `s` px (máximo por celda) con un radio en celdas que suma 2 de
+    margen. Así nunca cubre menos que la dilatación exacta, solo algo más: sigue fallando cerrado.
+    """
+    s = k // 8
+    if s < 2:
+        return cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    h, w = m.shape
+    alto, ancho = -(-h // s) * s, -(-w // s) * s
+    p = np.zeros((alto, ancho), np.uint8)
+    p[:h, :w] = m
+    chica = p.reshape(alto // s, s, ancho // s, s).max(axis=(1, 3))
+    lado = 2 * int(np.ceil(k / 2 / s + 2)) + 1
+    chica = cv2.dilate(chica, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (lado, lado)))
+    return cv2.resize(chica, (ancho, alto), interpolation=cv2.INTER_NEAREST)[:h, :w]
+
+
 def pixelar_silueta(cuadro, mascara, caja, bloques: int = BLOQUES) -> None:
     """Pixela solo dentro de la máscara dilatada; el fondo queda intacto."""
     alto, ancho = cuadro.shape[:2]
@@ -153,7 +173,7 @@ def pixelar_silueta(cuadro, mascara, caja, bloques: int = BLOQUES) -> None:
     m = np.zeros((y1 - y0, x1 - x0), np.uint8)
     ox, oy = mascara.x - x0, mascara.y - y0
     m[oy : oy + mh, ox : ox + mw] = mascara.recorte[: y1 - y0 - oy, : x1 - x0 - ox]
-    m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))).astype(bool)
+    m = dilatar(m, k).astype(bool)
     roi = cuadro[y0:y1, x0:x1]
     np.copyto(roi, _pixelado(roi, _lado_bloque(caja, bloques)), where=m[:, :, None])
 

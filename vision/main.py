@@ -38,7 +38,7 @@ def argumentos(argv=None):
     p = argparse.ArgumentParser(description="Agente de terreno Gremtech")
     p.add_argument("--fuente", default="0", help="Índice de webcam (0, 1, ...) o ruta a un video")
     p.add_argument("--modelo", default=os.environ.get("VISION_MODELO"), help="Pesos .pt de YOLO-World (o VISION_MODELO)")
-    p.add_argument("--resolucion", default="1920x1080",
+    p.add_argument("--resolucion", default="1440x1080",
                    help="Resolución pedida a la webcam (ANCHOxALTO); lo que pase de 1280 de ancho se reduce para procesar")
     p.add_argument("--imgsz", type=int, default=640)
     p.add_argument("--mostrar", action="store_true", help="Ventana con recuadros (q o Esc para salir)")
@@ -94,6 +94,8 @@ class Proceso:
         self.lector = qr.LectorQR()
         # El QR se lee en otro hilo mientras corre la detección (pyzbar y OpenCV sueltan el GIL).
         self._hilo_qr = ThreadPoolExecutor(max_workers=1, thread_name_prefix="qr")
+        # La segmentación tampoco depende de la detección: corre en paralelo y se usa si hay personas.
+        self._hilo_seg = ThreadPoolExecutor(max_workers=1, thread_name_prefix="seg")
         self.estado = reglas.Estado()
         self.tiempos: dict[str, float] = {}  # ms por etapa del último cuadro
         self.ultimo_qr: tuple[str, float] | None = None  # (texto, monotonic) para mostrarlo en la ventana
@@ -107,8 +109,9 @@ class Proceso:
         t = time.monotonic()
         self.tiempos = tiempos = {}
         # El QR del casco se lee antes de pixelar: queda dentro del recuadro de la persona.
-        # Nadie escribe en `cuadro` hasta `censura.aplicar`, después de esperar ambas lecturas.
+        # Nadie escribe en `cuadro` hasta `censura.aplicar`, después de esperar el QR y la segmentación.
         qr_pendiente = self._hilo_qr.submit(self._leer_qr, cuadro)
+        seg_pendiente = self._hilo_seg.submit(self._mascaras_medidas, cuadro)
         with medir(tiempos, "deteccion"):
             detecciones = self.detector.detectar(cuadro)
         personas_det = [d for d in detecciones if d.clase == "person"]
@@ -117,8 +120,9 @@ class Proceso:
             self.ultimo_qr = (lecturas[0].texto, t)
         self.estado.ver_tracks([d.track for d in personas_det], t)
         self.estado.aplicar_qr(lecturas, personas_det, evento.ahora().hour, qr.clasificar, t)
-        with medir(tiempos, "segmentacion"):
-            mascaras = self._mascaras(cuadro) if personas_det else []
+        mascaras, tiempos["segmentacion"] = seg_pendiente.result()
+        if not personas_det:
+            mascaras = []
         with medir(tiempos, "censura"):
             decision = self.censor.decidir(
                 detecciones, self.estado.trabajador_por_track, self.estado.qr_visto, self.consentimientos.vigentes(), t,
@@ -135,6 +139,12 @@ class Proceso:
 
     def cerrar(self) -> None:
         self._hilo_qr.shutdown(wait=True)
+        self._hilo_seg.shutdown(wait=True)
+
+    def _mascaras_medidas(self, cuadro):
+        t0 = time.perf_counter()
+        mascaras = self._mascaras(cuadro)
+        return mascaras, (time.perf_counter() - t0) * 1000
 
     def _mascaras(self, cuadro):
         """Máscaras de personas, o None (censura por recuadro) si no hay segmentador o falla."""

@@ -190,3 +190,38 @@ class TestFusion(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCajasInvalidas(unittest.TestCase):
+    def test_persona_con_nan_se_censura_en_todo_el_cuadro(self):
+        from detector import Deteccion, sanear
+
+        nan = float("nan")
+        dets = [
+            Deteccion("person", (nan, 10.0, 50.0, 90.0), 0.8, track=3),
+            Deteccion("chair", (1.0, nan, 5.0, 6.0), 0.5),
+            Deteccion("person", (10.0, 10.0, 40.0, 80.0), 0.9, track=4),
+        ]
+        salida = sanear(dets, 1280, 960)
+        self.assertEqual([d.clase for d in salida], ["person", "person"])
+        self.assertEqual(salida[0].caja, (0.0, 0.0, 1280.0, 960.0))
+        self.assertIsNone(salida[0].track)
+        self.assertEqual(salida[1].caja, (10.0, 10.0, 40.0, 80.0))
+
+
+class TestDilatacionReducida(unittest.TestCase):
+    def test_nunca_cubre_menos_que_la_exacta(self):
+        import cv2
+        from censura import dilatar
+
+        rng = np.random.default_rng(7)
+        for k in (8, 16, 34, 47, 80):
+            for _ in range(5):
+                m = np.zeros((rng.integers(60, 700), rng.integers(60, 500)), np.uint8)
+                for _ in range(4):
+                    cv2.ellipse(m, (int(rng.integers(0, m.shape[1])), int(rng.integers(0, m.shape[0]))),
+                                (int(rng.integers(3, 120)), int(rng.integers(3, 200))), 0, 0, 360, 1, -1)
+                exacta = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))).astype(bool)
+                rapida = dilatar(m, k).astype(bool)
+                self.assertEqual(rapida.shape, m.shape)
+                self.assertFalse((exacta & ~rapida).any(), f"k={k}: quedó un píxel sin cubrir")

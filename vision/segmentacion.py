@@ -66,7 +66,7 @@ class Segmentador:
             imgsz=self.imgsz,
             conf=CONF,
             device=self.device,
-            quantize=16 if self.gpu else None,
+            quantize=16 if self.gpu and os.environ.get("VISION_FP16") == "1" else None,  # FP32: ver detector.py
             retina_masks=True,  # al tamaño del cuadro, con todas sus partes (no solo el contorno mayor)
             verbose=False,
         )[0]

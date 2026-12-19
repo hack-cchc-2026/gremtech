@@ -8,7 +8,7 @@ import time
 
 import cv2
 
-ANCHO, ALTO, FPS = 1920, 1080, 30
+ANCHO, ALTO, FPS = 1440, 1080, 30
 # Lo que se procesa: más ancho que esto se reduce (detección, QR y censura cuestan por píxel).
 ANCHO_MAX = 1280
 
@@ -38,8 +38,9 @@ class Captura:
             api = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
             self.cap = cv2.VideoCapture(int(fuente), api)
             # MJPG primero: con DirectShow muchas webcams USB solo dan 720p a 30 fps en MJPG.
-            # Se pide 1080p y se reduce a ANCHO_MAX: una webcam 2K probada daba 9 fps en 720p y 25 en 1080p,
-            # con el mismo encuadre.
+            # Se pide 4:3 (1440x1080) y se reduce a ANCHO_MAX. En la webcam 2K probada los modos 16:9 son
+            # un recorte del sensor: 1440x1080 ve ~37 % más ancho que 1080p y más alto, a 26 fps.
+            # Una webcam sin ese modo entrega el más cercano que tenga.
             self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
             self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, resolucion[0])
             self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, resolucion[1])
