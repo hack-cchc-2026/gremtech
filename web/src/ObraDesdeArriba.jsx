@@ -8,12 +8,12 @@ import './obra-desde-arriba.css';
 
 const number = n => Number.isFinite(n) ? n.toLocaleString('es-CL', { maximumFractionDigits: 2 }) : '—';
 
-export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connected, instruction, onLive }) {
+export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connected, instruction, onLive, allowFallbackExample = true }) {
   const [mode, setMode] = useState('auto');
   const [selected, setSelected] = useState('');
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(timer); }, []);
-  const example = mode === 'example' || (mode === 'auto' && !area);
+  const example = mode === 'example' || (mode === 'auto' && !area && allowFallbackExample);
   const observation = example ? areaExample : area;
   const rows = areaZones(observation, zones, example ? riskExample.celdas : cells);
   const current = rows.find(z => z.id === selected) || rows.find(z => z.observation?.detalle_suficiente === false) || rows.find(z => z.observation) || rows[0];
@@ -26,7 +26,7 @@ export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connec
       <label className="areamode">Fuente de datos<select value={mode} onChange={e => { setMode(e.target.value); setSelected(''); }}>
         <option value="auto">Automática</option><option value="example">Ejemplo del contrato</option>
       </select></label></header>
-    <p className="areastatus" role="status">{example ? 'Datos de ejemplo · esquema ilustrativo' : fresh ? 'Observación recibida por WebSocket' : 'Última observación disponible · conexión o actualización pendiente'}
+    <p className="areastatus" role="status">{example ? 'Datos de ejemplo · esquema ilustrativo' : !area ? 'Sin observación de área recibida' : fresh ? 'Observación recibida por WebSocket' : 'Última observación disponible · conexión o actualización pendiente'}
       {observation?.ts && <> · {observation.ts.replace('T', ' ').slice(0, 19)}</>}{observation?.camara && <> · {observation.camara}</>}</p>
     <div className="arealayout"><article className="areamap"><h2><Map size={19} aria-hidden="true"/> Zonas de la obra</h2>
       <p>Esquema de zonas. La posición de las tarjetas es ilustrativa. El color corresponde al índice del motor {example ? 'de ejemplo' : 'para la hora observada'}.</p>

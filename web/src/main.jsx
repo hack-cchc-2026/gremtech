@@ -8,13 +8,14 @@ import PanelPrevencionista, { consentState, StateBadge } from './PanelPrevencion
 import { AlertReview, useAlertReviews } from './AlertReview';
 import CensoredCamera from './CensoredCamera';
 import RiskDelayChart from './RiskDelayChart';
-import { api, useBackend } from './backend';
+import { api, apiRaw, useBackend } from './backend';
 import { useEscenas } from './escenas';
 import { InfoHelp } from './UiHelp';
 import ObraDesdeArriba from './ObraDesdeArriba';
 import MobileMenu from './MobileMenu';
 import PanelAgentes from './PanelAgentes';
 import PanelEpp from './PanelEpp';
+import EmpresaGate, { EmpresaSelector } from './EmpresaGate';
 import './ux-claridad.css';
 import './style.css';
 import './portada.css';
@@ -41,7 +42,7 @@ const fmt = n => Number(n || 0).toLocaleString('es-CL', { maximumFractionDigits:
 const pct = n => fmt(n * 100) + '%';
 const level = n => n >= 3 ? 'high' : n >= 1.5 ? 'medium' : 'low';
 
-function App() {
+function App({ empresa, empresas, onChangeEmpresa, legacy }) {
   const [page, setPage] = useState('welcome');
   const backend = useBackend(page !== 'welcome');
   const [zone, setZone] = useState('Z-B');
@@ -52,7 +53,7 @@ function App() {
   const [notice, setNotice] = useState('');
   const [voice, setVoice] = useState(false);
   const [ack, setAck] = useState('');
-  const plan = backend.plan || planExample;
+  const plan = backend.plan || (empresa ? { obra: { nombre: 'Obra pendiente' }, zonas: [] } : planExample);
   const obra = plan.obra?.nombre || 'Obra activa';
   const reviews = useAlertReviews(obra, plan.obra?.fecha);
   const zones = plan.zonas || [];
@@ -61,6 +62,17 @@ function App() {
   const connected = backend.status === 'WebSocket conectado';
   const escenasVivo = useEscenas(connected && page === 'live', undefined, backend.alerts);
   const go = id => { setPage(id); setNotice(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  async function downloadQr(id) {
+    await run(async () => {
+      const response = await apiRaw('/trabajadores/' + encodeURIComponent(id) + '/qr');
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = 'qr-' + id.replace(/[^a-zA-Z0-9_-]/g, '_') + '.png';
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, 'QR descargado.');
+  }
   useEffect(() => {
     if (backend.instruction?.accion === 'inspeccionar' && backend.instruction?.id) {
       setPage('live'); setNotice(''); window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -109,7 +121,8 @@ function App() {
       {page === 'welcome' ? <section className="welcome"><div className="welcomeinner">
         <div className="welcomekicker"><HardHat size={17}/> Prevención en obra</div><h1>Acceso a la obra</h1>
         <p>Desde aquí puedes revisar riesgos, atender alertas y comparar acciones para la obra.</p>
-        <div className="companyline"><span>{backend.plan ? 'Obra del prototipo' : 'Obra de ejemplo · plan de referencia'}</span><strong>{obra}</strong></div>
+        <div className="companyline"><span>{backend.plan ? 'Obra del prototipo' : empresa ? 'Esperando plan de la empresa' : 'Obra de ejemplo · plan de referencia'}</span><strong>{obra}</strong></div>
+        {!legacy && <EmpresaSelector empresas={empresas} empresa={empresa} onChange={onChangeEmpresa}/>}
         <button className="enterwork" onClick={()=>go('home')}>Entrar a la obra <ChevronRight size={19}/></button>
         <div className="entryactions" aria-label="Accesos a la aplicación">
           <p>También puedes ir directamente a</p>
@@ -124,19 +137,22 @@ function App() {
           const Icon = pageIcons[id];
           return <button key={id} aria-current={page===id?'page':undefined} className={page===id?'current':''} onClick={()=>go(id)}><Icon size={17} aria-hidden="true"/>{label}</button>;
         })}</nav><MobileMenu pages={pages} icons={pageIcons} current={page} onNavigate={go}/></header>
+        {!legacy && <div className="empresabar"><EmpresaSelector empresas={empresas} empresa={empresa} onChange={onChangeEmpresa}/></div>}
+        {legacy && <div className="empresabar">Modo de obra única · API de empresas no disponible</div>}
         <div className="connectionbar" role="status" hidden={page==='home' && !backend.error}>{backend.status} · {obra}
           {backend.error && <strong> · {backend.error}</strong>}
         </div>
-        {!backend.plan && <p className="datasourcelabel">Plan de ejemplo · esperando plan del backend</p>}
+        {!backend.plan && <p className="datasourcelabel">{empresa ? 'Esperando plan de la empresa' : 'Plan de ejemplo · esperando plan del backend'}</p>}
         {notice && <p className="testnotice" role="status">{notice}</p>}
         {page === 'home' && <PanelPrevencionista cells={backend.cells} alerts={backend.alerts} go={go}
-          riskExample={backend.riskExample} planFallback={!backend.plan}
+          riskExample={backend.riskExample} planFallback={!backend.plan && !empresa} planPending={!backend.plan && Boolean(empresa)}
           obra={obra} zoneList={zones} connected={connected} recommendation={rec} workers={backend.workers}
           changes={backend.riskChanges} backendStatus={backend.status} backendError={backend.error} fecha={plan.obra?.fecha} reviews={reviews}
           openRisk={(z,h)=>{setZone(z);setHour(h);go('risk');}}/>}
         {page !== 'home' && <section className="content">
           {page === 'area' && <ObraDesdeArriba area={backend.area} receivedAt={backend.areaReceivedAt}
-            cells={backend.cells} zones={zones} connected={connected} instruction={backend.instruction} onLive={() => go('live')}/>}
+            cells={backend.cells} zones={zones} connected={connected} instruction={backend.instruction}
+            allowFallbackExample={!empresa} onLive={() => go('live')}/>}
           {page === 'agents' && <PanelAgentes messages={backend.agentMessages} connected={connected} onArea={() => go('area')}/>}
           {page === 'risk' && <>
             <h1>Mapa de riesgo</h1><p className="intro">Esquema de zonas y riesgo por hora. Selecciona una celda para ver el detalle.</p>
@@ -171,7 +187,7 @@ function App() {
             </aside>}
             <div className="grid2"><article><h2><Camera size={20}/> Cámara</h2><CensoredCamera/></article>
               <article><h2><AlertTriangle size={20}/> Alertas</h2>
-                <button className="primary" onClick={sendObservation}>Enviar observación de ejemplo</button>
+                {!empresa && <button className="primary" onClick={sendObservation}>Enviar observación de ejemplo</button>}
                 {backend.alerts.map(a=><AlertReview key={a.id} alert={a} reviews={reviews} escenas={escenasVivo.escenas}/>)}
                 {!backend.alerts.length && <p>Sin alertas recibidas.</p>}
               </article></div>
@@ -199,7 +215,7 @@ function App() {
               <button className="primary">Registrar</button></form></article>
             {backend.workers.map(w=><article className="scenario" key={w.id}><div><strong>{w.alias}</strong><small>{w.id} · {roleLabels[w.rol] || w.rol}</small><StateBadge state={consentState(w)}/></div>
               <div className="actions"><button className="secondary" onClick={()=>consent(w)}>{w.consentimiento?'Revocar':'Registrar consentimiento de prueba'}</button>
-                <a href={'/api/trabajadores/'+encodeURIComponent(w.id)+'/qr'} target="_blank" rel="noreferrer">Ver QR</a></div>
+                <button className="secondary" type="button" onClick={() => downloadQr(w.id)}>Descargar QR</button></div>
             </article>)}
           </>}
           {page === 'mobile' && <>
@@ -239,6 +255,6 @@ function Raiz() {
         <p><a href="#">Volver a la app</a></p>
         <FalloDemo><React.Suspense fallback={<p>Cargando simulación…</p>}><SimulacionPeligro escena={escenaDemo}/></React.Suspense></FalloDemo>
       </div>
-    : <App/>;
+    : <EmpresaGate>{scope => <App key={scope.empresa || 'legacy'} {...scope}/>}</EmpresaGate>;
 }
 createRoot(document.getElementById('root')).render(<Raiz/>);

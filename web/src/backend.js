@@ -1,14 +1,26 @@
 import { riskChanges } from './riskData';
 import { appendAgentMessage } from './agentData';
+import { captureEmpresa, scopeIsCurrent, empresaHeaders, companySocketPath } from './empresaScope.js';
 import { useEffect, useState } from 'react';
 
-export async function api(path, options = {}) {
+export async function apiRaw(path, options = {}) {
+  const scope = captureEmpresa();
+  const signal = options.signal ? AbortSignal.any([scope.signal, options.signal]) : scope.signal;
   const response = await fetch('/api' + path, {
     ...options,
-    headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers }
+    signal,
+    headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers, ...empresaHeaders(scope.id) }
   });
+  if (!scopeIsCurrent(scope)) throw new Error('La empresa activa cambió.');
   if (!response.ok) throw new Error('API ' + response.status + ' · ' + path);
-  return response.json();
+  return response;
+}
+export async function api(path, options = {}) {
+  const scope = captureEmpresa();
+  const response = await apiRaw(path, options);
+  const data = await response.json();
+  if (!scopeIsCurrent(scope)) throw new Error('La empresa activa cambió.');
+  return data;
 }
 
 const empty = () => ({ cells: [], riskExample: null, alerts: [], workers: [], plan: null, recommendation: null, recommendations: [], instruction: null, riskChanges: [], area: null, areaReceivedAt: null, agentMessages: [], observation: null, observationReceivedAt: null });
@@ -35,9 +47,10 @@ export function useBackend(active) {
     }
     function connect() {
       if (disposed) return;
-      socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/obra?cliente=web');
+      socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + companySocketPath());
       socket.onopen = () => { if (!disposed) setStatus('WebSocket conectado'); load(); };
       socket.onmessage = event => {
+        if (disposed) return;
         try {
           const msg = JSON.parse(event.data);
           if (msg.tipo === 'alerta') setData(old => ({ ...old, alerts: [msg, ...old.alerts.filter(a => a.id !== msg.id)] }));

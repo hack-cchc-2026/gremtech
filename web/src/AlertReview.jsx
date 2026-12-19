@@ -4,6 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { VerSimulacion } from './SimulacionEscena';
 import { escenaDeAlerta, patchEscena } from './escenas';
 import ReporteHallazgo from './ReporteHallazgo';
+import { getEmpresaActual } from './empresaScope.js';
 
 function readReviews(key) {
   try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; }
@@ -11,7 +12,9 @@ function readReviews(key) {
 }
 
 export function useAlertReviews(obra, fecha) {
-  const key = 'gremtech:criterio:' + JSON.stringify([obra, fecha || 'sin-fecha']);
+  const empresa = getEmpresaActual();
+  const key = 'gremtech:criterio:' + JSON.stringify(empresa
+    ? [empresa, obra, fecha || 'sin-fecha'] : [obra, fecha || 'sin-fecha']);
   const [stored, setStored] = useState(() => ({ key, values: readReviews(key) }));
   const [persistent, setPersistent] = useState(true);
   useEffect(() => {

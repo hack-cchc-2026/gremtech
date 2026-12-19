@@ -3,13 +3,17 @@ import { Camera, RefreshCw } from 'lucide-react';
 import { JpegFrames } from './jpegFrames.js';
 import './censored-camera.css';
 import { streamOriginLabel } from './dataOrigin.js';
+import { cameraAllowed, empresaHeaders, getEmpresaActual } from './empresaScope.js';
 
 export default function CensoredCamera({ configured = __CENSORED_STREAM_CONFIGURED__, streamPath = '/camera-stream', label = 'Cámara censurada' }) {
+  const binding = streamPath === '/area-camera-stream' ? __AREA_CENSORED_EMPRESA__ : __CENSORED_EMPRESA__;
+  const allowed = cameraAllowed(getEmpresaActual(), binding);
+  const enabled = configured && allowed;
   const [attempt, retry] = useState(0);
   const [state, setState] = useState({ status: configured ? 'connecting' : 'unconfigured' });
 
   useEffect(() => {
-    if (!configured) return;
+    if (!enabled) return;
     const controller = new AbortController();
     let active = true, timer, frameUrl, lastPaint = 0, timedOut = false;
     function deadline() {
@@ -24,7 +28,7 @@ export default function CensoredCamera({ configured = __CENSORED_STREAM_CONFIGUR
     deadline();
     async function connect() {
       try {
-        const response = await fetch(streamPath, { signal: controller.signal, cache: 'no-store' });
+        const response = await fetch(streamPath, { signal: controller.signal, cache: 'no-store', headers: empresaHeaders() });
         if (!response.ok || !response.body || !/^multipart\/x-mixed-replace\b/i.test(response.headers.get('content-type') || '')) {
           throw new Error('La fuente no entregó una transmisión MJPEG válida.');
         }
@@ -62,7 +66,7 @@ export default function CensoredCamera({ configured = __CENSORED_STREAM_CONFIGUR
     }
     connect();
     return () => { active = false; clearTimeout(timer); controller.abort(); clearFrame(); };
-  }, [attempt, configured, streamPath]);
+  }, [attempt, enabled, streamPath]);
 
   const labels = {
     unconfigured: 'Sin configurar',
@@ -72,6 +76,9 @@ export default function CensoredCamera({ configured = __CENSORED_STREAM_CONFIGUR
     error: 'Error de conexión'
   };
   const kind = streamPath === '/area-camera-stream' ? __AREA_CENSORED_STREAM_KIND__ : __CENSORED_STREAM_KIND__;
+  if (configured && !allowed) return <section className="censoredcamera" aria-label={label}>
+    <p role="status">Video sin asociación a la empresa activa. Configura la fuente para esta empresa.</p>
+  </section>;
   return <section className="censoredcamera" aria-label={label}>
     <div className="camerastatus" role="status"><span data-status={state.status}>{labels[state.status]}</span></div>
     {configured && <p className="datasourcelabel">{streamOriginLabel(kind)}</p>}
