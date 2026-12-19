@@ -77,11 +77,16 @@ class Estado:
     """Lo que se recuerda entre cuadros: zona actual, trabajador de cada track y peligros por QR."""
 
     zona: str | None = None
+    zona_inicial: bool = False  # la zona viene de --zona y ningún QR ZONA:* la ha confirmado o cambiado
     trabajador_por_track: dict[int, str] = field(default_factory=dict)
     qr_visto: dict[int, float] = field(default_factory=dict)  # track -> última lectura de su TRAB (monotonic)
     track_visto: dict[int, float] = field(default_factory=dict)  # track -> última vez que se vio la persona
     peligros_qr: set[str] = field(default_factory=set)
     _bloque: tuple | None = None  # (zona, hora) a la que pertenecen los peligros por QR
+
+    def fijar_zona_inicial(self, zona: str) -> None:
+        """Zona de partida (--zona): vale hasta que se lea un QR ZONA:*, que después manda."""
+        self.zona, self.zona_inicial = zona, True
 
     def ver_tracks(self, tracks, t: float | None = None) -> None:
         """Registra los tracks presentes y olvida las asociaciones de los que no se ven hace más de 10 s."""
@@ -113,6 +118,7 @@ class Estado:
                 continue
             tipo, valor = tipo_valor
             if tipo == "zona":
+                self.zona_inicial = False
                 if valor != self.zona:
                     self.zona = valor
                     self.peligros_qr.clear()  # un PELIGRO:* vale para la zona y hora actual

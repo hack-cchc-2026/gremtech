@@ -58,8 +58,12 @@ class Censor:
             return False
         return t - qr_visto.get(track, float("-inf")) <= self.vigencia_qr_s
 
-    def decidir(self, detecciones, trabajador_por_track, qr_visto, vigentes, t, mascaras=None) -> Decision:
-        """`mascaras`: lista de `segmentacion.Mascara`, o None para censurar por recuadro."""
+    def decidir(self, detecciones, trabajador_por_track, qr_visto, vigentes, t, mascaras=None, contar_huerfanas: bool = True) -> Decision:
+        """`mascaras`: lista de `segmentacion.Mascara`, o None para censurar por recuadro.
+
+        `contar_huerfanas=False` cuando las máscaras son de un cuadro anterior: las huérfanas
+        se pixelan igual (por si había alguien ahí), pero no se suman a `censuradas`.
+        """
         d = Decision()
         presentes = set()
         personas = [x for x in detecciones if x.clase == "person"]
@@ -86,7 +90,8 @@ class Censor:
             if id(m) not in usadas:
                 h, w = m.recorte.shape
                 d.siluetas.append((m, (m.x, m.y, m.x + w, m.y + h)))
-                d.censuradas += 1
+                if contar_huerfanas:
+                    d.censuradas += 1
 
         for clave, (caja, visto) in list(self._ultimas.items()):
             if clave in presentes:
