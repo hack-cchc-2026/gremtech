@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -33,6 +34,15 @@ public class AlertaDispatchService {
     private final ObraWebSocketHandler obraWebSocketHandler;
     private final ObjectMapper objectMapper;
     private final long cooldownSegundos;
+    private final long cooldownPersonaSegundos;
+
+    /**
+     * Condiciones de una persona que siguen ciertas mientras está a la vista. El seguimiento le cambia
+     * el número (track) a la misma persona cada pocos segundos, así que para estas la clave no usa el
+     * track sino el trabajador (si tiene QR) o solo la zona, con una espera más larga.
+     */
+    static final Set<String> CODIGOS_DE_PERSONA = Set.of(
+            "SIN_CASCO", "SIN_CHALECO", "PERSONA_NO_IDENTIFICADA", "SIN_CONSENTIMIENTO", "CERCA_DE_PELIGRO");
 
     private final AtomicLong alertaSecuencia = new AtomicLong(0);
     private final Object idLock = new Object();
@@ -42,12 +52,14 @@ public class AlertaDispatchService {
             AlertaRepository alertaRepository,
             ObraWebSocketHandler obraWebSocketHandler,
             ObjectMapper objectMapper,
-            @Value("${gremtech.alertas.cooldown-segundos:30}") long cooldownSegundos
+            @Value("${gremtech.alertas.cooldown-segundos:30}") long cooldownSegundos,
+            @Value("${gremtech.alertas.cooldown-persona-segundos:300}") long cooldownPersonaSegundos
     ) {
         this.alertaRepository = alertaRepository;
         this.obraWebSocketHandler = obraWebSocketHandler;
         this.objectMapper = objectMapper;
         this.cooldownSegundos = cooldownSegundos;
+        this.cooldownPersonaSegundos = cooldownPersonaSegundos;
     }
 
     @PostConstruct
@@ -168,7 +180,7 @@ public class AlertaDispatchService {
             String escenaId
     ) {
         OffsetDateTime tsEfectivo = ts != null ? ts : OffsetDateTime.now(ContratoConstantes.ZONA_CHILE);
-        if (enCooldown(zona, codigo, track, tsEfectivo)) {
+        if (enCooldown(zona, codigo, track, trabajador, tsEfectivo)) {
             return Optional.empty();
         }
 
@@ -201,16 +213,24 @@ public class AlertaDispatchService {
         return Optional.of(wsPayload);
     }
 
-    private boolean enCooldown(String zona, String codigo, Integer track, OffsetDateTime ts) {
-        if (cooldownSegundos <= 0) {
+    private boolean enCooldown(String zona, String codigo, Integer track, String trabajador, OffsetDateTime ts) {
+        boolean dePersona = CODIGOS_DE_PERSONA.contains(codigo);
+        long espera = dePersona ? cooldownPersonaSegundos : cooldownSegundos;
+        if (espera <= 0) {
             return false;
         }
-        String key = zona + "|" + codigo + "|" + (track != null ? track : "zona");
+        String quien;
+        if (dePersona) {
+            quien = trabajador != null && !trabajador.isBlank() ? trabajador.trim() : "zona";
+        } else {
+            quien = track != null ? String.valueOf(track) : "zona";
+        }
+        String key = zona + "|" + codigo + "|" + quien;
         AtomicBoolean bloqueada = new AtomicBoolean(false);
         cooldownCache.compute(key, (k, anterior) -> {
             if (anterior != null) {
                 long diff = Duration.between(anterior, ts).getSeconds();
-                if (diff >= 0 && diff < cooldownSegundos) {
+                if (diff >= 0 && diff < espera) {
                     bloqueada.set(true);
                     return anterior;
                 }

@@ -77,6 +77,43 @@ class EventoControllerValidationTest {
     }
 
     @Test
+    void alertaDePersona_noSeRepitePorCambioDeTrackDentroDeCincoMinutos() throws Exception {
+        // El seguimiento le cambia el número a la misma persona: SIN_CASCO no debe repetirse por eso.
+        mockMvc.perform(post("/api/eventos").contentType(MediaType.APPLICATION_JSON)
+                        .content(eventoSinCasco("2026-12-19T14:10:00.000-03:00", 501)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.alertas[*].codigo", hasItem("SIN_CASCO")));
+
+        mockMvc.perform(post("/api/eventos").contentType(MediaType.APPLICATION_JSON)
+                        .content(eventoSinCasco("2026-12-19T14:10:40.000-03:00", 502)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.alertas[*].codigo", not(hasItem("SIN_CASCO"))));
+
+        mockMvc.perform(post("/api/eventos").contentType(MediaType.APPLICATION_JSON)
+                        .content(eventoSinCasco("2026-12-19T14:16:00.000-03:00", 503)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.alertas[*].codigo", hasItem("SIN_CASCO")));
+    }
+
+    private static String eventoSinCasco(String ts, int track) {
+        return """
+                {
+                  "tipo": "observacion",
+                  "ts": "%s",
+                  "camara": "cam-01",
+                  "fuente": "webcam",
+                  "zona": "Z-D",
+                  "fps": 8.0,
+                  "personas": [
+                    {"track": %d, "trabajador": null, "rol": null, "consentimiento": false,
+                     "casco": false, "color_casco": null, "chaleco": true, "cerca_de": []}
+                  ],
+                  "peligros": []
+                }
+                """.formatted(ts, track);
+    }
+
+    @Test
     void postEventoNocturno_esAceptadoPorDefectoCuandoSoloHorarioJornadaEsFalse() throws Exception {
         String payload = """
                 {

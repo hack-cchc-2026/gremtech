@@ -120,7 +120,7 @@ Para pruebas fuera de la jornada (18:00 a 07:59), el backend soporta opcionalmen
 
 Una `alerta` puede traer `escena_id` (v1.3, opcional): la escena que la originó, para abrir la simulación desde ella.
 
-Códigos de alerta: `PELIGRO_EN_PASO` (v1.3: `media`; silla o escalera en una zona sin que haya una persona cerca, la crea el backend al recibir una escena y lleva `escena_id`), `PERSONA_NO_IDENTIFICADA`, `SIN_CONSENTIMIENTO`, `SIN_CASCO`, `SIN_CHALECO`, `CERCA_DE_PELIGRO`, `ZONA_SOBRE_CAPACIDAD`, `ZONA_RESTRINGIDA`, `MATERIAL_DESORDENADO`, `RIESGO_ALTO_PROXIMA_HORA`, `ZONA_SIN_REVISAR`. Severidad: `baja`, `media`, `alta`. Como máximo una alerta por persona cada 30 s.
+Códigos de alerta: `PELIGRO_EN_PASO` (v1.3: `media`; silla o escalera en una zona sin que haya una persona cerca, la crea el backend al recibir una escena y lleva `escena_id`), `PERSONA_NO_IDENTIFICADA`, `SIN_CONSENTIMIENTO`, `SIN_CASCO`, `SIN_CHALECO`, `CERCA_DE_PELIGRO`, `ZONA_SOBRE_CAPACIDAD`, `ZONA_RESTRINGIDA`, `MATERIAL_DESORDENADO`, `RIESGO_ALTO_PROXIMA_HORA`, `ZONA_SIN_REVISAR`. Severidad: `baja`, `media`, `alta`. Repetición: `SIN_CASCO`, `SIN_CHALECO`, `PERSONA_NO_IDENTIFICADA`, `SIN_CONSENTIMIENTO` y `CERCA_DE_PELIGRO` como máximo una vez cada 5 min por zona y trabajador (o por zona si no hay QR), sin importar el `track`, que cambia cuando la detección pierde a la persona (`ALERTAS_COOLDOWN_PERSONA_SEGUNDOS`, 300 por defecto). Las demás, una cada 30 s por zona, código y `track`.
 
 Distinción de privacidad (fail-closed):
 - `PERSONA_NO_IDENTIFICADA` (`alta`): persona sin QR o con QR no registrado en BD. **Sí** cuenta en `no_identificadas` del motor.

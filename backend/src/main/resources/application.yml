@@ -34,6 +34,8 @@ gremtech:
   docs-dir: ${DOCS_DIR:../docs}
   alertas:
     cooldown-segundos: 30
+    # Sin casco, sin chaleco, sin QR, sin consentimiento y cerca de peligro: por trabajador (o zona), no por track.
+    cooldown-persona-segundos: ${ALERTAS_COOLDOWN_PERSONA_SEGUNDOS:300}
   eventos:
     solo-horario-jornada: false
     hora-simulada: ${EVENTOS_HORA_SIMULADA:}
