@@ -2,6 +2,7 @@ package cl.gremtech.backend.riesgo;
 
 import cl.gremtech.backend.clima.ClimaService;
 import cl.gremtech.backend.common.ContratoConstantes;
+import cl.gremtech.backend.common.MotorNoDisponibleException;
 import cl.gremtech.backend.evento.ObservacionEntity;
 import cl.gremtech.backend.evento.ObservacionRepository;
 import cl.gremtech.backend.plan.PlanActivoStore;
@@ -138,6 +139,66 @@ public class MotorClient {
         }
 
         return leerEjemploJson("simular_respuesta.json");
+    }
+
+    /**
+     * Igual que {@link #simular} pero sin respaldo: si el motor no responde, o respondió un ejemplo,
+     * lanza {@link MotorNoDisponibleException}. Para pantallas que muestran cifras (impacto de una escena).
+     */
+    public Map<String, Object> simularEstricto(
+            Map<String, Object> plan,
+            List<Map<String, Object>> observado,
+            String fecha
+    ) {
+        if (plan == null || plan.isEmpty()) {
+            throw new MotorNoDisponibleException("No hay plan activo: el motor no puede simular");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("plan", plan);
+        payload.put("observado", observado == null ? List.of() : observado);
+        payload.put("clima", climaService.obtenerClimaParaMotor(fecha));
+        payload.put("n_sim", SIMULAR_N_SIM);
+        payload.put("semilla", SEMILLA_DEFAULT);
+
+        Map<String, Object> respuesta = llamarMotor("/simular", payload);
+        if (Boolean.TRUE.equals(respuesta.get("es_ejemplo"))) {
+            throw new MotorNoDisponibleException("El motor respondió un ejemplo, no una simulación real");
+        }
+        return respuesta;
+    }
+
+    /** `GET /fuentes` del motor, sin respaldo: el valor y el tipo (`criterio` o con fuente) de cada parámetro. */
+    public Map<String, Object> obtenerFuentesEstricto() {
+        try {
+            String json = restClient.get().uri("/fuentes").retrieve().body(String.class);
+            if (json == null || json.isBlank()) {
+                throw new MotorNoDisponibleException("El motor respondió /fuentes vacío");
+            }
+            return objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
+        } catch (MotorNoDisponibleException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new MotorNoDisponibleException("No se pudo consultar /fuentes del motor: " + ex.getMessage(), ex);
+        }
+    }
+
+    private Map<String, Object> llamarMotor(String ruta, Map<String, Object> payload) {
+        try {
+            String responseJson = restClient.post()
+                    .uri(ruta)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(objectMapper.writeValueAsString(payload))
+                    .retrieve()
+                    .body(String.class);
+            if (responseJson == null || responseJson.isBlank()) {
+                throw new MotorNoDisponibleException("El motor respondió " + ruta + " vacío");
+            }
+            return objectMapper.readValue(responseJson, new TypeReference<Map<String, Object>>() {});
+        } catch (MotorNoDisponibleException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new MotorNoDisponibleException("No se pudo conectar al motor " + ruta + ": " + ex.getMessage(), ex);
+        }
     }
 
     public Map<String, Object> optimizar(

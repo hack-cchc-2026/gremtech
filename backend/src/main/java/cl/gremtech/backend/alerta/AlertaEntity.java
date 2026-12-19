@@ -36,6 +36,8 @@ public class AlertaEntity {
 
     private String motivoFalsoPositivo;
 
+    private String escenaId;
+
     private OffsetDateTime ts;
 
     public AlertaEntity() {
@@ -127,6 +129,14 @@ public class AlertaEntity {
 
     public void setMotivoFalsoPositivo(String motivoFalsoPositivo) {
         this.motivoFalsoPositivo = motivoFalsoPositivo;
+    }
+
+    public String getEscenaId() {
+        return escenaId;
+    }
+
+    public void setEscenaId(String escenaId) {
+        this.escenaId = escenaId;
     }
 
     public OffsetDateTime getTs() {

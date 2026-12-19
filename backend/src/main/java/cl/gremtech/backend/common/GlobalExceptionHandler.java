@@ -53,6 +53,12 @@ public class GlobalExceptionHandler {
                 .body(ApiErrorResponse.of("CONFLICTO", ex.getMessage(), ex.getErrores()));
     }
 
+    @ExceptionHandler(MotorNoDisponibleException.class)
+    public ResponseEntity<ApiErrorResponse> handleMotorNoDisponible(MotorNoDisponibleException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(ApiErrorResponse.of("MOTOR_NO_DISPONIBLE", ex.getMessage(), List.of()));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiErrorResponse> handleIllegalArgument(IllegalArgumentException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)

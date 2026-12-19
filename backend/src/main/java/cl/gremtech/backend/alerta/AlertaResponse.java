@@ -17,6 +17,7 @@ public record AlertaResponse(
         List<String> destinatarios,
         @JsonProperty("falso_positivo") boolean falsoPositivo,
         @JsonProperty("motivo_falso_positivo") String motivoFalsoPositivo,
+        @JsonProperty("escena_id") String escenaId,
         String ts
 ) {
 }

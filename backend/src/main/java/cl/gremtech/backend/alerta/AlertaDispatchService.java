@@ -1,6 +1,7 @@
 package cl.gremtech.backend.alerta;
 
 import cl.gremtech.backend.common.ContratoConstantes;
+import cl.gremtech.backend.common.RecursoNoEncontradoException;
 import cl.gremtech.backend.ws.ObraWebSocketHandler;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
@@ -116,6 +117,56 @@ public class AlertaDispatchService {
             List<String> destinatarios,
             OffsetDateTime ts
     ) {
+        return emitirInterno(codigo, zona, severidad, track, trabajador, rol, mensaje, destinatarios, ts, null);
+    }
+
+    /**
+     * Alerta PELIGRO_EN_PASO que nace de una escena (contrato v1.3). Lleva `escena_id` para abrir la simulación.
+     * Respeta el mismo cooldown por zona y código que las demás alertas: si está en cooldown devuelve vacío.
+     */
+    public Optional<Map<String, Object>> emitirAlertaDeEscena(
+            String zona,
+            String escenaId,
+            String mensaje,
+            OffsetDateTime ts
+    ) {
+        return emitirInterno(
+                "PELIGRO_EN_PASO",
+                zona,
+                "media",
+                null,
+                null,
+                null,
+                mensaje,
+                List.of("supervisor", "prevencionista"),
+                ts,
+                escenaId
+        );
+    }
+
+    /** Marca la alerta como falso positivo (lo usan `/api/alertas/{id}/falso-positivo` y `PATCH /api/escenas/{id}`). */
+    public AlertaEntity marcarFalsoPositivo(String id, String motivo) {
+        AlertaEntity entity = alertaRepository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Alerta no encontrada: " + id));
+        entity.setFalsoPositivo(true);
+        if (motivo != null && !motivo.isBlank()) {
+            entity.setMotivoFalsoPositivo(motivo.trim());
+        }
+        return alertaRepository.save(entity);
+    }
+
+    private Optional<Map<String, Object>> emitirInterno(
+            String codigo,
+            String zona,
+            String severidad,
+            Integer track,
+            String trabajador,
+            String rol,
+            String mensaje,
+            List<String> destinatarios,
+            OffsetDateTime ts,
+            String escenaId
+    ) {
         OffsetDateTime tsEfectivo = ts != null ? ts : OffsetDateTime.now(ContratoConstantes.ZONA_CHILE);
         if (enCooldown(zona, codigo, track, tsEfectivo)) {
             return Optional.empty();
@@ -135,6 +186,7 @@ public class AlertaDispatchService {
         alerta.setMensaje(mensaje);
         alerta.setDestinatariosJson(toJson(destinatariosEfectivos));
         alerta.setFalsoPositivo(false);
+        alerta.setEscenaId(escenaId);
         alerta.setTs(tsEfectivo);
 
         AlertaEntity guardada;
@@ -195,6 +247,9 @@ public class AlertaDispatchService {
         }
         map.put("mensaje", alerta.getMensaje());
         map.put("destinatarios", destinatarios);
+        if (alerta.getEscenaId() != null && !alerta.getEscenaId().isBlank()) {
+            map.put("escena_id", alerta.getEscenaId());
+        }
         map.put("ts", ContratoConstantes.formatIso(alerta.getTs()));
         return map;
     }

@@ -1,7 +1,6 @@
 package cl.gremtech.backend.alerta;
 
 import cl.gremtech.backend.common.ContratoConstantes;
-import cl.gremtech.backend.common.RecursoNoEncontradoException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -24,10 +23,16 @@ public class AlertaController {
     private static final Logger log = LoggerFactory.getLogger(AlertaController.class);
 
     private final AlertaRepository alertaRepository;
+    private final AlertaDispatchService alertaDispatchService;
     private final ObjectMapper objectMapper;
 
-    public AlertaController(AlertaRepository alertaRepository, ObjectMapper objectMapper) {
+    public AlertaController(
+            AlertaRepository alertaRepository,
+            AlertaDispatchService alertaDispatchService,
+            ObjectMapper objectMapper
+    ) {
         this.alertaRepository = alertaRepository;
+        this.alertaDispatchService = alertaDispatchService;
         this.objectMapper = objectMapper;
     }
 
@@ -50,15 +55,7 @@ public class AlertaController {
             @PathVariable String id,
             @RequestBody(required = false) FalsoPositivoRequest request
     ) {
-        AlertaEntity entity = alertaRepository.findById(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Alerta no encontrada: " + id));
-
-        entity.setFalsoPositivo(true);
-        if (request != null && request.motivo() != null && !request.motivo().isBlank()) {
-            entity.setMotivoFalsoPositivo(request.motivo().trim());
-        }
-
-        AlertaEntity saved = alertaRepository.save(entity);
+        AlertaEntity saved = alertaDispatchService.marcarFalsoPositivo(id, request != null ? request.motivo() : null);
         return ResponseEntity.ok(toResponse(saved));
     }
 
@@ -76,6 +73,7 @@ public class AlertaController {
                 parseDestinatarios(entity.getDestinatariosJson()),
                 entity.isFalsoPositivo(),
                 entity.getMotivoFalsoPositivo(),
+                entity.getEscenaId(),
                 ContratoConstantes.formatIso(entity.getTs())
         );
     }

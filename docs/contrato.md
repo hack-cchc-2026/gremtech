@@ -206,13 +206,19 @@ Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragm
 
 | Ruta | Quién | Petición | Respuesta |
 |---|---|---|---|
-| `POST /api/escenas` | Visión | `escena.json` | `201` con `{id}` (`E-0001`, ...) y la alerta `PELIGRO_EN_PASO` enviada por WS |
-| `GET /api/escenas?fecha=&zona=&estado=` | App (prevencionista, supervisor) | — | Lista **sin imágenes**: `id`, `ts`, `zona`, `peligros[]`, `estado`, `alerta_id` |
-| `GET /api/escenas/{id}` | App | — | La escena completa, con imágenes |
+| `POST /api/escenas` | Visión | `escena.json` | `201` con `{ok, id, zona, hora, alerta_id}` (`E-0001`, ...) y la alerta `PELIGRO_EN_PASO` enviada por WS. `alerta_id` es `null` si esa alerta cayó en el enfriamiento de 30 s (misma zona y código). `400 ERROR_VALIDACION` si falta o no existe la `zona`, si un `codigo` no es `silla` o `escalera`, o si una imagen no es base64 puro de un JPEG (`fondo_jpg`) o un PNG (`profundidad_png`) |
+| `GET /api/escenas?fecha=&zona=&estado=` | App (prevencionista, supervisor) | — | Lista **sin imágenes**: `id`, `ts`, `zona`, `hora`, `peligros[]`, `estado`, `alerta_id`, `es_ejemplo`. `fecha` es `AAAA-MM-DD`; un filtro inválido da `400` |
+| `GET /api/escenas/{id}` | App | — | La escena completa, con imágenes, `estado`, `motivo`, `alerta_id` e `ilustrativa: true`. `404` si no existe |
 | `PATCH /api/escenas/{id}` | Supervisor | `{estado, motivo}`; `estado`: `abierta`, `despejada`, `falso_positivo` | Escena actualizada; `falso_positivo` también marca la alerta |
 | `GET /api/escenas/{id}/impacto` | App | — | Riesgo de la celda (zona, hora) **con** el peligro y **sin** él: dos llamadas a `POST /simular` del motor, una con `peligros[]` en `observado` y otra sin. Lo escribe el motor, no la simulación |
 
-`impacto` trae `con`, `sin` (prob e índice de la celda), `reduccion_pct` y `factores_criterio[]`: el motor trata `silla` como `maquina_carga` (x2,5) y `escalera` como `altura` (x3,0), y ambos son `criterio` sin fuente; la pantalla debe decirlo.
+`impacto` trae `escena_id`, `zona`, `hora`, `peligros[]`, `con` y `sin` (de la celda: `personas`, `prob`, `ic95`, `prob_caida`, `prob_golpe`, `indice`), `reduccion_pct` (`(con - sin) / con`, sobre el `indice` de la celda: es la cifra que ve el supervisor y trae más resolución que `prob`, que el motor redondea a 6 decimales), `sin_efecto`, `lectura`, `factores_criterio[]`, `n_sim`, `semilla` y una `nota`. El motor trata `silla` como `maquina_carga` y `escalera` como `altura`; cada elemento de `factores_criterio[]` trae `codigo`, `factor`, `multiplicador`, `tipo`, `con_fuente` y `fuente`, leídos de `GET /fuentes` del motor (hoy x2,5 y x3,0, ambos `criterio` sin fuente): la pantalla debe decirlo según `tipo`.
+
+Cómo se arma: `con` fuerza los códigos de la escena en la fila `(zona, hora)` de `observado` y `sin` los quita; las demás filas van iguales, con el mismo plan y la misma semilla. Se defiende el riesgo relativo, no la probabilidad absoluta. Quitar el peligro puede no cambiar nada, y entonces `reduccion_pct` da 0 y `sin_efecto` dice por qué (`lectura` trae la frase para la pantalla): `sin_personas` (el motor no calcula riesgo sin gente en la celda), `colacion` (13:00, riesgo cero) o `factor_ya_en_plan` (el plan ya activa ese factor en la celda y el motor no lo suma dos veces; hoy pasa con `silla` y `escalera` en Z-B a las 10 y 11). Con efecto, `sin_efecto` es `null`.
+
+Errores de `impacto`: `502 MOTOR_NO_DISPONIBLE` si el motor no responde o contesta un ejemplo (`es_ejemplo: true`): no se usa el JSON de ejemplo como respaldo; `409` si la hora de la escena está fuera de la jornada (08:00 a 17:59), porque el motor no tiene celda; `404` si la escena no existe.
+
+`PATCH`: `estado` inválido da `400`. Marcar `falso_positivo` marca la alerta una sola vez (volver a `abierta` no la desmarca, igual que `/api/alertas/{id}/falso-positivo`).
 
 ## 5. Herramientas del agente
 
@@ -228,6 +234,6 @@ Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragm
 ## Lo que todavía no está fijo
 
 - Formato del video censurado de visión a la app.
-- v1.3: dónde guarda el backend las escenas (tabla con `bytea` o archivos), cuánto tiempo y si se exportan en el reporte; qué zonas cuentan como "de paso" (hoy cualquier zona con un peligro).
+- v1.3: decidido en el backend: tabla `escenas` con las imágenes en base64 como `TEXT` (sin `bytea` ni archivos) y retención de 24 h (`criterio`, configurable con `gremtech.escenas.retencion-horas`). Sigue abierto si se exportan en el reporte y qué zonas cuentan como "de paso" (hoy cualquier zona con un peligro).
 - Video de obra real para la segunda demo: solo con permiso de la obra y de quienes aparecen, o con licencia pública que lo permita.
 - Valores de la obra de ejemplo y de los factores: son provisionales hasta la mentoría.
