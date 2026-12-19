@@ -12,3 +12,18 @@ Webcam 2K por USB → YOLO-World + ByteTrack + lectura de QR → censura en el n
 - Mientras el backend no exista, imprime los eventos o envíalos a un archivo.
 
 Contrato completo: `docs/contrato.md`.
+
+## Cómo correrlo
+
+Con el venv de visión (Python 3.12, `vision/requirements.txt`):
+
+```powershell
+python vision/main.py --fuente 0 --mostrar               # webcam 0, ventana con recuadros (q o Esc para salir)
+python vision/main.py --fuente obra.mp4 --salida eventos.jsonl
+python -m unittest discover -s vision/tests              # pruebas, sin modelo ni cámara
+```
+
+- `--modelo`: por defecto `VISION_MODELO` o `raw_gremtech\modelos\yolov8s-worldv2.pt`. Los pesos de CLIP se toman de `weights\clip` junto al modelo.
+- Los eventos salen como JSONL por stdout (o a `--salida`); los mensajes de estado van a stderr.
+- Módulos: `captura.py`, `detector.py` (YOLO-World + ByteTrack), `qr.py`, `reglas.py` (casco, chaleco, `cerca_de`, QR) y `evento.py`.
+- Pendiente: `rol`, `consentimiento` y `color_casco` (van en null o false), censura, envío al backend y `ambiente`.
