@@ -284,8 +284,12 @@ def main(argv=None) -> int:
                 # `cuadro` ya está censurado (procesar lo pixeló en el mismo arreglo) y aún sin recuadros dibujados.
                 peligros_escena = escena.peligros_de(detecciones)
                 codigos = disparador.evaluar(proceso.estado.zona, [p["codigo"] for p in peligros_escena], time.monotonic())
-                if codigos:
-                    elegidos = [p for p in peligros_escena if p["codigo"] in codigos]
+                elegidos = [p for p in peligros_escena if p["codigo"] in codigos] if codigos else []
+                if codigos and not elegidos:
+                    # El disparador recuerda lo visto hace un momento, pero en este cuadro no está:
+                    # sin peligro la escena se rechaza (400). Se reintenta cuando vuelva a verse.
+                    disparador.cancelar(proceso.estado.zona, codigos)
+                elif codigos:
                     if capturador.pedir(cuadro, elegidos, proceso.estado.zona, captura.tipo):
                         log(f"escena pedida: {', '.join(codigos)} en {proceso.estado.zona}")
                     else:
