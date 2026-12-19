@@ -1,22 +1,19 @@
 package cl.gremtech.backend.evento;
 
-import cl.gremtech.backend.alerta.AlertaEntity;
-import cl.gremtech.backend.alerta.AlertaRepository;
+import cl.gremtech.backend.alerta.AlertaDispatchService;
 import cl.gremtech.backend.common.ContratoConstantes;
 import cl.gremtech.backend.plan.PlanActivoStore;
 import cl.gremtech.backend.restriccion.RestriccionEntity;
 import cl.gremtech.backend.restriccion.RestriccionRepository;
+import cl.gremtech.backend.riesgo.RiesgoRealtimeService;
 import cl.gremtech.backend.ws.ObraWebSocketHandler;
-import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -25,9 +22,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class EventoService {
@@ -36,39 +30,31 @@ public class EventoService {
 
     private final EventoValidator eventoValidator;
     private final ObservacionRepository observacionRepository;
-    private final AlertaRepository alertaRepository;
     private final RestriccionRepository restriccionRepository;
     private final PlanActivoStore planActivoStore;
     private final ObraWebSocketHandler obraWebSocketHandler;
     private final ObjectMapper objectMapper;
-    private final long cooldownSegundos;
-
-    private final AtomicLong alertaSecuencia = new AtomicLong(0);
-    private final ConcurrentHashMap<String, OffsetDateTime> cooldownCache = new ConcurrentHashMap<>();
+    private final AlertaDispatchService alertaDispatchService;
+    private final RiesgoRealtimeService riesgoRealtimeService;
 
     public EventoService(
             EventoValidator eventoValidator,
             ObservacionRepository observacionRepository,
-            AlertaRepository alertaRepository,
             RestriccionRepository restriccionRepository,
             PlanActivoStore planActivoStore,
             ObraWebSocketHandler obraWebSocketHandler,
             ObjectMapper objectMapper,
-            @Value("${gremtech.alertas.cooldown-segundos:30}") long cooldownSegundos
+            AlertaDispatchService alertaDispatchService,
+            RiesgoRealtimeService riesgoRealtimeService
     ) {
         this.eventoValidator = eventoValidator;
         this.observacionRepository = observacionRepository;
-        this.alertaRepository = alertaRepository;
         this.restriccionRepository = restriccionRepository;
         this.planActivoStore = planActivoStore;
         this.obraWebSocketHandler = obraWebSocketHandler;
         this.objectMapper = objectMapper;
-        this.cooldownSegundos = cooldownSegundos;
-    }
-
-    @PostConstruct
-    void initSecuencia() {
-        alertaSecuencia.set(alertaRepository.count());
+        this.alertaDispatchService = alertaDispatchService;
+        this.riesgoRealtimeService = riesgoRealtimeService;
     }
 
     public Map<String, Object> procesarEvento(EventoObservacionRequest request) {
@@ -126,6 +112,9 @@ public class EventoService {
 
         // Evaluacion de reglas de alerta
         List<Map<String, Object>> alertasGeneradas = evaluarYRegistrarAlertas(request, validado);
+
+        // Solicitar recalculo debounced de riesgo en tiempo real
+        riesgoRealtimeService.solicitarRecalculo(request.zona(), validado.hora(), validado.fecha(), "observacion");
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("ok", true);
@@ -188,7 +177,7 @@ public class EventoService {
         // 1. Reglas por persona
         for (EventoObservacionRequest.PersonaObservadaDto p : request.personas()) {
             if (Boolean.FALSE.equals(p.consentimiento())) {
-                emitirAlertaSiCorresponde(
+                alertaDispatchService.emitirAlertaSiCorresponde(
                         alertas,
                         "PERSONA_NO_IDENTIFICADA",
                         zona,
@@ -203,7 +192,7 @@ public class EventoService {
             }
 
             if (Boolean.FALSE.equals(p.casco())) {
-                emitirAlertaSiCorresponde(
+                alertaDispatchService.emitirAlertaSiCorresponde(
                         alertas,
                         "SIN_CASCO",
                         zona,
@@ -218,7 +207,7 @@ public class EventoService {
             }
 
             if (Boolean.FALSE.equals(p.chaleco())) {
-                emitirAlertaSiCorresponde(
+                alertaDispatchService.emitirAlertaSiCorresponde(
                         alertas,
                         "SIN_CHALECO",
                         zona,
@@ -234,7 +223,7 @@ public class EventoService {
 
             if (p.cercaDe() != null && !p.cercaDe().isEmpty()) {
                 String peligrosTexto = String.join(", ", p.cercaDe());
-                emitirAlertaSiCorresponde(
+                alertaDispatchService.emitirAlertaSiCorresponde(
                         alertas,
                         "CERCA_DE_PELIGRO",
                         zona,
@@ -265,7 +254,7 @@ public class EventoService {
                             : "restriccion vigente " + r.getId();
                     String mensaje = etiquetaRol + " en " + nombreZona + " con restriccion activa (" + motivo
                             + "): solo " + String.join(", ", rolesPermitidos);
-                    emitirAlertaSiCorresponde(
+                    alertaDispatchService.emitirAlertaSiCorresponde(
                             alertas,
                             "ZONA_RESTRINGIDA",
                             zona,
@@ -285,7 +274,7 @@ public class EventoService {
         // 3. Capacidad de zona
         int capacidad = planActivoStore.getCapacidadZona(zona);
         if (request.personas().size() > capacidad) {
-            emitirAlertaSiCorresponde(
+            alertaDispatchService.emitirAlertaSiCorresponde(
                     alertas,
                     "ZONA_SOBRE_CAPACIDAD",
                     zona,
@@ -305,7 +294,7 @@ public class EventoService {
                 .anyMatch(pel -> "material_desordenado".equals(pel.codigo())
                         || "PELIGRO:DESORDEN".equals(pel.codigo()));
         if (hayDesorden) {
-            emitirAlertaSiCorresponde(
+            alertaDispatchService.emitirAlertaSiCorresponde(
                     alertas,
                     "MATERIAL_DESORDENADO",
                     zona,
@@ -320,93 +309,6 @@ public class EventoService {
         }
 
         return alertas;
-    }
-
-    private void emitirAlertaSiCorresponde(
-            List<Map<String, Object>> destino,
-            String codigo,
-            String zona,
-            String severidad,
-            Integer track,
-            String trabajador,
-            String rol,
-            String mensaje,
-            List<String> destinatarios,
-            OffsetDateTime ts
-    ) {
-        if (enCooldown(zona, codigo, track, ts)) {
-            return;
-        }
-
-        String id = generarSiguienteAlertaId();
-        AlertaEntity alerta = new AlertaEntity();
-        alerta.setId(id);
-        alerta.setCodigo(codigo);
-        alerta.setZona(zona);
-        alerta.setSeveridad(severidad);
-        alerta.setTrack(track);
-        alerta.setTrabajador(trabajador != null && !trabajador.isBlank() ? trabajador : null);
-        alerta.setRol(rol != null && !rol.isBlank() ? rol : null);
-        alerta.setMensaje(mensaje);
-        alerta.setDestinatariosJson(toJson(destinatarios));
-        alerta.setFalsoPositivo(false);
-        alerta.setTs(ts);
-
-        alertaRepository.save(alerta);
-
-        Map<String, Object> wsPayload = buildWsAlertaPayload(alerta, destinatarios);
-        obraWebSocketHandler.broadcast(wsPayload);
-        destino.add(wsPayload);
-    }
-
-    private boolean enCooldown(String zona, String codigo, Integer track, OffsetDateTime ts) {
-        if (cooldownSegundos <= 0) {
-            return false;
-        }
-        String key = zona + "|" + codigo + "|" + (track != null ? track : "zona");
-        AtomicBoolean bloqueada = new AtomicBoolean(false);
-        cooldownCache.compute(key, (k, anterior) -> {
-            if (anterior != null) {
-                long diff = Duration.between(anterior, ts).getSeconds();
-                if (diff >= 0 && diff < cooldownSegundos) {
-                    bloqueada.set(true);
-                    return anterior;
-                }
-            }
-            return ts;
-        });
-        return bloqueada.get();
-    }
-
-    private String generarSiguienteAlertaId() {
-        String id;
-        do {
-            long num = alertaSecuencia.incrementAndGet();
-            id = String.format("A-%04d", num);
-        } while (alertaRepository.existsById(id));
-        return id;
-    }
-
-    private Map<String, Object> buildWsAlertaPayload(AlertaEntity alerta, List<String> destinatarios) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put("tipo", "alerta");
-        map.put("id", alerta.getId());
-        map.put("codigo", alerta.getCodigo());
-        map.put("zona", alerta.getZona());
-        map.put("severidad", alerta.getSeveridad());
-        if (alerta.getTrack() != null) {
-            map.put("track", alerta.getTrack());
-        }
-        if (alerta.getTrabajador() != null && !alerta.getTrabajador().isBlank()) {
-            map.put("trabajador", alerta.getTrabajador());
-        }
-        if (alerta.getRol() != null && !alerta.getRol().isBlank()) {
-            map.put("rol", alerta.getRol());
-        }
-        map.put("mensaje", alerta.getMensaje());
-        map.put("destinatarios", destinatarios);
-        map.put("ts", ContratoConstantes.formatIso(alerta.getTs()));
-        return map;
     }
 
     private Map<String, Object> buildObservacionPayload(EventoObservacionRequest req, EventoValidado validado) {

@@ -40,6 +40,14 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cambiar-en-local}
       MOTOR_URL: http://motor:8000
       DOCS_DIR: /app/docs
+      OPEN_METEO_ENABLED: ${OPEN_METEO_ENABLED:-true}
+      OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-https://api.open-meteo.com}
+      OPEN_METEO_LATITUD: "${OPEN_METEO_LATITUD:--33.4086}"
+      OPEN_METEO_LONGITUD: "${OPEN_METEO_LONGITUD:--70.5673}"
+      OPEN_METEO_TIMEZONE: ${OPEN_METEO_TIMEZONE:-America/Santiago}
+      CLIMA_CACHE_TTL_MINUTOS: ${CLIMA_CACHE_TTL_MINUTOS:-15}
+      RIESGO_DEBOUNCE_MS: ${RIESGO_DEBOUNCE_MS:-2000}
+      RIESGO_UMBRAL_INDICE_ALTO: ${RIESGO_UMBRAL_INDICE_ALTO:-8.0}
     depends_on:
       db:
         condition: service_healthy

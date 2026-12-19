@@ -1,0 +1,1830 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gremtech — Panel Supervisor WebSocket</title>
+  <style>
+    :root {
+      --bg: #060b14;
+      --surface: #0e1626;
+      --surface-2: #131e33;
+      --surface-3: #09101c;
+      --border: #22304a;
+      --border-strong: #33486b;
+      --text: #f1f5f9;
+      --text-dim: #94a3b8;
+      --text-muted: #64748b;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --green-border: rgba(34, 197, 94, 0.45);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.15);
+      --amber-border: rgba(245, 158, 11, 0.5);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.16);
+      --red-border: rgba(239, 68, 68, 0.55);
+      --cyan: #38bdf8;
+      --cyan-bg: rgba(56, 189, 248, 0.14);
+      --cyan-border: rgba(56, 189, 248, 0.45);
+      --violet: #a78bfa;
+      --violet-bg: rgba(167, 139, 250, 0.14);
+      --violet-border: rgba(167, 139, 250, 0.42);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+
+    body {
+      background-image:
+        radial-gradient(circle at 8% 0%, rgba(56, 189, 248, 0.08), transparent 36%),
+        radial-gradient(circle at 92% 0%, rgba(245, 158, 11, 0.06), transparent 34%);
+    }
+
+    .app {
+      max-width: 1920px;
+      margin: 0 auto;
+      padding: 14px 16px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Header */
+    .header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 240px;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0ea5e9, #22c55e);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 17px;
+      color: #04101c;
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .brand-sub {
+      color: var(--text-dim);
+      font-size: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .ws-url {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--cyan);
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 6px;
+      word-break: break-all;
+    }
+
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-3);
+      letter-spacing: 0.02em;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+    }
+
+    .status-pill.connected {
+      color: #86efac;
+      background: var(--green-bg);
+      border-color: var(--green-border);
+    }
+    .status-pill.connected .status-dot {
+      background: var(--green);
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25);
+    }
+
+    .status-pill.reconnecting {
+      color: #fcd34d;
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+    }
+    .status-pill.reconnecting .status-dot {
+      background: var(--amber);
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25);
+    }
+
+    .status-pill.disconnected {
+      color: #fca5a5;
+      background: var(--red-bg);
+      border-color: var(--red-border);
+    }
+
+    .rtt-badge {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .stat-card {
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+      font-weight: 600;
+    }
+
+    .stat-value {
+      font-family: var(--mono);
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-value.small {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-dim);
+      padding-top: 5px;
+      word-break: break-word;
+    }
+
+    /* Buttons & Inputs */
+    button, .btn-link {
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 7px 12px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s, transform 0.06s;
+      white-space: nowrap;
+    }
+
+    button:hover, .btn-link:hover {
+      background: #1b2a47;
+      border-color: #4a6592;
+    }
+
+    button:active, .btn-link:active {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #f8fafc;
+    }
+    .btn-primary:hover { background: #0369a1; }
+
+    .btn-success {
+      background: #15803d;
+      border-color: #22c55e;
+      color: #f8fafc;
+    }
+    .btn-success:hover { background: #166534; }
+
+    .btn-amber {
+      background: #b45309;
+      border-color: #f59e0b;
+      color: #fffbeb;
+    }
+    .btn-amber:hover { background: #92400e; }
+
+    .btn-danger-ghost {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      font-size: 12px;
+      padding: 4px 9px;
+    }
+    .btn-danger-ghost:hover {
+      background: rgba(239, 68, 68, 0.25);
+    }
+
+    .btn-link-movil {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: var(--cyan-border);
+      color: #7dd3fc;
+    }
+    .btn-link-movil:hover {
+      background: rgba(56, 189, 248, 0.24);
+    }
+
+    select, input[type="number"], input[type="text"] {
+      font-family: var(--sans);
+      font-size: 13px;
+      color: var(--text);
+      background: var(--surface-3);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      outline: none;
+    }
+
+    select:focus, input:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+    }
+
+    /* Top control grid: Clima + Pruebas rápidas */
+    .top-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+      gap: 14px;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .panel-header {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-body {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      border: 1px solid var(--border);
+      background: var(--surface-3);
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+
+    .badge-ok { color: #86efac; background: var(--green-bg); border-color: var(--green-border); }
+    .badge-warn { color: #fcd34d; background: var(--amber-bg); border-color: var(--amber-border); }
+    .badge-danger { color: #fca5a5; background: var(--red-bg); border-color: var(--red-border); }
+    .badge-info { color: #7dd3fc; background: var(--cyan-bg); border-color: var(--cyan-border); }
+    .badge-violet { color: #ddd6fe; background: var(--violet-bg); border-color: var(--violet-border); }
+
+    /* Clima */
+    .clima-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      font-size: 12px;
+      color: var(--text-dim);
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+    }
+
+    .clima-meta strong {
+      color: var(--text);
+      font-family: var(--mono);
+      font-weight: 700;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-3);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th, td {
+      padding: 6px 8px;
+      border-bottom: 1px solid rgba(34, 48, 74, 0.7);
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th {
+      background: var(--surface-2);
+      color: var(--text-dim);
+      font-weight: 700;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr.calor-28 { background: rgba(245, 158, 11, 0.12); }
+    tr.calor-30 { background: rgba(239, 68, 68, 0.15); }
+    tr.row-override td:first-child { box-shadow: inset 3px 0 0 var(--cyan); }
+    tr.row-changed { background: rgba(56, 189, 248, 0.07); }
+
+    .clima-form {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 8px;
+      padding-top: 2px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--text-dim);
+      font-weight: 600;
+    }
+
+    .field input[type="number"] {
+      width: 96px;
+    }
+
+    .field select {
+      min-width: 120px;
+    }
+
+    .feedback {
+      font-size: 12px;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-3);
+      color: var(--text-dim);
+      word-break: break-word;
+    }
+
+    .feedback.ok { color: #86efac; background: var(--green-bg); border-color: var(--green-border); }
+    .feedback.err { color: #fca5a5; background: var(--red-bg); border-color: var(--red-border); }
+    .feedback.info { color: #7dd3fc; background: var(--cyan-bg); border-color: var(--cyan-border); }
+
+    /* Acciones rápidas */
+    .quick-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    .quick-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .quick-buttons button {
+      justify-content: flex-start;
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+
+    .quick-note {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+
+    /* 4 Live Streams */
+    .streams-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (min-width: 1580px) {
+      .streams-grid {
+        grid-template-columns: minmax(270px, 1fr) minmax(420px, 1.55fr) minmax(270px, 1fr) minmax(250px, 0.95fr);
+      }
+    }
+
+    @media (max-width: 980px) {
+      .top-grid, .streams-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .stream-panel {
+      height: 540px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .stream-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      min-height: 0;
+    }
+
+    .stream-empty {
+      color: var(--text-muted);
+      font-size: 13px;
+      text-align: center;
+      padding: 36px 14px;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .card {
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .card.sev-alta { border-left-color: var(--red); background: rgba(239, 68, 68, 0.08); }
+    .card.sev-media { border-left-color: var(--amber); background: rgba(245, 158, 11, 0.08); }
+    .card.sev-baja { border-left-color: var(--green); background: rgba(34, 197, 94, 0.07); }
+    .card.type-riesgo { border-left-color: var(--cyan); }
+    .card.type-instruccion { border-left-color: #0ea5e9; background: rgba(14, 165, 233, 0.08); }
+    .card.type-observacion { border-left-color: var(--violet); }
+    .card.falso-positivo { opacity: 0.62; border-left-color: var(--text-muted); }
+
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .card-title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .mono {
+      font-family: var(--mono);
+    }
+
+    .ts {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .card-msg {
+      font-size: 13px;
+      color: var(--text);
+      line-height: 1.4;
+      word-break: break-word;
+    }
+
+    .card-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      font-size: 11.5px;
+      color: var(--text-dim);
+      word-break: break-word;
+    }
+
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 3px;
+    }
+
+    .delta-pos { color: #f87171; font-weight: 700; }
+    .delta-neg { color: #4ade80; font-weight: 700; }
+    .delta-zero { color: var(--text-muted); }
+
+    .aportes-cell {
+      max-width: 210px;
+      white-space: normal;
+      line-height: 1.3;
+      color: var(--text-dim);
+      font-size: 11px;
+    }
+
+    .count-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- HEADER -->
+    <header class="header">
+      <div class="header-top">
+        <div class="brand">
+          <div class="brand-mark">GT</div>
+          <div>
+            <h1>Gremtech — Panel WebSocket de Obra (Supervisor)</h1>
+            <div class="brand-sub">
+              <span>Cliente: <strong style="color:#f1f5f9">web / supervisor</strong></span>
+              <span class="ws-url" id="wsUrlText">—</span>
+            </div>
+          </div>
+        </div>
+        <div class="header-controls">
+          <span class="status-pill disconnected" id="wsStatusPill">
+            <span class="status-dot"></span>
+            <span id="wsStatusText">Desconectado</span>
+          </span>
+          <span class="rtt-badge" id="rttText">RTT: — ms</span>
+          <button id="btnReconnect" type="button">Reconectar</button>
+          <button id="btnSync" type="button" class="btn-primary">Sync</button>
+          <button id="btnClearLogs" type="button">Limpiar logs</button>
+          <a class="btn-link btn-link-movil" href="/ws-movil.html">Abrir cliente móvil →</a>
+        </div>
+      </div>
+
+      <div class="stats-bar">
+        <div class="stat-card">
+          <span class="stat-label">Sesiones activas</span>
+          <span class="stat-value" id="statSesiones">—</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Clientes Web</span>
+          <span class="stat-value" id="statWeb">—</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Clientes Móvil</span>
+          <span class="stat-value" id="statMovil">—</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Broadcasts totales</span>
+          <span class="stat-value" id="statBroadcasts">—</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Otros / Último riesgo</span>
+          <span class="stat-value small" id="statExtra">—</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Mensajes por tipo (API)</span>
+          <span class="stat-value small" id="statTipos">—</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- CLIMA + ACCIONES RÁPIDAS -->
+    <section class="top-grid">
+      <!-- Clima Open-Meteo -->
+      <article class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Clima Open-Meteo (Las Condes)</h2>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge" id="climaAlertaBadge">alerta_calor: —</span>
+            <span class="badge badge-info" id="climaOverrideBadge" style="display:none;">Override manual activo</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="clima-meta" id="climaMeta">
+            <span>Fuente: <strong id="climaFuente">—</strong></span>
+            <span>Ubicación: <strong id="climaUbicacion">—</strong></span>
+            <span>Fecha pronóstico: <strong id="climaFecha">—</strong></span>
+            <span>TGBH máx: <strong id="climaTgbhMax">—</strong></span>
+            <span>Actualizado: <strong id="climaActualizado">—</strong></span>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Hora</th>
+                  <th>Temp (°C)</th>
+                  <th>Humedad (%)</th>
+                  <th>TGBH (°C)</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody id="climaTableBody">
+                <tr><td colspan="5" style="color:#64748b;text-align:center;padding:12px;">Cargando pronóstico...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <form class="clima-form" id="climaForm">
+            <label class="field">
+              Temperatura (°C)
+              <input id="climaTemp" type="number" step="0.1" min="-20" max="60" value="34" required>
+            </label>
+            <label class="field">
+              Humedad (%)
+              <input id="climaHum" type="number" step="1" min="0" max="100" value="45" required>
+            </label>
+            <label class="field">
+              Hora override
+              <select id="climaHora">
+                <option value="">Todas (global)</option>
+                <option value="8">08:00</option>
+                <option value="9">09:00</option>
+                <option value="10">10:00</option>
+                <option value="11">11:00</option>
+                <option value="12">12:00</option>
+                <option value="13">13:00</option>
+                <option value="14">14:00</option>
+                <option value="15">15:00</option>
+                <option value="16">16:00</option>
+                <option value="17">17:00</option>
+              </select>
+            </label>
+            <button type="submit" class="btn-amber" id="btnClimaManual">Aplicar manual</button>
+            <button type="button" id="btnClimaLimpiar">Limpiar manual</button>
+            <button type="button" class="btn-primary" id="btnClimaRefrescar">Refrescar Open-Meteo</button>
+          </form>
+
+          <div class="feedback" id="climaFeedback">Listo para consultar /api/clima.</div>
+        </div>
+      </article>
+
+      <!-- Acciones de Prueba Rápida -->
+      <article class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Acciones de Prueba Rápida</h2>
+          <span class="quick-note">Fecha demo: 2026-12-19 (-03:00)</span>
+        </div>
+        <div class="panel-body">
+          <div class="quick-row">
+            <label class="field">
+              Zona
+              <select id="testZona">
+                <option value="Z-A">Z-A</option>
+                <option value="Z-B" selected>Z-B</option>
+                <option value="Z-C">Z-C</option>
+                <option value="Z-D">Z-D</option>
+              </select>
+            </label>
+            <label class="field">
+              Hora
+              <select id="testHora">
+                <option value="8">08:00</option>
+                <option value="9">09:00</option>
+                <option value="10">10:00</option>
+                <option value="11" selected>11:00</option>
+                <option value="12">12:00</option>
+                <option value="13">13:00</option>
+                <option value="14">14:00</option>
+                <option value="15">15:00</option>
+                <option value="16">16:00</option>
+                <option value="17">17:00</option>
+              </select>
+            </label>
+            <div class="quick-note" id="nextTrackHint">Track único: auto</div>
+          </div>
+
+          <div class="quick-buttons">
+            <button type="button" class="btn-amber" id="btnEnviarObs">
+              Enviar observación de prueba (POST /api/eventos)
+            </button>
+            <button type="button" class="btn-success" id="btnCrearAprobarRec">
+              Crear y aprobar recomendación
+            </button>
+            <button type="button" class="btn-primary" id="btnConsultarRiesgo">
+              Consultar riesgo vigente (GET /api/riesgo?fecha=2026-12-19)
+            </button>
+          </div>
+
+          <div class="feedback" id="actionFeedback">Sin acciones ejecutadas aún.</div>
+        </div>
+      </article>
+    </section>
+
+    <!-- 4 PANELES EN VIVO -->
+    <section class="streams-grid">
+      <!-- 1. Alertas -->
+      <article class="panel stream-panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Alertas <span class="badge badge-danger">alerta</span></h2>
+          <span class="count-pill" id="countAlertas">0</span>
+        </div>
+        <div class="stream-list" id="listAlertas">
+          <div class="stream-empty">Esperando alertas por WebSocket...</div>
+        </div>
+      </article>
+
+      <!-- 2. Riesgo en tiempo real -->
+      <article class="panel stream-panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Riesgo en tiempo real <span class="badge badge-info">riesgo</span></h2>
+          <span class="count-pill" id="countRiesgo">0</span>
+        </div>
+        <div class="stream-list" id="listRiesgo">
+          <div class="stream-empty">Esperando actualizaciones de riesgo (o pulsa Sync / Consultar riesgo)...</div>
+        </div>
+      </article>
+
+      <!-- 3. Instrucciones -->
+      <article class="panel stream-panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Instrucciones <span class="badge badge-info">instruccion</span></h2>
+          <span class="count-pill" id="countInstrucciones">0</span>
+        </div>
+        <div class="stream-list" id="listInstrucciones">
+          <div class="stream-empty">Esperando instrucciones aprobadas...</div>
+        </div>
+      </article>
+
+      <!-- 4. Observaciones -->
+      <article class="panel stream-panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Observaciones <span class="badge badge-violet">observacion</span></h2>
+          <span class="count-pill" id="countObservaciones">0</span>
+        </div>
+        <div class="stream-list" id="listObservaciones">
+          <div class="stream-empty">Esperando observaciones de cámara...</div>
+        </div>
+      </article>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var MAX_ITEMS = 40;
+      var DEMO_FECHA = '2026-12-19';
+      var PING_INTERVAL_MS = 20000;
+      var ESTADO_POLL_MS = 5000;
+      var CLIMA_POLL_MS = 60000;
+
+      var ws = null;
+      var pingTimer = null;
+      var reconnectTimer = null;
+      var reconnectAttempt = 0;
+      var manualClose = false;
+      var lastPingAt = null;
+      var trackSeq = Math.floor(Date.now() % 90000) + 100;
+
+      var state = {
+        alertas: [],
+        riesgo: [],
+        instrucciones: [],
+        observaciones: [],
+        falsosPositivos: Object.create(null)
+      };
+
+      var el = {
+        wsUrlText: document.getElementById('wsUrlText'),
+        wsStatusPill: document.getElementById('wsStatusPill'),
+        wsStatusText: document.getElementById('wsStatusText'),
+        rttText: document.getElementById('rttText'),
+        btnReconnect: document.getElementById('btnReconnect'),
+        btnSync: document.getElementById('btnSync'),
+        btnClearLogs: document.getElementById('btnClearLogs'),
+        statSesiones: document.getElementById('statSesiones'),
+        statWeb: document.getElementById('statWeb'),
+        statMovil: document.getElementById('statMovil'),
+        statBroadcasts: document.getElementById('statBroadcasts'),
+        statExtra: document.getElementById('statExtra'),
+        statTipos: document.getElementById('statTipos'),
+        climaAlertaBadge: document.getElementById('climaAlertaBadge'),
+        climaOverrideBadge: document.getElementById('climaOverrideBadge'),
+        climaFuente: document.getElementById('climaFuente'),
+        climaUbicacion: document.getElementById('climaUbicacion'),
+        climaFecha: document.getElementById('climaFecha'),
+        climaTgbhMax: document.getElementById('climaTgbhMax'),
+        climaActualizado: document.getElementById('climaActualizado'),
+        climaTableBody: document.getElementById('climaTableBody'),
+        climaForm: document.getElementById('climaForm'),
+        climaTemp: document.getElementById('climaTemp'),
+        climaHum: document.getElementById('climaHum'),
+        climaHora: document.getElementById('climaHora'),
+        btnClimaManual: document.getElementById('btnClimaManual'),
+        btnClimaLimpiar: document.getElementById('btnClimaLimpiar'),
+        btnClimaRefrescar: document.getElementById('btnClimaRefrescar'),
+        climaFeedback: document.getElementById('climaFeedback'),
+        testZona: document.getElementById('testZona'),
+        testHora: document.getElementById('testHora'),
+        nextTrackHint: document.getElementById('nextTrackHint'),
+        btnEnviarObs: document.getElementById('btnEnviarObs'),
+        btnCrearAprobarRec: document.getElementById('btnCrearAprobarRec'),
+        btnConsultarRiesgo: document.getElementById('btnConsultarRiesgo'),
+        actionFeedback: document.getElementById('actionFeedback'),
+        countAlertas: document.getElementById('countAlertas'),
+        countRiesgo: document.getElementById('countRiesgo'),
+        countInstrucciones: document.getElementById('countInstrucciones'),
+        countObservaciones: document.getElementById('countObservaciones'),
+        listAlertas: document.getElementById('listAlertas'),
+        listRiesgo: document.getElementById('listRiesgo'),
+        listInstrucciones: document.getElementById('listInstrucciones'),
+        listObservaciones: document.getElementById('listObservaciones')
+      };
+
+      function escapeHtml(value) {
+        if (value === null || value === undefined) return '';
+        return String(value)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function pad2(n) {
+        return n < 10 ? '0' + n : String(n);
+      }
+
+      function pad3(n) {
+        if (n < 10) return '00' + n;
+        if (n < 100) return '0' + n;
+        return String(n);
+      }
+
+      function nowIsoChile(overrideDate, overrideHour) {
+        var chileMs = Date.now() - 3 * 3600 * 1000;
+        var d = new Date(chileMs);
+        var fecha = overrideDate || (d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()));
+        var hh = (overrideHour !== undefined && overrideHour !== null) ? pad2(Number(overrideHour)) : pad2(d.getUTCHours());
+        return fecha + 'T' + hh + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds()) + '.' + pad3(d.getUTCMilliseconds()) + '-03:00';
+      }
+
+      function shortTime(ts) {
+        if (!ts) return '—';
+        var s = String(ts);
+        var tIdx = s.indexOf('T');
+        if (tIdx >= 0 && s.length >= tIdx + 9) {
+          return s.slice(tIdx + 1, tIdx + 9);
+        }
+        return s;
+      }
+
+      function apiUrl(path) {
+        return window.location.origin + path;
+      }
+
+      function buildWsUrl() {
+        var proto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+        return proto + window.location.host + '/ws/obra?cliente=web&rol=supervisor';
+      }
+
+      function setFeedback(node, msg, kind) {
+        node.textContent = msg;
+        node.className = 'feedback' + (kind ? ' ' + kind : '');
+      }
+
+      function formatProb(val) {
+        if (typeof val !== 'number' || !isFinite(val)) return '—';
+        return (val * 100).toFixed(2) + '%';
+      }
+
+      function formatNum(val, digits) {
+        if (typeof val !== 'number' || !isFinite(val)) return '—';
+        return val.toFixed(digits === undefined ? 2 : digits);
+      }
+
+      function formatDelta(beforeVal, afterVal, asPercent) {
+        if (typeof beforeVal !== 'number' || typeof afterVal !== 'number' || !isFinite(beforeVal) || !isFinite(afterVal)) {
+          return '<span class="delta-zero">—</span>';
+        }
+        var diff = afterVal - beforeVal;
+        var eps = asPercent ? 0.00005 : 0.005;
+        if (Math.abs(diff) < eps) {
+          return '<span class="delta-zero">0</span>';
+        }
+        var cls = diff > 0 ? 'delta-pos' : 'delta-neg';
+        var sign = diff > 0 ? '+' : '';
+        var text = asPercent ? (sign + (diff * 100).toFixed(2) + ' pp') : (sign + diff.toFixed(2));
+        return '<span class="' + cls + '">' + escapeHtml(text) + '</span>';
+      }
+
+      function formatAportes(aportes) {
+        if (!aportes) return '—';
+        if (Array.isArray(aportes)) {
+          if (aportes.length === 0) return '—';
+          return aportes.slice(0, 3).map(function (a) {
+            if (typeof a === 'string') return escapeHtml(a);
+            if (a && typeof a === 'object') {
+              var k = a.factor || a.codigo || a.nombre || JSON.stringify(a);
+              var v = (a.valor !== undefined) ? (' ' + a.valor) : '';
+              return escapeHtml(String(k) + v);
+            }
+            return escapeHtml(String(a));
+          }).join(', ');
+        }
+        if (typeof aportes === 'object') {
+          var entries = Object.keys(aportes).map(function (k) {
+            return { k: k, v: Number(aportes[k]) };
+          }).filter(function (e) {
+            return isFinite(e.v) && Math.abs(e.v) > 0;
+          });
+          if (entries.length === 0) return '—';
+          entries.sort(function (a, b) { return Math.abs(b.v) - Math.abs(a.v); });
+          return entries.slice(0, 3).map(function (e) {
+            return '<span class="mono">' + escapeHtml(e.k) + ':' + escapeHtml(e.v.toFixed(3)) + '</span>';
+          }).join(', ');
+        }
+        return escapeHtml(String(aportes));
+      }
+
+      async function fetchJson(path, options) {
+        var opts = Object.assign({ headers: {} }, options || {});
+        if (opts.body && !opts.headers['Content-Type']) {
+          opts.headers['Content-Type'] = 'application/json';
+        }
+        var res = await fetch(apiUrl(path), opts);
+        var text = await res.text();
+        var data = null;
+        if (text) {
+          try {
+            data = JSON.parse(text);
+          } catch (e) {
+            data = { raw: text };
+          }
+        }
+        if (!res.ok) {
+          var detail = 'HTTP ' + res.status;
+          if (data) {
+            if (data.mensaje) detail += ' — ' + data.mensaje;
+            else if (data.message) detail += ' — ' + data.message;
+            else if (data.error) detail += ' — ' + data.error;
+            else if (data.raw) detail += ' — ' + String(data.raw).slice(0, 140);
+          }
+          throw new Error(detail);
+        }
+        return data;
+      }
+
+      /* ---------------- WebSocket ---------------- */
+      function setWsStatus(mode, label) {
+        el.wsStatusPill.className = 'status-pill ' + mode;
+        el.wsStatusText.textContent = label;
+      }
+
+      function stopTimers() {
+        if (pingTimer) {
+          clearInterval(pingTimer);
+          pingTimer = null;
+        }
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+      }
+
+      function sendWs(obj) {
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          return false;
+        }
+        try {
+          ws.send(JSON.stringify(obj));
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function sendPing() {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        lastPingAt = (window.performance && performance.now) ? performance.now() : Date.now();
+        sendWs({ tipo: 'ping' });
+      }
+
+      function scheduleReconnect() {
+        if (manualClose) return;
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        var delay = Math.min(15000, 1000 * Math.pow(2, Math.min(reconnectAttempt, 4)));
+        reconnectAttempt += 1;
+        setWsStatus('reconnecting', 'Reconectando... (' + Math.round(delay / 1000) + 's)');
+        reconnectTimer = setTimeout(function () {
+          connectWs();
+        }, delay);
+      }
+
+      function connectWs() {
+        stopTimers();
+        if (ws) {
+          try {
+            ws.onclose = null;
+            ws.close();
+          } catch (e) { /* noop */ }
+          ws = null;
+        }
+        manualClose = false;
+        var url = buildWsUrl();
+        el.wsUrlText.textContent = url;
+        setWsStatus('reconnecting', reconnectAttempt > 0 ? 'Reconectando...' : 'Conectando...');
+
+        try {
+          ws = new WebSocket(url);
+        } catch (e) {
+          setWsStatus('disconnected', 'Desconectado');
+          scheduleReconnect();
+          return;
+        }
+
+        ws.onopen = function () {
+          reconnectAttempt = 0;
+          setWsStatus('connected', 'Conectado');
+          sendWs({ tipo: 'sync' });
+          sendPing();
+          pingTimer = setInterval(sendPing, PING_INTERVAL_MS);
+          cargarEstadoWs();
+        };
+
+        ws.onmessage = function (ev) {
+          var msg;
+          try {
+            msg = JSON.parse(ev.data);
+          } catch (e) {
+            return;
+          }
+          if (!msg || typeof msg !== 'object') return;
+          handleWsMessage(msg);
+        };
+
+        ws.onerror = function () {
+          /* onclose se encarga de reconectar */
+        };
+
+        ws.onclose = function () {
+          if (pingTimer) {
+            clearInterval(pingTimer);
+            pingTimer = null;
+          }
+          if (manualClose) {
+            setWsStatus('disconnected', 'Desconectado');
+          } else {
+            scheduleReconnect();
+          }
+        };
+      }
+
+      function pushStream(key, item) {
+        state[key].unshift(item);
+        if (state[key].length > MAX_ITEMS) {
+          state[key].length = MAX_ITEMS;
+        }
+      }
+
+      function handleWsMessage(msg) {
+        if (msg.tipo === 'pong') {
+          if (lastPingAt !== null) {
+            var now = (window.performance && performance.now) ? performance.now() : Date.now();
+            var rtt = Math.max(0, Math.round(now - lastPingAt));
+            el.rttText.textContent = 'RTT: ' + rtt + ' ms';
+            lastPingAt = null;
+          }
+          return;
+        }
+
+        if (msg.tipo === 'alerta') {
+          pushStream('alertas', msg);
+          renderAlertas();
+          return;
+        }
+
+        if (msg.tipo === 'riesgo') {
+          pushStream('riesgo', { kind: 'ws', data: msg, receivedAt: nowIsoChile() });
+          renderRiesgo();
+          return;
+        }
+
+        if (msg.tipo === 'instruccion') {
+          pushStream('instrucciones', msg);
+          renderInstrucciones();
+          return;
+        }
+
+        if (msg.tipo === 'observacion') {
+          pushStream('observaciones', msg);
+          renderObservaciones();
+        }
+      }
+
+      /* ---------------- Render Streams ---------------- */
+      function renderAlertas() {
+        el.countAlertas.textContent = String(state.alertas.length);
+        if (state.alertas.length === 0) {
+          el.listAlertas.innerHTML = '<div class="stream-empty">Esperando alertas por WebSocket...</div>';
+          return;
+        }
+
+        var html = state.alertas.map(function (a) {
+          var sev = String(a.severidad || 'media').toLowerCase();
+          var sevClass = sev === 'alta' ? 'sev-alta' : (sev === 'baja' ? 'sev-baja' : 'sev-media');
+          var badgeClass = sev === 'alta' ? 'badge-danger' : (sev === 'baja' ? 'badge-ok' : 'badge-warn');
+          var id = a.id || '';
+          var isFp = Boolean(id && state.falsosPositivos[id]);
+          var dest = Array.isArray(a.destinatarios) && a.destinatarios.length ? a.destinatarios.join(', ') : '—';
+          var extras = [];
+          if (a.trabajador) extras.push('Trabajador: ' + a.trabajador);
+          if (a.rol) extras.push('Rol: ' + a.rol);
+          if (a.track !== undefined && a.track !== null) extras.push('Track #' + a.track);
+
+          return (
+            '<div class="card ' + sevClass + (isFp ? ' falso-positivo' : '') + '">' +
+              '<div class="card-head">' +
+                '<div class="card-title-row">' +
+                  '<span class="badge ' + badgeClass + '">' + escapeHtml(sev) + '</span>' +
+                  '<span class="mono">' + escapeHtml(a.codigo || 'ALERTA') + '</span>' +
+                  '<span class="badge badge-info">' + escapeHtml(a.zona || '—') + '</span>' +
+                '</div>' +
+                '<span class="ts" title="' + escapeHtml(a.ts || '') + '">' + escapeHtml(shortTime(a.ts)) + '</span>' +
+              '</div>' +
+              '<div class="card-msg">' + escapeHtml(a.mensaje || 'Sin detalle') + '</div>' +
+              '<div class="card-meta">' +
+                '<span>Dest: <strong>' + escapeHtml(dest) + '</strong></span>' +
+                (extras.length ? '<span>' + escapeHtml(extras.join(' · ')) + '</span>' : '') +
+                (id ? '<span class="mono">ID: ' + escapeHtml(id) + '</span>' : '') +
+              '</div>' +
+              '<div class="card-actions">' +
+                (isFp
+                  ? '<span class="badge">Marcada falso positivo</span>'
+                  : (id
+                    ? '<button type="button" class="btn-danger-ghost" data-fp-id="' + escapeHtml(id) + '">Falso positivo</button>'
+                    : '<span class="ts">Sin ID para acción REST</span>')) +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        el.listAlertas.innerHTML = html;
+      }
+
+      function buildRiesgoDiffRows(antesArr, despuesArr) {
+        var antesMap = Object.create(null);
+        var despuesMap = Object.create(null);
+        var keys = [];
+        var seen = Object.create(null);
+
+        (Array.isArray(antesArr) ? antesArr : []).forEach(function (c) {
+          var k = String(c.zona) + '#' + String(c.hora);
+          antesMap[k] = c;
+          if (!seen[k]) { seen[k] = true; keys.push(k); }
+        });
+        (Array.isArray(despuesArr) ? despuesArr : []).forEach(function (c) {
+          var k = String(c.zona) + '#' + String(c.hora);
+          despuesMap[k] = c;
+          if (!seen[k]) { seen[k] = true; keys.push(k); }
+        });
+
+        var rows = keys.map(function (k) {
+          var b = antesMap[k] || null;
+          var a = despuesMap[k] || null;
+          var ref = a || b || {};
+          var dProb = (b && a && typeof b.prob === 'number' && typeof a.prob === 'number') ? (a.prob - b.prob) : 0;
+          var dIdx = (b && a && typeof b.indice === 'number' && typeof a.indice === 'number') ? (a.indice - b.indice) : 0;
+          var changed = Math.abs(dProb) >= 0.00005 || Math.abs(dIdx) >= 0.005 || !b || !a || (b.personas !== a.personas);
+          return {
+            zona: ref.zona || '—',
+            hora: ref.hora,
+            personas: a ? a.personas : (b ? b.personas : '—'),
+            probBefore: b ? b.prob : null,
+            probAfter: a ? a.prob : null,
+            idxBefore: b ? b.indice : null,
+            idxAfter: a ? a.indice : null,
+            dProbAbs: Math.abs(dProb),
+            dIdxAbs: Math.abs(dIdx),
+            changed: changed,
+            aportes: a ? a.aportes : (b ? b.aportes : null)
+          };
+        });
+
+        rows.sort(function (x, y) {
+          if (x.changed !== y.changed) return x.changed ? -1 : 1;
+          if (y.dProbAbs !== x.dProbAbs) return y.dProbAbs - x.dProbAbs;
+          return (y.probAfter || 0) - (x.probAfter || 0);
+        });
+
+        return rows;
+      }
+
+      function renderRiesgo() {
+        el.countRiesgo.textContent = String(state.riesgo.length);
+        if (state.riesgo.length === 0) {
+          el.listRiesgo.innerHTML = '<div class="stream-empty">Esperando actualizaciones de riesgo (o pulsa Sync / Consultar riesgo)...</div>';
+          return;
+        }
+
+        var html = state.riesgo.map(function (entry) {
+          if (entry.kind === 'rest') {
+            var d = entry.data || {};
+            var celdas = Array.isArray(d.celdas) ? d.celdas.slice() : [];
+            celdas.sort(function (a, b) { return (b.prob || 0) - (a.prob || 0); });
+            var top = celdas.slice(0, 10);
+            var jornada = d.riesgo_jornada || {};
+            var rowsHtml = top.length ? top.map(function (c) {
+              return (
+                '<tr>' +
+                  '<td class="mono"><strong>' + escapeHtml(c.zona) + '</strong></td>' +
+                  '<td class="mono">' + escapeHtml(pad2(Number(c.hora))) + ':00</td>' +
+                  '<td class="mono">' + escapeHtml(c.personas) + '</td>' +
+                  '<td class="mono">' + escapeHtml(formatProb(c.prob)) + '</td>' +
+                  '<td class="mono">' + escapeHtml(formatNum(c.indice, 2)) + '</td>' +
+                  '<td class="aportes-cell">' + formatAportes(c.aportes) + '</td>' +
+                '</tr>'
+              );
+            }).join('') : '<tr><td colspan="6" style="color:#64748b;text-align:center;">Sin celdas</td></tr>';
+
+            return (
+              '<div class="card type-riesgo">' +
+                '<div class="card-head">' +
+                  '<div class="card-title-row">' +
+                    '<span class="badge badge-info">REST /api/riesgo</span>' +
+                    '<span class="mono">fecha=' + escapeHtml(DEMO_FECHA) + '</span>' +
+                    (d.es_ejemplo ? '<span class="badge badge-warn">ejemplo</span>' : '') +
+                  '</div>' +
+                  '<span class="ts">' + escapeHtml(shortTime(entry.receivedAt)) + '</span>' +
+                '</div>' +
+                '<div class="card-meta">' +
+                  '<span>Jornada: <strong>' + escapeHtml(formatProb(jornada.prob)) + '</strong></span>' +
+                  (d.n_sim !== undefined ? '<span>n_sim: <strong>' + escapeHtml(d.n_sim) + '</strong></span>' : '') +
+                  '<span>Top ' + top.length + ' de ' + celdas.length + ' celdas</span>' +
+                '</div>' +
+                '<div class="table-wrap">' +
+                  '<table>' +
+                    '<thead><tr><th>Zona</th><th>Hora</th><th>Pers.</th><th>Prob</th><th>Índ.</th><th>Aportes</th></tr></thead>' +
+                    '<tbody>' + rowsHtml + '</tbody>' +
+                  '</table>' +
+                '</div>' +
+              '</div>'
+            );
+          }
+
+          var msg = entry.data || {};
+          var rows = buildRiesgoDiffRows(msg.antes, msg.despues);
+          var changedCount = rows.filter(function (r) { return r.changed; }).length;
+          var displayRows = (changedCount > 0 ? rows.filter(function (r) { return r.changed; }) : rows).slice(0, 14);
+
+          var bodyHtml = displayRows.length ? displayRows.map(function (r) {
+            return (
+              '<tr class="' + (r.changed ? 'row-changed' : '') + '">' +
+                '<td class="mono"><strong>' + escapeHtml(r.zona) + '</strong></td>' +
+                '<td class="mono">' + escapeHtml(pad2(Number(r.hora))) + ':00</td>' +
+                '<td class="mono">' + escapeHtml(r.personas) + '</td>' +
+                '<td class="mono">' + escapeHtml(formatProb(r.probBefore)) + ' → <strong>' + escapeHtml(formatProb(r.probAfter)) + '</strong></td>' +
+                '<td class="mono">' + escapeHtml(formatNum(r.idxBefore, 2)) + ' → <strong>' + escapeHtml(formatNum(r.idxAfter, 2)) + '</strong></td>' +
+                '<td class="mono">' + formatDelta(r.probBefore, r.probAfter, true) + '</td>' +
+                '<td class="aportes-cell">' + formatAportes(r.aportes) + '</td>' +
+              '</tr>'
+            );
+          }).join('') : '<tr><td colspan="7" style="color:#64748b;text-align:center;">Sin celdas en el mensaje</td></tr>';
+
+          return (
+            '<div class="card type-riesgo">' +
+              '<div class="card-head">' +
+                '<div class="card-title-row">' +
+                  '<span class="badge badge-info">WS</span>' +
+                  '<span>' + escapeHtml(msg.motivo || 'actualizacion_riesgo') + '</span>' +
+                '</div>' +
+                '<span class="ts" title="' + escapeHtml(msg.ts || '') + '">' + escapeHtml(shortTime(msg.ts || entry.receivedAt)) + '</span>' +
+              '</div>' +
+              '<div class="card-meta">' +
+                '<span>Celdas cambiadas: <strong>' + changedCount + '</strong> / ' + rows.length + '</span>' +
+                (changedCount > displayRows.length ? '<span>Mostrando top ' + displayRows.length + '</span>' : '') +
+              '</div>' +
+              '<div class="table-wrap">' +
+                '<table>' +
+                  '<thead><tr><th>Zona</th><th>Hora</th><th>Pers.</th><th>Prob (Antes → Desp.)</th><th>Índice</th><th>Δ Prob</th><th>Aportes</th></tr></thead>' +
+                  '<tbody>' + bodyHtml + '</tbody>' +
+                '</table>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        el.listRiesgo.innerHTML = html;
+      }
+
+      function renderInstrucciones() {
+        el.countInstrucciones.textContent = String(state.instrucciones.length);
+        if (state.instrucciones.length === 0) {
+          el.listInstrucciones.innerHTML = '<div class="stream-empty">Esperando instrucciones aprobadas...</div>';
+          return;
+        }
+
+        var html = state.instrucciones.map(function (ins) {
+          var roles = Array.isArray(ins.roles_permitidos) && ins.roles_permitidos.length ? ins.roles_permitidos.join(', ') : 'ninguno';
+          var dest = Array.isArray(ins.destinatarios) && ins.destinatarios.length ? ins.destinatarios.join(', ') : '—';
+          var estado = String(ins.estado || 'enviada');
+          var badgeCls = estado === 'recibida' || estado === 'cumplida' ? 'badge-ok' : 'badge-info';
+
+          return (
+            '<div class="card type-instruccion">' +
+              '<div class="card-head">' +
+                '<div class="card-title-row">' +
+                  '<span class="badge badge-info">' + escapeHtml(ins.zona || '—') + '</span>' +
+                  '<span class="mono">' + escapeHtml(ins.desde || '—') + ' – ' + escapeHtml(ins.hasta || '—') + '</span>' +
+                  '<span class="badge ' + badgeCls + '">' + escapeHtml(estado) + '</span>' +
+                '</div>' +
+                '<span class="ts" title="' + escapeHtml(ins.ts || '') + '">' + escapeHtml(shortTime(ins.ts)) + '</span>' +
+              '</div>' +
+              '<div class="card-msg">' + escapeHtml(ins.mensaje_voz || ins.motivo || 'Sin mensaje de voz') + '</div>' +
+              '<div class="card-meta">' +
+                '<span>Roles permitidos: <strong>' + escapeHtml(roles) + '</strong></span>' +
+                (ins.accion ? '<span>Acción: ' + escapeHtml(ins.accion) + '</span>' : '') +
+                (ins.origen ? '<span>Origen: ' + escapeHtml(ins.origen) + '</span>' : '') +
+                '<span>Dest: ' + escapeHtml(dest) + '</span>' +
+                (ins.id ? '<span class="mono">ID: ' + escapeHtml(ins.id) + '</span>' : '') +
+                (ins.recomendacion_id ? '<span class="mono">Rec: ' + escapeHtml(ins.recomendacion_id) + '</span>' : '') +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        el.listInstrucciones.innerHTML = html;
+      }
+
+      function renderObservaciones() {
+        el.countObservaciones.textContent = String(state.observaciones.length);
+        if (state.observaciones.length === 0) {
+          el.listObservaciones.innerHTML = '<div class="stream-empty">Esperando observaciones de cámara...</div>';
+          return;
+        }
+
+        var html = state.observaciones.map(function (o) {
+          var personas = Array.isArray(o.personas) ? o.personas : [];
+          var peligros = Array.isArray(o.peligros) ? o.peligros : [];
+          var sinCasco = personas.filter(function (p) { return p && p.casco === false; }).length;
+          var sinChaleco = personas.filter(function (p) { return p && p.chaleco === false; }).length;
+          var pelCodigos = peligros.map(function (p) { return p && p.codigo ? p.codigo : ''; }).filter(Boolean);
+          var ambText = '';
+          if (o.ambiente && typeof o.ambiente === 'object') {
+            var parts = [];
+            if (o.ambiente.temperatura_c !== undefined && o.ambiente.temperatura_c !== null) parts.push(o.ambiente.temperatura_c + '°C');
+            if (o.ambiente.humedad !== undefined && o.ambiente.humedad !== null) parts.push(o.ambiente.humedad + '%');
+            if (parts.length) ambText = ' · Amb: ' + parts.join(' / ');
+          }
+
+          return (
+            '<div class="card type-observacion">' +
+              '<div class="card-head">' +
+                '<div class="card-title-row">' +
+                  '<span class="badge badge-violet">' + escapeHtml(o.zona || '—') + '</span>' +
+                  '<span class="mono">' + escapeHtml(o.camara || 'camara') + '</span>' +
+                  '<span class="badge">' + escapeHtml(o.fuente || '—') + '</span>' +
+                '</div>' +
+                '<span class="ts" title="' + escapeHtml(o.ts || '') + '">' + escapeHtml(shortTime(o.ts)) + '</span>' +
+              '</div>' +
+              '<div class="card-meta">' +
+                '<span>Personas: <strong>' + personas.length + '</strong>' +
+                  (sinCasco > 0 ? ' (sin casco: ' + sinCasco + ')' : '') +
+                  (sinChaleco > 0 ? ' (sin chaleco: ' + sinChaleco + ')' : '') +
+                '</span>' +
+                '<span>Peligros: <strong>' + peligros.length + '</strong>' +
+                  (pelCodigos.length ? ' [' + escapeHtml(pelCodigos.join(', ')) + ']' : '') +
+                '</span>' +
+                '<span>FPS: <strong class="mono">' + (typeof o.fps === 'number' ? o.fps.toFixed(1) : '—') + '</strong>' + escapeHtml(ambText) + '</span>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        el.listObservaciones.innerHTML = html;
+      }
+
+      /* ---------------- API: /api/ws/estado ---------------- */
+      async function cargarEstadoWs() {
+        try {
+          var d = await fetchJson('/api/ws/estado');
+          el.statSesiones.textContent = d.sesiones_activas !== undefined ? String(d.sesiones_activas) : '—';
+          el.statWeb.textContent = d.clientes_web !== undefined ? String(d.clientes_web) : '—';
+          el.statMovil.textContent = d.clientes_movil !== undefined ? String(d.clientes_movil) : '—';
+          el.statBroadcasts.textContent = d.total_broadcasts !== undefined ? String(d.total_broadcasts) : '—';
+
+          var otros = d.otros_clientes !== undefined ? d.otros_clientes : 0;
+          var ultR = d.ultimo_riesgo_ts ? shortTime(d.ultimo_riesgo_ts) : 'sin riesgo aún';
+          el.statExtra.textContent = 'otros: ' + otros + ' · riesgo: ' + ultR;
+
+          if (d.mensajes_por_tipo && typeof d.mensajes_por_tipo === 'object') {
+            var pairs = Object.keys(d.mensajes_por_tipo).map(function (k) {
+              return k + ':' + d.mensajes_por_tipo[k];
+            });
+            el.statTipos.textContent = pairs.length ? pairs.join(' · ') : 'sin broadcasts';
+          } else {
+            el.statTipos.textContent = '—';
+          }
+        } catch (e) {
+          el.statExtra.textContent = 'API ws/estado no disponible';
+        }
+      }
+
+      /* ---------------- API: /api/clima ---------------- */
+      function renderClima(d) {
+        if (!d) return;
+        var fuente = d.fuente || '—';
+        if (d.fuente_base && d.fuente_base !== fuente) {
+          fuente += ' (base: ' + d.fuente_base + ')';
+        }
+        el.climaFuente.textContent = fuente;
+        el.climaUbicacion.textContent = d.ubicacion || 'Las Condes';
+        el.climaFecha.textContent = d.fecha_pronostico || '—';
+        el.climaTgbhMax.textContent = (typeof d.tgbh_max === 'number') ? d.tgbh_max.toFixed(1) + ' °C' : '—';
+        el.climaActualizado.textContent = shortTime(d.actualizado_en || d.ts);
+
+        var alerta = String(d.alerta_calor || 'ninguna');
+        el.climaAlertaBadge.textContent = 'alerta_calor: ' + alerta;
+        if (alerta === 'calor_30') {
+          el.climaAlertaBadge.className = 'badge badge-danger';
+        } else if (alerta === 'calor_28') {
+          el.climaAlertaBadge.className = 'badge badge-warn';
+        } else {
+          el.climaAlertaBadge.className = 'badge badge-ok';
+        }
+
+        var overrideSet = Object.create(null);
+        if (Array.isArray(d.horas_override)) {
+          d.horas_override.forEach(function (h) { overrideSet[String(h)] = true; });
+        }
+        el.climaOverrideBadge.style.display = d.override_manual_activo ? 'inline-flex' : 'none';
+
+        var rows = Array.isArray(d.clima) ? d.clima : [];
+        if (rows.length === 0) {
+          el.climaTableBody.innerHTML = '<tr><td colspan="5" style="color:#64748b;text-align:center;padding:12px;">Sin datos horarios</td></tr>';
+          return;
+        }
+
+        el.climaTableBody.innerHTML = rows.map(function (r) {
+          var tgbh = Number(r.tgbh);
+          var isOver = Boolean(overrideSet[String(r.hora)]);
+          var trCls = [];
+          var estBadge = '<span class="badge badge-ok">Normal</span>';
+          if (isFinite(tgbh) && tgbh >= 30) {
+            trCls.push('calor-30');
+            estBadge = '<span class="badge badge-danger">calor_30</span>';
+          } else if (isFinite(tgbh) && tgbh >= 28) {
+            trCls.push('calor-28');
+            estBadge = '<span class="badge badge-warn">calor_28</span>';
+          }
+          if (isOver) trCls.push('row-override');
+
+          return (
+            '<tr class="' + trCls.join(' ') + '">' +
+              '<td class="mono"><strong>' + escapeHtml(pad2(Number(r.hora))) + ':00</strong>' + (isOver ? ' <span class="badge badge-info">manual</span>' : '') + '</td>' +
+              '<td class="mono">' + (typeof r.temperatura_c === 'number' ? escapeHtml(r.temperatura_c.toFixed(1)) : '—') + '</td>' +
+              '<td class="mono">' + (typeof r.humedad === 'number' ? escapeHtml(r.humedad.toFixed(0)) : '—') + '</td>' +
+              '<td class="mono"><strong>' + (isFinite(tgbh) ? escapeHtml(tgbh.toFixed(1)) : '—') + '</strong></td>' +
+              '<td>' + estBadge + '</td>' +
+            '</tr>'
+          );
+        }).join('');
+      }
+
+      async function cargarClima() {
+        try {
+          var d = await fetchJson('/api/clima');
+          renderClima(d);
+        } catch (e) {
+          setFeedback(el.climaFeedback, 'Error cargando clima: ' + e.message, 'err');
+        }
+      }
+
+      /* ---------------- Acciones de botones ---------------- */
+      el.btnReconnect.addEventListener('click', function () {
+        reconnectAttempt = 0;
+        connectWs();
+      });
+
+      el.btnSync.addEventListener('click', function () {
+        var ok = sendWs({ tipo: 'sync' });
+        setFeedback(
+          el.actionFeedback,
+          ok ? 'Solicitud {"tipo":"sync"} enviada por WebSocket.' : 'WebSocket no conectado: no se pudo enviar sync.',
+          ok ? 'info' : 'err'
+        );
+      });
+
+      el.btnClearLogs.addEventListener('click', function () {
+        state.alertas = [];
+        state.riesgo = [];
+        state.instrucciones = [];
+        state.observaciones = [];
+        renderAlertas();
+        renderRiesgo();
+        renderInstrucciones();
+        renderObservaciones();
+      });
+
+      el.climaForm.addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        var temp = Number(el.climaTemp.value);
+        var hum = Number(el.climaHum.value);
+        var horaVal = el.climaHora.value;
+        var payload = {
+          temperatura_c: temp,
+          humedad: hum,
+          hora: horaVal === '' ? null : Number(horaVal)
+        };
+        el.btnClimaManual.disabled = true;
+        try {
+          var data = await fetchJson('/api/clima/manual', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+          renderClima(data);
+          var scope = payload.hora === null ? 'global (todas las horas)' : ('hora ' + pad2(payload.hora) + ':00');
+          setFeedback(el.climaFeedback, 'Override manual aplicado (' + scope + '): ' + temp + '°C, ' + hum + '% HR.', 'ok');
+        } catch (e) {
+          setFeedback(el.climaFeedback, 'Error aplicando override manual: ' + e.message, 'err');
+        } finally {
+          el.btnClimaManual.disabled = false;
+        }
+      });
+
+      el.btnClimaLimpiar.addEventListener('click', async function () {
+        el.btnClimaLimpiar.disabled = true;
+        try {
+          var data = await fetchJson('/api/clima/manual', { method: 'DELETE' });
+          renderClima(data);
+          setFeedback(el.climaFeedback, 'Override manual limpiado. Usando pronóstico base.', 'ok');
+        } catch (e) {
+          setFeedback(el.climaFeedback, 'Error limpiando override manual: ' + e.message, 'err');
+        } finally {
+          el.btnClimaLimpiar.disabled = false;
+        }
+      });
+
+      el.btnClimaRefrescar.addEventListener('click', async function () {
+        el.btnClimaRefrescar.disabled = true;
+        try {
+          var data = await fetchJson('/api/clima/refrescar', { method: 'POST' });
+          renderClima(data);
+          setFeedback(el.climaFeedback, 'Clima refrescado desde Open-Meteo (' + (data.fuente || 'ok') + ').', 'ok');
+        } catch (e) {
+          setFeedback(el.climaFeedback, 'Error refrescando Open-Meteo: ' + e.message, 'err');
+        } finally {
+          el.btnClimaRefrescar.disabled = false;
+        }
+      });
+
+      el.btnEnviarObs.addEventListener('click', async function () {
+        var zona = el.testZona.value;
+        var hora = Number(el.testHora.value);
+        trackSeq = (trackSeq + 1) % 99999;
+        var track = trackSeq === 0 ? 1 : trackSeq;
+        el.nextTrackHint.textContent = 'Último track: #' + track;
+
+        var payload = {
+          tipo: 'observacion',
+          ts: nowIsoChile(DEMO_FECHA, hora),
+          camara: 'sim-web',
+          fuente: 'webcam',
+          zona: zona,
+          fps: 15.0,
+          personas: [
+            {
+              track: track,
+              trabajador: null,
+              rol: null,
+              consentimiento: false,
+              casco: false,
+              color_casco: null,
+              chaleco: false,
+              cerca_de: ['escalera']
+            }
+          ],
+          peligros: [
+            { codigo: 'escalera', fuente: 'detector' },
+            { codigo: 'silla', fuente: 'detector' }
+          ]
+        };
+
+        el.btnEnviarObs.disabled = true;
+        try {
+          await fetchJson('/api/eventos', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+          setFeedback(el.actionFeedback, 'Observación enviada en ' + zona + ' (' + pad2(hora) + ':00, track #' + track + ').', 'ok');
+          cargarEstadoWs();
+        } catch (e) {
+          setFeedback(el.actionFeedback, 'Error enviando observación: ' + e.message, 'err');
+        } finally {
+          el.btnEnviarObs.disabled = false;
+        }
+      });
+
+      el.btnCrearAprobarRec.addEventListener('click', async function () {
+        el.btnCrearAprobarRec.disabled = true;
+        try {
+          var creada = await fetchJson('/api/recomendaciones', {
+            method: 'POST',
+            body: JSON.stringify({ origen: 'boton' })
+          });
+          var recId = creada && creada.id;
+          if (!recId) {
+            throw new Error('La respuesta de creación no incluyó id');
+          }
+          var decidida = await fetchJson('/api/recomendaciones/' + encodeURIComponent(recId) + '/decision', {
+            method: 'POST',
+            body: JSON.stringify({
+              decision: 'aprobada',
+              motivo: 'Aprobado desde panel WS',
+              usuario: 'jefe_obra'
+            })
+          });
+          var numInst = Array.isArray(decidida && decidida.instrucciones)
+            ? decidida.instrucciones.length
+            : (Array.isArray(creada.instrucciones) ? creada.instrucciones.length : 0);
+          setFeedback(
+            el.actionFeedback,
+            'Recomendación ' + recId + ' creada y aprobada (' + numInst + ' instrucciones emitidas).',
+            'ok'
+          );
+          cargarEstadoWs();
+        } catch (e) {
+          setFeedback(el.actionFeedback, 'Error en flujo de recomendación: ' + e.message, 'err');
+        } finally {
+          el.btnCrearAprobarRec.disabled = false;
+        }
+      });
+
+      el.btnConsultarRiesgo.addEventListener('click', async function () {
+        el.btnConsultarRiesgo.disabled = true;
+        try {
+          var data = await fetchJson('/api/riesgo?fecha=' + encodeURIComponent(DEMO_FECHA));
+          pushStream('riesgo', { kind: 'rest', data: data, receivedAt: nowIsoChile() });
+          renderRiesgo();
+          var nCeldas = Array.isArray(data && data.celdas) ? data.celdas.length : 0;
+          setFeedback(el.actionFeedback, 'Riesgo vigente consultado (' + nCeldas + ' celdas para ' + DEMO_FECHA + ').', 'ok');
+        } catch (e) {
+          setFeedback(el.actionFeedback, 'Error consultando riesgo vigente: ' + e.message, 'err');
+        } finally {
+          el.btnConsultarRiesgo.disabled = false;
+        }
+      });
+
+      // Delegación para botón "Falso positivo" en tarjetas de alerta
+      el.listAlertas.addEventListener('click', async function (ev) {
+        var btn = ev.target.closest('button[data-fp-id]');
+        if (!btn) return;
+        var id = btn.getAttribute('data-fp-id');
+        if (!id) return;
+        btn.disabled = true;
+        btn.textContent = 'Marcando...';
+        try {
+          await fetchJson('/api/alertas/' + encodeURIComponent(id) + '/falso-positivo', {
+            method: 'POST',
+            body: JSON.stringify({ motivo: 'Marcado desde panel WS' })
+          });
+          state.falsosPositivos[id] = true;
+          renderAlertas();
+          setFeedback(el.actionFeedback, 'Alerta ' + id + ' marcada como falso positivo.', 'ok');
+        } catch (e) {
+          btn.disabled = false;
+          btn.textContent = 'Falso positivo';
+          setFeedback(el.actionFeedback, 'Error marcando falso positivo (' + id + '): ' + e.message, 'err');
+        }
+      });
+
+      // Inicio
+      connectWs();
+      cargarEstadoWs();
+      cargarClima();
+      setInterval(cargarEstadoWs, ESTADO_POLL_MS);
+      setInterval(cargarClima, CLIMA_POLL_MS);
+    })();
+  </script>
+</body>
+</html>
