@@ -286,7 +286,7 @@ export function crearSimulacion(canvas, J, opciones, ui = {}) {
     ultimoChip = ''; ultimoHud = '';
     ui.onDiag && ui.onDiag({
       sinPeligro: false,
-      objeto: (objeto && !obstaculoPix) ? { clase: objeto.clase === 'chair' ? 'silla' : objeto.clase, confianza: objeto.conf } : null,
+      objeto: (objeto && !obstaculoPix) ? { clase: objeto.clase === 'chair' ? 'silla' : 'escalera', confianza: objeto.conf } : null,
       modelo: NOMBRE[tipo],
       suelo: Math.round(plane.inliers * 100)
     });

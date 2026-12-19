@@ -10,6 +10,7 @@ const Simulacion3D = cargadores['./SimulacionPeligro.jsx']
   : null;
 
 const numero = n => Number(n).toLocaleString('es-CL', { maximumFractionDigits: 2 });
+const indice = n => Number(n).toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 class Contenedor extends Component {
   state = { fallo: false };
@@ -50,8 +51,8 @@ function Impacto({ impacto, error }) {
     <h3>Riesgo de {impacto.zona} a las {hora}</h3>
     <p style={{ margin: 0, fontSize: 13 }}>Índice del motor de riesgo, con y sin {impacto.peligros.map(c => (OBJETOS[c] || c).toLowerCase()).join(' y ')}.</p>
     <div className="escenacifras">
-      <div><span>Con peligro</span><strong>{numero(impacto.con.indice)}</strong></div>
-      <div><span>Sin peligro</span><strong>{numero(impacto.sin.indice)}</strong></div>
+      <div><span>Con peligro</span><strong>{indice(impacto.con.indice)}</strong></div>
+      <div><span>Sin peligro</span><strong>{indice(impacto.sin.indice)}</strong></div>
       <div><span>Reducción</span><strong>{numero(impacto.reduccion_pct)} %</strong></div>
     </div>
     <p style={{ margin: '6px 0 0', fontSize: 14 }}>{impacto.lectura}</p>
