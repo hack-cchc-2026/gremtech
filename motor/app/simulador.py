@@ -1,26 +1,237 @@
-"""Simulador Monte Carlo y optimizador reales.
+"""Simulador Monte Carlo del riesgo de la jornada (MOTOR_MODO=real).
 
-Se activan con MOTOR_MODO=real. Deben devolver exactamente la forma de
-docs/ejemplos/simular_respuesta.json y optimizar_respuesta.json (las pruebas lo revisan).
+Idea en una frase: sortear miles de jornadas posibles (las tareas no duran lo
+planificado) y, en cada una, calcular la probabilidad de caída y de golpe por zona y hora.
 
-Plan sugerido:
-1. Por cada simulación (n_sim, numpy con la semilla):
-   - Sortear la duración de cada tarea con triangular(dur_min_h, dur_probable_h, dur_max_h).
-   - Ordenar respetando depende_de y colación; tareas fija=True no se mueven.
-   - Por zona y hora: personas, factores activos (factores.py) y lambda.
-   - Sortear incidentes con Poisson(lambda) por celda.
-2. Agregar: prob por celda (fracción de días con incidente) e IC95, prob de la jornada,
-   P50 y P90 de la hora de término, aportes por factor, convergencia.
-3. Optimizar: escenarios candidatos (mover_hora, cambiar_zona), simular cada uno con
-   números aleatorios comunes (misma semilla), frente de Pareto riesgo vs atraso,
-   recomendado = menor riesgo con atraso <= atraso_max_h.
+Pasos de cada jornada simulada (todo vectorizado: las n jornadas van juntas en NumPy):
+1. Duración de cada tarea: triangular(dur_min_h, dur_probable_h, dur_max_h).
+2. Calendario: una tarea parte en su hora del plan o cuando terminan sus dependencias y su
+   cuadrilla queda libre (lo que pase último). Las tareas fijas no se mueven. La colación
+   pausa el trabajo.
+3. Por celda (zona, hora): personas expuestas = tamaño de cuadrilla x fracción de la hora
+   trabajada; factores activos (factores.py); lo observado por la cámara reemplaza al plan.
+4. lambda_k = personas x LAMBDA0_k x producto de factores; P = 1 - exp(-suma lambda).
+
+En vez de sortear si hubo un accidente (Poisson), se promedia P entre jornadas: da el mismo
+valor esperado con mucha menos varianza.
+
+La respuesta tiene exactamente la forma de docs/ejemplos/simular_respuesta.json.
 """
+import math
+
+import numpy as np
+
+from . import factores as fx
 from .modelos import OptimizarPeticion, SimularPeticion
+
+HORAS = np.array(fx.HORAS, dtype=float)
+FACTORES = list(fx.F)
+
+
+def _h(texto: str) -> float:
+    hh, mm = texto.split(":")
+    return int(hh) + int(mm) / 60
+
+
+def _hhmm(x: float) -> str:
+    minutos = int(round(x * 60 / 5) * 5)  # redondeo a 5 minutos
+    return f"{minutos // 60:02d}:{minutos % 60:02d}"
+
+
+def _triangular(rng, a, m, b, n):
+    """Inversa de la acumulada triangular; acepta a == b (duración fija)."""
+    u = rng.random(n)
+    if b <= a:
+        return np.full(n, a)
+    c = (m - a) / (b - a)
+    return np.where(u < c, a + np.sqrt(u * (b - a) * (m - a)), b - np.sqrt((1 - u) * (b - a) * (b - m)))
+
+
+def _orden_topologico(tareas):
+    por_id = {t.id: t for t in tareas}
+    hecho, orden = set(), []
+
+    def visitar(t, camino=()):
+        if t.id in hecho:
+            return
+        if t.id in camino:
+            raise ValueError(f"Dependencia circular en {t.id}")
+        for d in t.depende_de:
+            visitar(por_id[d], camino + (t.id,))
+        hecho.add(t.id)
+        orden.append(t)
+
+    for t in sorted(tareas, key=lambda t: _h(t.inicio_plan)):
+        visitar(t)
+    return orden
+
+
+def calendario(plan, n, rng):
+    """Inicio y fin de cada tarea en cada jornada: arrays (n, T) en horas decimales."""
+    col_ini, col_fin = (_h(x) for x in plan.obra.jornada.colacion)
+    tareas = _orden_topologico(plan.tareas)
+    idx = {t.id: i for i, t in enumerate(plan.tareas)}
+    ini = np.zeros((n, len(plan.tareas)))
+    fin = np.zeros_like(ini)
+    libre = {}  # cuadrilla -> hora en que queda libre
+    for t in tareas:
+        i = idx[t.id]
+        dur = _triangular(rng, t.dur_min_h, t.dur_probable_h, t.dur_max_h, n)
+        s = np.full(n, _h(t.inicio_plan))
+        if not t.fija:
+            for d in t.depende_de:
+                s = np.maximum(s, fin[:, idx[d]])
+            s = np.maximum(s, libre.get(t.cuadrilla, s))
+        s = np.where((s >= col_ini) & (s < col_fin), col_fin, s)            # no parte en colación
+        e = s + dur
+        e = np.where((s < col_ini) & (e > col_ini), e + (col_fin - col_ini), e)  # la colación pausa
+        ini[:, i], fin[:, i] = s, e
+        libre[t.cuadrilla] = e
+    return ini, fin
+
+
+def _fraccion_por_hora(ini, fin, colacion):
+    """Fracción de cada bloque horario trabajada por cada tarea: (n, T, H)."""
+    h0 = HORAS[None, None, :]
+    f = np.clip(np.minimum(fin[..., None], h0 + 1) - np.maximum(ini[..., None], h0), 0, 1)
+    f[..., HORAS == math.floor(colacion)] = 0
+    return f
+
+
+def calcular(plan, observado, clima, n_sim, semilla, F=None):
+    """Núcleo del simulador. F permite cambiar factores (pruebas de sensibilidad)."""
+    F = F or fx.F
+    rng = np.random.default_rng(semilla)
+    zonas = [z.id for z in plan.zonas]
+    Z, H, T = len(zonas), len(HORAS), len(plan.tareas)
+    cuad = {c.id: c for c in plan.cuadrillas}
+    cuad_ids = list(cuad)
+    colacion = _h(plan.obra.jornada.colacion[0])
+
+    ini, fin = calendario(plan, n_sim, rng)
+    frac = _fraccion_por_hora(ini, fin, colacion)                          # (n, T, H)
+    activa = frac > 0
+
+    en_zona = np.zeros((T, Z))
+    en_cuad = np.zeros((T, len(cuad_ids)))
+    for i, t in enumerate(plan.tareas):
+        en_zona[i, zonas.index(t.zona)] = 1
+        en_cuad[i, cuad_ids.index(t.cuadrilla)] = 1
+    tam = np.array([cuad[t.cuadrilla].personas for t in plan.tareas], float)
+    vec = lambda attr: np.array([bool(getattr(t, attr)) for t in plan.tareas], float)
+
+    personas = np.einsum("tz,t,nth->nzh", en_zona, tam, frac)
+    hay = lambda pesos: np.einsum("tz,t,nth->nzh", en_zona, pesos, activa.astype(float)) > 0
+    cuadrillas_activas = (np.einsum("tz,tc,nth->nzhc", en_zona, en_cuad, activa.astype(float)) > 0).sum(-1)
+
+    flags = {f: np.zeros((n_sim, Z, H), bool) for f in FACTORES}
+    flags["altura"] |= hay(vec("altura"))
+    flags["maquina_carga"] |= hay(np.array([t.maquina is not None for t in plan.tareas], float)) & (cuadrillas_activas > 1)
+
+    clima_h = {h: fx.PERFIL_CLIMA[h] for h in fx.HORAS}
+    clima_h.update({c.hora: (c.temperatura_c, c.humedad) for c in clima})
+    con_sol = hay(vec("sol"))
+    for zi, z in enumerate(plan.zonas):
+        if not z.exterior:
+            continue
+        for hi, h in enumerate(fx.HORAS):
+            f = fx.factor_calor(*clima_h[h])
+            if f:
+                flags[f][:, zi, hi] |= con_sol[:, zi, hi]
+
+    inicio_jornada = _h(plan.obra.jornada.inicio)
+    flags["fatiga"][:, :, HORAS - inicio_jornada >= 6] = True
+    capacidad = np.array([z.capacidad_personas for z in plan.zonas], float)[None, :, None]
+
+    for o in observado:  # lo que vio la cámara manda en esa celda
+        if o.zona not in zonas:
+            continue
+        zi, hi = zonas.index(o.zona), fx.HORAS.index(o.hora)
+        personas[:, zi, hi] = o.personas
+        for p in o.peligros:
+            flags[fx.PELIGRO_A_FACTOR[p]][:, zi, hi] = True
+        flags["cercania"][:, zi, hi] |= o.cerca_de_peligro > 0
+        flags["no_identificada"][:, zi, hi] |= o.no_identificadas > 0
+        flags["sin_epp"][:, zi, hi] |= (o.sin_casco + o.sin_chaleco) > 0
+        if o.temperatura_c is not None and o.humedad is not None and plan.zonas[zi].exterior:
+            flags["calor_28"][:, zi, hi] = flags["calor_30"][:, zi, hi] = False
+            f = fx.factor_calor(o.temperatura_c, o.humedad)
+            if f:
+                flags[f][:, zi, hi] = True
+
+    flags["hacinamiento"] |= personas > capacidad
+    activo = {f: flags[f] & (personas > 0) for f in FACTORES}
+
+    logF = {f: math.log(F[f]) for f in FACTORES}
+    lam = {}
+    for k in ("caida", "golpe"):
+        log_mult = sum(activo[f] * logF[f] for f in FACTORES if k in fx.AFECTA[f])
+        lam[k] = personas * fx.LAMBDA0[k] * np.exp(log_mult)
+    tot = lam["caida"] + lam["golpe"]
+    base = personas * (fx.LAMBDA0["caida"] + fx.LAMBDA0["golpe"])
+
+    # Aportes: el exceso sobre la base se reparte según log(F) de cada factor activo,
+    # y se promedia entre jornadas ponderando por lambda.
+    suma_log = sum(activo[f] * logF[f] for f in FACTORES)
+    exceso = np.where(tot > 0, (tot - base) / np.where(tot > 0, tot, 1), 0)
+    peso = tot.sum(0)
+    aportes = {}
+    for f in FACTORES:
+        cuota = np.where(suma_log > 0, exceso * activo[f] * logF[f] / np.where(suma_log > 0, suma_log, 1), 0)
+        aportes[f] = np.where(peso > 0, (tot * cuota).sum(0) / np.where(peso > 0, peso, 1), 0)
+
+    return {"personas": personas, "lam": lam, "tot": tot, "aportes": aportes, "fin": fin,
+            "zonas": zonas, "n": n_sim}
+
+
+def _media_ic(x, eje=0):
+    m = x.mean(eje)
+    s = x.std(eje, ddof=1) if x.shape[eje] > 1 else np.zeros_like(m)
+    d = 1.96 * s / math.sqrt(x.shape[eje])
+    return m, np.maximum(m - d, 0), m + d
+
+
+def respuesta(r, n_sim, semilla, escenario_id="E-00") -> dict:
+    p = 1 - np.exp(-r["tot"])
+    pm, pl, pu = _media_ic(p)
+    pc = (1 - np.exp(-r["lam"]["caida"])).mean(0)
+    pg = (1 - np.exp(-r["lam"]["golpe"])).mean(0)
+    tipico = 5 * (fx.LAMBDA0["caida"] + fx.LAMBDA0["golpe"])
+    indice = r["tot"].mean(0) / tipico
+    pers = r["personas"].mean(0)
+
+    celdas = []
+    for zi, z in enumerate(r["zonas"]):
+        for hi, h in enumerate(fx.HORAS):
+            aportes = {f: round(float(v[zi, hi]), 3) for f, v in sorted(r["aportes"].items()) if v[zi, hi] >= 0.0005}
+            celdas.append({"zona": z, "hora": h, "personas": int(round(pers[zi, hi])),
+                           "prob": round(float(pm[zi, hi]), 6),
+                           "ic95": [round(float(pl[zi, hi]), 6), round(float(pu[zi, hi]), 6)],
+                           "prob_caida": round(float(pc[zi, hi]), 6), "prob_golpe": round(float(pg[zi, hi]), 6),
+                           "indice": round(float(indice[zi, hi]), 2), "aportes": aportes})
+
+    lam_dia = r["tot"].sum((1, 2))
+    p_dia = 1 - np.exp(-lam_dia)
+    jm, jl, ju = _media_ic(p_dia)
+    termino = r["fin"].max(1)
+    pasos = [k for k in (250, 500, 1000, 2000, 5000, 10000, 20000, 50000) if k < n_sim] + [n_sim]
+    convergencia = [{"n": k, "ancho_ic95": round(float(2 * 1.96 * p_dia[:k].std(ddof=1) / math.sqrt(k)), 8)}
+                    for k in pasos if k > 1]
+    return {
+        "escenario_id": escenario_id, "n_sim": n_sim, "semilla": semilla, "duracion_ms": None,
+        "es_ejemplo": False,
+        "riesgo_jornada": {"prob": round(float(jm), 6), "ic95": [round(float(jl), 6), round(float(ju), 6)],
+                           "incidentes_cada_1000": round(float(lam_dia.mean() * 1000), 2)},
+        "celdas": celdas,
+        "termino": {"p50": _hhmm(float(np.percentile(termino, 50))), "p90": _hhmm(float(np.percentile(termino, 90)))},
+        "convergencia": convergencia,
+    }
 
 
 def simular(peticion: SimularPeticion) -> dict:
-    raise NotImplementedError("Simulador real pendiente: usa MOTOR_MODO=ejemplo mientras tanto")
+    r = calcular(peticion.plan, peticion.observado, peticion.clima, peticion.n_sim, peticion.semilla)
+    return respuesta(r, peticion.n_sim, peticion.semilla)
 
 
 def optimizar(peticion: OptimizarPeticion) -> dict:
-    raise NotImplementedError("Optimizador real pendiente: usa MOTOR_MODO=ejemplo mientras tanto")
+    raise NotImplementedError("Optimizador real pendiente (bloque sáb 02:00 a 09:00): usa MOTOR_MODO=ejemplo")
