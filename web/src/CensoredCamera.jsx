@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, RefreshCw } from 'lucide-react';
+import { RefreshCw, Video, VideoOff } from 'lucide-react';
 import { JpegFrames } from './jpegFrames.js';
 import './censored-camera.css';
 import { streamOriginLabel } from './dataOrigin.js';
@@ -69,25 +69,26 @@ export default function CensoredCamera({ configured = __CENSORED_STREAM_CONFIGUR
   }, [attempt, enabled, streamPath]);
 
   const labels = {
-    unconfigured: 'Sin configurar',
+    unconfigured: 'Cámara no conectada',
     connecting: 'Conectando',
     live: 'En vivo',
     disconnected: 'Desconectada',
-    error: 'Error de conexión'
+    error: 'No pudimos conectar'
   };
   const kind = streamPath === '/area-camera-stream' ? __AREA_CENSORED_STREAM_KIND__ : __CENSORED_STREAM_KIND__;
   if (configured && !allowed) return <section className="censoredcamera" aria-label={label}>
-    <p role="status">Video sin asociación a la empresa activa. Configura la fuente para esta empresa.</p>
+    <div className="cameraempty" role="status"><VideoOff size={34} aria-hidden="true"/><strong>Esta cámara no está asociada a la empresa activa</strong>
+      <p>Para cuidar la privacidad, solo se muestra el video de la empresa elegida. Pide al equipo técnico que asocie la cámara a esta empresa.</p></div>
   </section>;
   return <section className="censoredcamera" aria-label={label}>
     <div className="camerastatus" role="status"><span data-status={state.status}>{labels[state.status]}</span></div>
     {configured && <p className="datasourcelabel">{streamOriginLabel(kind)}</p>}
     {state.status === 'live' && state.url ? <img className="cameraframe" src={state.url} alt={label}/> :
-      <div className="cameraempty"><Camera size={28} aria-hidden="true"/>
-        <strong>{state.status === 'connecting' ? 'Esperando el primer cuadro' : 'Video censurado no disponible'}</strong>
-        <p>{state.status === 'unconfigured' ? 'Configura la fuente censurada de visión para habilitarla.' :
-          state.status === 'error' ? 'La fuente no responde o no entrega MJPEG válido.' :
-            state.status === 'disconnected' ? 'La transmisión se interrumpió.' : 'La conexión puede tardar unos segundos.'}</p>
+      <div className="cameraempty">{state.status === 'connecting' ? <Video size={34} aria-hidden="true"/> : <VideoOff size={34} aria-hidden="true"/>}
+        <strong>{{ connecting: 'Conectando con la cámara', unconfigured: 'La cámara todavía no está conectada',
+          error: 'La cámara no responde', disconnected: 'Se cortó la transmisión' }[state.status] || 'Esperando la imagen'}</strong>
+        <p>{{ connecting: 'La imagen puede tardar unos segundos.', unconfigured: 'Cuando esté disponible, verás aquí la transmisión censurada. Mientras tanto, puedes revisar las alertas.',
+          error: 'Revisa que esté encendida y conectada. Luego pulsa «Reintentar».', disconnected: 'Pulsa «Reintentar» para volver a conectar.' }[state.status]}</p>
       </div>}
     {(state.status === 'error' || state.status === 'disconnected') &&
       <button className="cameraretry" type="button" onClick={() => retry(n => n + 1)}><RefreshCw size={16}/> Reintentar</button>}

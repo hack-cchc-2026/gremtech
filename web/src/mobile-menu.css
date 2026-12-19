@@ -1,6 +1,6 @@
 .mobilemenumount { display:none; }
 .mobilemenudialog { display:none; }
-@media(max-width:700px) {
+@media(max-width:1100px) {
   .appframe .topbar { height:54px; min-height:54px; padding:0 160px 0 12px; background:#062d41; }
   .appframe .topbar::before { display:none; }
   .appframe .topbar > nav { display:none; }

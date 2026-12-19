@@ -5,6 +5,7 @@ import { getEscena } from './escenas';
 import { reportFields, reportText } from './reporteData.js';
 import './reporte-hallazgo.css';
 import { originLabel } from './dataOrigin.js';
+import { errorAmable } from './mensajes.js';
 
 export default function ReporteHallazgo({ alert, sceneId, linked, review, onClose }) {
   const [scene, setScene] = useState(null);
@@ -22,7 +23,7 @@ export default function ReporteHallazgo({ alert, sceneId, linked, review, onClos
           if (active) setScene(result);
         }
       } catch (e) {
-        if (active) setError('No se pudo consultar la escena. El reporte conserva los datos de la alerta. ' + e.message);
+        if (active) setError('No pudimos consultar el peligro asociado. El reporte conserva los datos de la alerta. ' + errorAmable(e.message));
       } finally {
         if (active) { setLoading(false); setElapsed(Math.max(0, Math.round(performance.now() - start))); }
       }
@@ -41,15 +42,15 @@ export default function ReporteHallazgo({ alert, sceneId, linked, review, onClos
   }
   return <UiDialog open onClose={onClose} title="Reporte de hallazgo" className="findingdialog">
     <p className="datasourcelabel">{originLabel(example)}</p>
-    <p>Resumen de la alerta y su escena disponible. La acción se anota para este reporte local.</p>
+    <p>Resumen de la alerta, listo para descargar y compartir. Puedes anotar qué hiciste. Esa nota solo queda en el archivo descargado.</p>
     {error && <p role="status" className="findingwarning">{error}</p>}
     <dl className="findingfields">{fields.slice(0, -1).map(([label, value]) => <div key={label}>
       <dt>{label}</dt><dd>{loading && label.includes('escena') ? 'Consultando…' : value}</dd>
     </div>)}</dl>
-    <label>Acción registrada en este reporte
+    <label>¿Qué acción tomaste?
       <textarea value={action} onChange={e => setAction(e.target.value)} placeholder="Describe la acción realizada, si corresponde."/>
     </label>
-    <p role="status">{elapsed === null ? 'Preparando reporte…' : 'Preparación en navegador · ' + elapsed + ' ms'}</p>
+    <p role="status">{elapsed === null ? 'Preparando reporte…' : 'Reporte listo. Se preparó en ' + elapsed + ' ms.'}</p>
     <div className="reportactions"><button type="button" disabled={elapsed === null} onClick={download}>
       <Download size={17} aria-hidden="true"/> Descargar reporte (.txt)</button></div>
   </UiDialog>;
