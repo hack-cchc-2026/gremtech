@@ -11,7 +11,9 @@ import math
 from pathlib import Path
 
 from openpyxl import Workbook
-from openpyxl.styles import Font
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.datavalidation import DataValidation
 
 DOCS = Path(__file__).resolve().parent
 EJ = DOCS / "ejemplos"
@@ -282,19 +284,406 @@ def guardar(nombre, data):
 
 
 def excel():
+    # Paleta oficial GremTech (0% azul: en todos los colores se cumple B <= R && B <= G)
+    def sin_azul(hex6):
+        r, g, b = int(hex6[0:2], 16), int(hex6[2:4], 16), int(hex6[4:6], 16)
+        if b > r or b > g:
+            raise ValueError(f"Color no permitido (contiene componente azul): #{hex6}")
+        return hex6
+
+    C_HDR_OBL = sin_azul("262626")
+    C_HDR_OPC = sin_azul("57534E")
+    C_BLANCO = sin_azul("FFFFFF")
+    C_BANNER = sin_azul("D97706")
+    C_SUB_FONDO = sin_azul("FEF3C7")
+    C_SUB_TEXTO = sin_azul("78350F")
+    C_ZEBRA = sin_azul("F5F5F4")
+    C_BORDE = sin_azul("D6D3D1")
+    C_TEXTO = sin_azul("1C1917")
+    C_VALIDA_FONDO = sin_azul("ECFCCB")
+    C_VALIDA_TEXTO = sin_azul("365314")
+    C_VALIDA_BORDE = sin_azul("3F6212")
+    C_LEY_FONDO = sin_azul("FEE2E2")
+    C_LEY_TEXTO = sin_azul("991B1B")
+
+    TAB_COLORS = {
+        "Obra": sin_azul("D97706"),
+        "Zonas": sin_azul("EA580C"),
+        "Cuadrillas": sin_azul("3F6212"),
+        "Maquinas": sin_azul("A16207"),
+        "Tareas": sin_azul("44403C"),
+        "Trabajadores": sin_azul("4D7C0F"),
+        "Instrucciones": sin_azul("78716C"),
+    }
+
+    FUENTE = "Calibri"
+    fill_solido = lambda hex6: PatternFill(fill_type="solid", start_color=hex6, end_color=hex6)
+    lado_borde = lambda color, style="thin": Side(style=style, color=color)
+
+    def borde_caja(color=C_BORDE, bottom_color=None, bottom_style="thin"):
+        return Border(
+            top=lado_borde(color),
+            left=lado_borde(color),
+            right=lado_borde(color),
+            bottom=lado_borde(bottom_color or color, bottom_style),
+        )
+
+    fill_hdr_obl = fill_solido(C_HDR_OBL)
+    fill_hdr_opc = fill_solido(C_HDR_OPC)
+    fill_blanco = fill_solido(C_BLANCO)
+    fill_zebra = fill_solido(C_ZEBRA)
+    fill_banner = fill_solido(C_BANNER)
+    fill_sub = fill_solido(C_SUB_FONDO)
+    fill_valida = fill_solido(C_VALIDA_FONDO)
+    fill_ley = fill_solido(C_LEY_FONDO)
+
+    font_hdr = Font(name=FUENTE, size=10, bold=True, color=C_BLANCO)
+    font_data = Font(name=FUENTE, size=10, bold=False, color=C_TEXTO)
+    font_data_bold = Font(name=FUENTE, size=10, bold=True, color=C_TEXTO)
+    font_badge = Font(name=FUENTE, size=9, bold=True, color=C_BLANCO)
+    font_banner = Font(name=FUENTE, size=14, bold=True, color=C_BLANCO)
+    font_sub = Font(name=FUENTE, size=10, bold=False, color=C_SUB_TEXTO)
+    font_warn_title = Font(name=FUENTE, size=10, bold=True, color=C_SUB_TEXTO)
+    font_valida_title = Font(name=FUENTE, size=10, bold=True, color=C_VALIDA_TEXTO)
+    font_valida_body = Font(name=FUENTE, size=10, bold=False, color=C_VALIDA_TEXTO)
+    font_ley_title = Font(name=FUENTE, size=10, bold=True, color=C_LEY_TEXTO)
+    font_ley_body = Font(name=FUENTE, size=10, bold=False, color=C_LEY_TEXTO)
+
+    border_hdr = borde_caja(C_BORDE, bottom_color=C_BANNER, bottom_style="medium")
+    border_data = borde_caja(C_BORDE)
+    border_banner = borde_caja(C_BANNER)
+    border_valida = borde_caja(C_VALIDA_BORDE)
+    border_ley = borde_caja(C_LEY_TEXTO)
+
+    align_hdr = Alignment(horizontal="center", vertical="center")
+    align_left = Alignment(horizontal="left", vertical="center")
+    align_left_wrap = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    align_center = Alignment(horizontal="center", vertical="center")
+    align_right = Alignment(horizontal="right", vertical="center")
+
+    COLS_FECHA = {"fecha", "fecha_consentimiento"}
+    COLS_HORA = {"inicio_jornada", "fin_jornada", "colacion_inicio", "colacion_fin",
+                 "hora_llegada", "desde", "hasta", "inicio_plan"}
+    COLS_DEC = {"dur_min_h", "dur_probable_h", "dur_max_h"}
+    COLS_INT = {"capacidad_personas", "personas"}
+    LISTA_SI_NO = '"sí,no"'
+    LISTA_ROLES = '"' + ",".join(ROLES) + '"'
+
+    VALIDACIONES = {
+        "Zonas": {"exterior": LISTA_SI_NO},
+        "Maquinas": {"zona_base": "=Zonas!$A$2:$A$200", "carga_suspendida": LISTA_SI_NO},
+        "Tareas": {
+            "zona": "=Zonas!$A$2:$A$200",
+            "cuadrilla": "=Cuadrillas!$A$2:$A$200",
+            "maquina": "=Maquinas!$A$2:$A$200",
+            "altura": LISTA_SI_NO,
+            "sol": LISTA_SI_NO,
+            "fija": LISTA_SI_NO,
+        },
+        "Trabajadores": {
+            "rol": LISTA_ROLES,
+            "cuadrilla": "=Cuadrillas!$A$2:$A$200",
+            "consentimiento": LISTA_SI_NO,
+        },
+    }
+
+    OPCIONALES = {
+        "Obra": set(),
+        "Zonas": set(),
+        "Cuadrillas": set(),
+        "Maquinas": set(),
+        "Tareas": {"maquina", "material", "peso_kg", "depende_de", "fija"},
+        "Trabajadores": {"cuadrilla", "fecha_consentimiento", "alias_alternativos"},
+    }
+
     wb = Workbook()
     wb.remove(wb.active)
     sino = lambda v: "sí" if v is True else "no" if v is False else v
 
+    def formatear_valor(col, val):
+        if isinstance(val, list):
+            sep = "; " if col == "alias_alternativos" else ", "
+            return sep.join(str(x).strip() for x in val if x is not None and str(x).strip())
+        if isinstance(val, bool):
+            return sino(val)
+        if val is None:
+            return ""
+        return val
+
     def hoja(nombre, filas, cols):
         ws = wb.create_sheet(nombre)
+        ws.sheet_properties.tabColor = TAB_COLORS[nombre]
+        ws.views.sheetView[0].showGridLines = True
+        opcionales = OPCIONALES.get(nombre, set())
+
+        # Fila 1: SIEMPRE exactamente los nombres de columna (sin banner encima)
         ws.append(cols)
-        for c in ws[1]:
-            c.font = Font(bold=True)
-        for f in filas:
-            ws.append([", ".join(f[c]) if isinstance(f.get(c), list) else sino(f.get(c)) for c in cols])
-        for col in ws.columns:
-            ws.column_dimensions[col[0].column_letter].width = max(12, max(len(str(c.value or "")) for c in col) + 2)
+        ws.row_dimensions[1].height = 26
+        for idx, col_name in enumerate(cols, start=1):
+            c = ws.cell(row=1, column=idx)
+            c.font = font_hdr
+            c.fill = fill_hdr_opc if col_name in opcionales else fill_hdr_obl
+            c.border = border_hdr
+            c.alignment = align_hdr
+
+        # Filas de datos con zebra y formatos nativos
+        for r_idx, f in enumerate(filas, start=2):
+            zebra = (r_idx % 2) == 1
+            row_fill = fill_zebra if zebra else fill_blanco
+            ws.row_dimensions[r_idx].height = 20
+            for c_idx, col_name in enumerate(cols, start=1):
+                val = formatear_valor(col_name, f.get(col_name))
+                cell = ws.cell(row=r_idx, column=c_idx, value=val)
+                cell.font = font_data
+                cell.fill = row_fill
+                cell.border = border_data
+                if col_name in COLS_FECHA:
+                    cell.number_format = "yyyy-mm-dd"
+                    cell.alignment = align_center
+                elif col_name in COLS_HORA:
+                    cell.number_format = "hh:mm"
+                    cell.alignment = align_center
+                elif col_name in COLS_DEC:
+                    cell.number_format = "0.00"
+                    cell.alignment = align_right
+                elif col_name in COLS_INT:
+                    cell.number_format = "#,##0"
+                    cell.alignment = align_right
+                elif col_name == "peso_kg":
+                    num = val if isinstance(val, (int, float)) else 0
+                    cell.value = num
+                    cell.number_format = "#,##0" if float(num).is_integer() else "#,##0.00"
+                    cell.alignment = align_right
+                else:
+                    cell.alignment = align_left
+
+        # Congelar encabezado y activar autofiltro
+        last_col = get_column_letter(len(cols))
+        last_row = max(1, len(filas) + 1)
+        ws.freeze_panes = "A2"
+        ws.auto_filter.ref = f"A1:{last_col}{last_row}"
+
+        # Validaciones desplegables nativas en filas 2..201 (sin crear celdas vacías)
+        for col_name, formula in VALIDACIONES.get(nombre, {}).items():
+            if col_name not in cols:
+                continue
+            col_letter = get_column_letter(cols.index(col_name) + 1)
+            # En openpyxl/OOXML, showDropDown=False ES mostrar la flecha desplegable
+            dv = DataValidation(type="list", formula1=formula, allow_blank=True, showDropDown=False)
+            dv.showErrorMessage = True
+            dv.errorTitle = "Valor no permitido"
+            dv.error = "Seleccione una opción de la lista desplegable."
+            dv.add(f"{col_letter}2:{col_letter}201")
+            ws.add_data_validation(dv)
+
+        # Anchos de columna legibles
+        for c_idx, col_name in enumerate(cols, start=1):
+            col_letter = get_column_letter(c_idx)
+            max_len = max(
+                (len(str(ws.cell(row=r, column=c_idx).value or "")) for r in range(1, last_row + 1)),
+                default=len(col_name),
+            )
+            ws.column_dimensions[col_letter].width = min(48, max(13, max_len + 5))
+
+    def pintar_rango(ws, row_idx, c_ini, c_fin, fill, border, font, align):
+        for c in range(c_ini, c_fin + 1):
+            cell = ws.cell(row=row_idx, column=c)
+            cell.fill = fill
+            cell.border = border
+            cell.font = font
+            cell.alignment = align
+
+    def agregar_recuadro(ws, r, titulo, cuerpo, fill, border, font_t, font_b, alto_cuerpo):
+        ws.row_dimensions[r].height = 22
+        ws.cell(row=r, column=1, value=titulo)
+        pintar_rango(ws, r, 1, 6, fill, border, font_t, align_left)
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=6)
+
+        ws.row_dimensions[r + 1].height = alto_cuerpo
+        ws.cell(row=r + 1, column=1, value=cuerpo)
+        pintar_rango(ws, r + 1, 1, 6, fill, border, font_b, align_left_wrap)
+        ws.merge_cells(start_row=r + 1, start_column=1, end_row=r + 1, end_column=6)
+        return r + 2
+
+    def hoja_instrucciones():
+        ws = wb.create_sheet("Instrucciones")
+        ws.sheet_properties.tabColor = TAB_COLORS["Instrucciones"]
+        ws.views.sheetView[0].showGridLines = False
+
+        for c_idx, width in enumerate((16, 23, 14, 28, 25, 50), start=1):
+            ws.column_dimensions[get_column_letter(c_idx)].width = width
+
+        r = 1
+        ws.row_dimensions[r].height = 34
+        ws.cell(row=r, column=1, value="GREMTECH · PLANTILLA DE PLANIFICACION DE OBRA")
+        pintar_rango(ws, r, 1, 6, fill_banner, border_banner, font_banner, align_left)
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=6)
+        r += 1
+
+        ws.row_dimensions[r].height = 30
+        ws.cell(
+            row=r,
+            column=1,
+            value="Guía oficial de carga. En las 6 hojas de datos, la fila 1 contiene exactamente los nombres de columna: no la mueva ni inserte banners encima.",
+        )
+        pintar_rango(ws, r, 1, 6, fill_sub, border_banner, font_sub, align_left_wrap)
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=6)
+        r += 1
+
+        ws.row_dimensions[r].height = 24
+        ws.cell(row=r, column=1, value="Encabezado carbón (#262626) = columna obligatoria")
+        pintar_rango(ws, r, 1, 3, fill_hdr_obl, border_data, font_hdr, align_center)
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=3)
+        ws.cell(row=r, column=4, value="Encabezado piedra (#57534E) = columna opcional")
+        pintar_rango(ws, r, 4, 6, fill_hdr_opc, border_data, font_hdr, align_center)
+        ws.merge_cells(start_row=r, start_column=4, end_row=r, end_column=6)
+        r += 1
+
+        ws.row_dimensions[r].height = 10
+        r += 1
+
+        guia_hdrs = ["Hoja", "Columna", "Requerida", "Formato", "Ejemplo", "Notas"]
+        ws.row_dimensions[r].height = 24
+        for c_idx, txt in enumerate(guia_hdrs, start=1):
+            c = ws.cell(row=r, column=c_idx, value=txt)
+            c.font = font_hdr
+            c.fill = fill_hdr_obl
+            c.border = border_hdr
+            c.alignment = align_hdr
+        r += 1
+
+        guia_filas = [
+            ("Obra", "id", True, "Identificador único", "OBRA-NUEVA", "Código único de la obra"),
+            ("Obra", "nombre", True, "Texto libre", "Edificio 8 pisos, obra gruesa", "Nombre descriptivo de la obra"),
+            ("Obra", "fecha", True, "yyyy-mm-dd", FECHA, "Fecha de la jornada en formato ISO"),
+            ("Obra", "inicio_jornada", True, "HH:MM", "08:00", "Hora de inicio de la jornada (24h)"),
+            ("Obra", "fin_jornada", True, "HH:MM", "18:00", "Hora de término de la jornada (24h)"),
+            ("Obra", "colacion_inicio", True, "HH:MM", "13:00", "Hora de inicio de colación (24h)"),
+            ("Obra", "colacion_fin", True, "HH:MM", "14:00", "Hora de término de colación (24h)"),
+            ("Zonas", "id", True, "Identificador único (ej. Z-A)", "Z-A", "Código único de la zona"),
+            ("Zonas", "nombre", True, "Texto libre", "Excavación y fundaciones", "Nombre descriptivo de la zona"),
+            ("Zonas", "exterior", True, "sí / no", "sí", "Indica si la zona está expuesta al exterior | Valores: sí, no"),
+            ("Zonas", "capacidad_personas", True, "#,##0", "8", "Aforo máximo simultáneo de personas"),
+            ("Cuadrillas", "id", True, "Identificador único (ej. C-MOL)", "C-MOL", "Código único de la cuadrilla"),
+            ("Cuadrillas", "nombre", True, "Texto libre", "Moldaje", "Nombre de la cuadrilla"),
+            ("Cuadrillas", "personas", True, "#,##0", "5", "Cantidad de integrantes de la cuadrilla"),
+            ("Cuadrillas", "especialidad", True, "Texto libre", "moldaje", "Especialidad principal de la cuadrilla"),
+            ("Cuadrillas", "hora_llegada", True, "HH:MM", "08:00", "Hora de llegada a obra (24h)"),
+            ("Maquinas", "id", True, "Identificador único (ej. M-GT)", "M-GT", "Código único de la máquina"),
+            ("Maquinas", "tipo", True, "Texto libre", "grua_torre", "Tipo de maquinaria"),
+            ("Maquinas", "zona_base", True, "ID en hoja Zonas", "Z-B", "Zona base donde opera la máquina | Desplegable vinculado a =Zonas!$A$2:$A$200"),
+            ("Maquinas", "desde", True, "HH:MM", "08:00", "Inicio de disponibilidad (24h)"),
+            ("Maquinas", "hasta", True, "HH:MM", "18:00", "Término de disponibilidad (24h)"),
+            ("Maquinas", "carga_suspendida", True, "sí / no", "sí", "Indica si realiza izaje con carga suspendida | Valores: sí, no"),
+            ("Tareas", "id", True, "Identificador único (ej. T-EXC)", "T-EXC", "Código único de la tarea"),
+            ("Tareas", "nombre", True, "Texto libre", "Moldaje de muros piso 3", "Descripción breve de la tarea"),
+            ("Tareas", "zona", True, "ID en hoja Zonas", "Z-B", "Zona donde se ejecuta la tarea | Desplegable vinculado a =Zonas!$A$2:$A$200"),
+            ("Tareas", "cuadrilla", True, "ID en hoja Cuadrillas", "C-MOL", "Cuadrilla asignada a la tarea | Desplegable vinculado a =Cuadrillas!$A$2:$A$200"),
+            ("Tareas", "maquina", False, "ID en hoja Maquinas (opcional)", "M-GT", "Máquina utilizada; dejar vacío si no aplica | Desplegable vinculado a =Maquinas!$A$2:$A$200"),
+            ("Tareas", "inicio_plan", True, "HH:MM", "09:00", "Hora planificada de inicio (24h)"),
+            ("Tareas", "dur_min_h", True, "0.00", "3.50", "Duración mínima en horas (<= probable)"),
+            ("Tareas", "dur_probable_h", True, "0.00", "4.00", "Duración probable en horas"),
+            ("Tareas", "dur_max_h", True, "0.00", "5.00", "Duración máxima en horas (>= probable)"),
+            ("Tareas", "altura", True, "sí / no", "sí", "Indica si involucra trabajo en altura | Valores: sí, no"),
+            ("Tareas", "sol", True, "sí / no", "no", "Indica exposición directa al sol | Valores: sí, no"),
+            ("Tareas", "material", False, "Texto libre (opcional)", "moldaje", "Material principal manipulado"),
+            ("Tareas", "peso_kg", False, "#,##0", "800", "Peso aproximado de carga en kg (0 si no aplica)"),
+            ("Tareas", "depende_de", False, "IDs separados por coma", "T-MOLD-P3, T-DESC-FIERRO", "Tareas predecesoras en hoja Tareas"),
+            ("Tareas", "fija", False, "sí / no", "no", "Indica si la hora de inicio no debe moverse | Valores: sí, no"),
+            ("Trabajadores", "id", True, "Patrón W-001", "W-001", "Código interno asociado al QR (TRAB:W-001)"),
+            ("Trabajadores", "alias", True, "Alias no identificatorio", "Trabajador A", "Nombre interno sin RUT (Ley 19.628)"),
+            ("Trabajadores", "rol", True, "Lista desplegable", "constructor", "Rol operativo | Valores: " + ", ".join(ROLES)),
+            ("Trabajadores", "cuadrilla", False, "ID en hoja Cuadrillas (opcional)", "C-MOL", "Cuadrilla asignada; vacío para roles transversales | Desplegable vinculado a =Cuadrillas!$A$2:$A$200"),
+            ("Trabajadores", "consentimiento", True, "sí / no", "sí", "Indica si firmó consentimiento vigente | Valores: sí, no"),
+            ("Trabajadores", "fecha_consentimiento", False, "yyyy-mm-dd", "2026-12-18", "Fecha de firma en formato ISO (opcional)"),
+            ("Trabajadores", "alias_alternativos", False, "Separados por '; ' (opcional)", "T-A; Operario 1", "Alias adicionales sin RUT (Ley 19.628)"),
+        ]
+
+        for idx, (h_nom, col_nom, req, fmt, eje, nota) in enumerate(guia_filas):
+            row_fill = fill_zebra if (idx % 2) == 1 else fill_blanco
+            max_lineas = max(
+                math.ceil(len(nota) / 46),
+                math.ceil(len(fmt) / 24),
+                math.ceil(len(eje) / 22),
+                1,
+            )
+            ws.row_dimensions[r].height = 20 if max_lineas == 1 else 15 * max_lineas + 6
+
+            c1 = ws.cell(row=r, column=1, value=h_nom)
+            c2 = ws.cell(row=r, column=2, value=col_nom)
+            c3 = ws.cell(row=r, column=3, value="Obligatoria" if req else "Opcional")
+            c4 = ws.cell(row=r, column=4, value=fmt)
+            c5 = ws.cell(row=r, column=5, value=eje)
+            c6 = ws.cell(row=r, column=6, value=nota)
+
+            for c in (c1, c2):
+                c.font = font_data_bold
+                c.fill = row_fill
+                c.border = border_data
+                c.alignment = align_left
+            c3.font = font_badge
+            c3.fill = fill_hdr_obl if req else fill_hdr_opc
+            c3.border = border_data
+            c3.alignment = align_center
+            for c in (c4, c5, c6):
+                c.font = font_data
+                c.fill = row_fill
+                c.border = border_data
+                c.alignment = align_left_wrap
+            r += 1
+
+        ws.row_dimensions[r].height = 10
+        r += 1
+
+        r = agregar_recuadro(
+            ws,
+            r,
+            "VALORES VÁLIDOS Y DESPLEGABLES",
+            f"• Roles válidos (Trabajadores.rol): {', '.join(ROLES)}.\n"
+            "• Valores lógicos (exterior, carga_suspendida, altura, sol, fija, consentimiento): sí / no "
+            "(también se aceptan si, true, 1, false, 0).\n"
+            "• Duraciones en Tareas: debe cumplirse dur_min_h <= dur_probable_h <= dur_max_h.\n"
+            "• Referencias cruzadas: zona/zona_base en Zonas; cuadrilla en Cuadrillas; maquina en Maquinas; "
+            "depende_de en Tareas (IDs separados por coma).",
+            fill_valida,
+            border_valida,
+            font_valida_title,
+            font_valida_body,
+            58,
+        )
+
+        ws.row_dimensions[r].height = 8
+        r += 1
+
+        r = agregar_recuadro(
+            ws,
+            r,
+            "LEY 19.628 — PROHIBIDO INGRESAR RUT PERSONAL",
+            "PROHIBIDO ingresar RUT personal (ej. 12.345.678-9) u otros datos personales identificatorios en "
+            "'alias' o 'alias_alternativos' de la hoja Trabajadores. Use códigos internos (W-001) y alias genéricos (Trabajador A).",
+            fill_ley,
+            border_ley,
+            font_ley_title,
+            font_ley_body,
+            40,
+        )
+
+        ws.row_dimensions[r].height = 8
+        r += 1
+
+        agregar_recuadro(
+            ws,
+            r,
+            "CONFLICTOS DE HORARIO (ADVERTENCIAS VS ?estricto=true)",
+            "Al subir el Excel, las advertencias operacionales (tareas en colación, antes de llegada de cuadrilla, fuera de ventana de máquina, exceso de jornada o consentimiento sin fecha) "
+            "se reportan en 'advertencias[]' sin bloquear la carga. Si se envía el parámetro ?estricto=true, la carga se rechaza "
+            "con HTTP 400 cuando existan advertencias o errores.",
+            fill_sub,
+            border_banner,
+            font_warn_title,
+            font_sub,
+            42,
+        )
 
     hoja("Obra", [{"id": OBRA["id"], "nombre": OBRA["nombre"], "fecha": FECHA, "inicio_jornada": "08:00",
                    "fin_jornada": "18:00", "colacion_inicio": "13:00", "colacion_fin": "14:00"}],
@@ -304,7 +693,9 @@ def excel():
     hoja("Maquinas", MAQUINAS, ["id", "tipo", "zona_base", "desde", "hasta", "carga_suspendida"])
     hoja("Tareas", TAREAS, ["id", "nombre", "zona", "cuadrilla", "maquina", "inicio_plan", "dur_min_h",
                             "dur_probable_h", "dur_max_h", "altura", "sol", "material", "peso_kg", "depende_de", "fija"])
-    hoja("Trabajadores", TRABAJADORES, ["id", "alias", "rol", "cuadrilla", "consentimiento", "fecha_consentimiento"])
+    hoja("Trabajadores", TRABAJADORES, ["id", "alias", "rol", "cuadrilla", "consentimiento",
+                                        "fecha_consentimiento", "alias_alternativos"])
+    hoja_instrucciones()
     wb.save(DOCS / "obra_ejemplo.xlsx")
 
 

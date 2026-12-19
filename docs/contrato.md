@@ -179,7 +179,15 @@ Sin petición. Respuesta (`fuentes.json`): `resumen` (`parametros`, `con_fuente`
 | `GET /api/consentimientos/estado-vision` | App / Diagnóstico | — | Telemetría multi-cámara (`vision_activa`, `sincronizado`, `camaras_activas`, `camaras[]`, `total_consultas_qr`, `total_not_modified`, `consentimientos_expirados`, versión y conteos) |
 | `GET /api/qr/consultar` | Visión / App | Query: `codigo` (`TRAB:`, `ZONA:`, `PELIGRO:`/`MAQ:`), opcional `camara` / `X-Camara` | Validación individual fail-closed (`censurar: true` ante pendiente/revocado/expirado/desconocido) |
 | `POST /api/qr/consultar-lote` | Visión / App | `{codigos: [...]}` (máx. 100), opcional `camara` / `X-Camara` | Resultados en orden + resumen + `version_consentimientos` |
-| `POST /api/plan` | Oficina técnica | Excel (multipart, campo `archivo`) | `{ok, errores[], plan}` |
+| `POST /api/plan` | Oficina técnica | Excel (multipart, campo `archivo`, opcional `?estricto=true` y `?cargado_por=`) | `{ok, errores[], errores_detalle[], errores_por_hoja{}, advertencias[], advertencias_detalle[], resumen{}, almacenamiento{}, plan}` (persiste en `planes_obra`) |
+| `POST /api/plan/validar` | Oficina técnica | Excel (multipart, campo `archivo`, opcional `?estricto=true`) | Dry-run sin guardar (`guardado: false`) con errores/advertencias por hoja, fila y columna |
+| `GET /api/plan/plantilla` | Oficina técnica / App | Query opcional: `con_ejemplo=true\|false` | Descarga plantilla `.xlsx` sin color azul (desplegables + hoja `Instrucciones`) |
+| `GET /api/plan/exportar` | Oficina técnica / App | — | Exporta el plan actualmente activo a `.xlsx` sin color azul |
+| `GET /api/plan/esquema` | App / Documentación | — | Metadatos de hojas, columnas obligatorias/opcionales, validaciones y paleta sin azul |
+| `GET /api/plan/estado` | App / Diagnóstico | — | Estado, versión, SHA-256 y conteos del plan activo (`persistido_en_bd`) |
+| `GET /api/plan/historial` | Oficina técnica | Query opcional: `limit` (`1..100`) | Historial descendente de versiones almacenadas |
+| `GET /api/plan/historial/{id}` | Oficina técnica | — | Detalle completo (`plan`, `advertencias_detalle`) de una versión |
+| `POST /api/plan/historial/{id}/activar` | Oficina técnica | — | Restaura una versión previa como activa, sincroniza trabajadores y recalcula riesgo |
 
 Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragmento`, y salen de `buscar_normativa`. Ningún número de la recomendación lo escribe el modelo: vienen del motor.
 
