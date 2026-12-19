@@ -10,7 +10,7 @@ export async function api(path, options = {}) {
   return response.json();
 }
 
-const empty = () => ({ cells: [], alerts: [], workers: [], plan: null, recommendation: null, recommendations: [], instruction: null, riskChanges: [] });
+const empty = () => ({ cells: [], riskExample: null, alerts: [], workers: [], plan: null, recommendation: null, recommendations: [], instruction: null, riskChanges: [] });
 export function useBackend(active) {
   const [data, setData] = useState(empty);
   const [status, setStatus] = useState('Desconectado');
@@ -21,7 +21,7 @@ export function useBackend(active) {
     const update = patch => { if (!disposed) setData(old => ({ ...old, ...patch })); };
     async function load() {
       const requests = [
-        ['/riesgo', r => ({ cells: r.celdas || [] })],
+        ['/riesgo', r => ({ cells: r.celdas || [], riskExample: Array.isArray(r.celdas) ? r.es_ejemplo === true : null })],
         ['/alertas', r => ({ alerts: r })],
         ['/trabajadores', r => ({ workers: r })],
         ['/plan', r => ({ plan: r })],

@@ -1,0 +1,48 @@
+.uisource { color:#496572; font-size:13px; line-height:1.5; margin:6px 0 14px; }
+.infohelp { position:relative; display:inline-flex; align-items:center; vertical-align:middle; font-size:14px; font-weight:500; letter-spacing:normal; }
+.infohelp > button { display:inline-grid; place-items:center; width:30px; height:30px; padding:0; border:0; border-radius:50%; background:transparent; color:#126782; cursor:pointer; }
+.infohelp > button:hover,.infohelp > button[aria-expanded=true] { background:#e0eef3; }
+.infohelpbody { position:absolute; z-index:15; top:100%; left:0; width:250px; max-width:75vw; padding:12px; border:1px solid #b7cdd6; border-radius:8px; background:#fff; color:#244451; box-shadow:0 4px 12px #02304720; line-height:1.5; text-align:left; }
+.infohelpbody[hidden] { display:none; }
+.infohelpbody strong,.infohelpbody > span { display:block; }
+.uidialog { width:min(760px, calc(100% - 32px)); max-width:none; max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px); padding:0; border:1px solid #b9cdd5; border-radius:12px; background:#fff; color:#193746; overflow:auto; }
+.uidialog::backdrop { background:#02304780; }
+.uidialoginner { padding:clamp(16px, 3vw, 28px); }
+.uidialoghead { position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0 12px; height:auto; background:#fff; border-bottom:1px solid #d2e0e5; }
+.uidialoghead h2 { margin:0; font-size:22px; }
+.uidialoghead button,.reportactions button { display:inline-flex; justify-content:center; align-items:center; min-height:42px; padding:8px 12px; border:1px solid #b9cdd5; border-radius:6px; background:#fff; color:#18536a; font-weight:650; cursor:pointer; }
+.uidialoghead button { width:42px; padding:0; }
+.reportactions { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
+.uidialog p,.howsteps span { line-height:1.55; }
+.howsteps { padding-left:24px; }
+.howsteps li { padding:6px 0 10px 4px; }
+.howsteps strong,.howsteps span { display:block; }
+.howsteps span,.reviewexplanations { color:#496572; font-size:14px; }
+.reviewexplanations { padding-left:20px; margin:8px 0; line-height:1.5; }
+.reviewfeedback { color:#285c40; font-size:13px; margin:6px 0; }
+.uidialog :focus-visible,.infohelp button:focus-visible { outline:3px solid #086788; outline-offset:2px; }
+@media(max-width:600px) {
+  .uidialog { width:calc(100% - 16px); max-height:calc(100dvh - 16px); }
+  .uidialoginner { padding:14px; }
+  .reportactions button { flex:1 1 140px; }
+  .infohelpbody { position:fixed; inset:auto 12px 12px; width:auto; max-width:none; z-index:30; }
+  .reviewchoices button { flex:1 1 auto; min-height:44px; }
+  .prevention-panel .panelheadactions { width:100%; }
+}
+@media print {
+  .uidialog,.uidialog::backdrop,.infohelp { display:none!important; }
+}
+.welcome .welcomeinner { width:min(100%,620px); }
+.entryactions { margin-top:22px; padding-top:12px; border-top:1px solid #ffffff36; }
+.entryactions > p { font-size:13px; margin:0 0 8px; color:#c8e1eb; }
+.entryactions > button { display:flex; align-items:center; gap:10px; width:100%; padding:10px 8px; border:0; border-radius:6px; background:transparent; color:#fff; text-align:left; }
+.entryactions > button:hover,.entryactions > button:focus-visible { background:#ffffff15; }
+.entryactions > button:focus-visible { outline:2px solid #8ecae6; outline-offset:2px; }
+.entryactions > button > svg { flex:none; color:#8ecae6; }
+.entryactions > button > span { flex:1; }
+.entryactions strong,.entryactions small { display:block; }
+.entryactions small { color:#c8e1eb; font-size:13px; line-height:1.4; }
+@media(max-width:600px) {
+  .welcome .welcomeinner { padding:20px; }
+  .welcome { padding:70px 12px 20px; }
+}

@@ -10,6 +10,8 @@ import CensoredCamera from './CensoredCamera';
 import RiskDelayChart from './RiskDelayChart';
 import { api, useBackend } from './backend';
 import { useEscenas } from './escenas';
+import { InfoHelp } from './UiHelp';
+import './ux-claridad.css';
 import './style.css';
 import './portada.css';
 import './panel.css';
@@ -20,6 +22,11 @@ import './panel-prevencionista.css';
 const pages = [['home','Inicio'], ['live','En vivo'], ['risk','Mapa de riesgo'],
   ['scenarios','Escenarios'], ['workers','Trabajadores'], ['mobile','Vista del portador']];
 const pageIcons = { home: LayoutDashboard, live: Radio, risk: Map, scenarios: Layers, workers: Users, mobile: Smartphone };
+const entryActions = [
+  ['risk', 'Consultar riesgos', 'Revisa el índice y los factores por zona y hora.'],
+  ['live', 'Revisar alertas', 'Consulta la cámara censurada disponible y evalúa avisos.'],
+  ['scenarios', 'Comparar escenarios', 'Explora el riesgo y atraso antes de decidir.']
+];
 const roles = ['constructor','soldador','operador_maquinaria','ingeniero','prevencionista','supervisor'];
 const roleLabels = { constructor:'Constructor', soldador:'Soldador', operador_maquinaria:'Operador de maquinaria',
   ingeniero:'Ingeniero', prevencionista:'Prevencionista', supervisor:'Supervisor' };
@@ -90,9 +97,17 @@ function App() {
     <main>
       {page === 'welcome' ? <section className="welcome"><div className="welcomeinner">
         <div className="welcomekicker"><HardHat size={17}/> Prevención en obra</div><h1>Acceso a la obra</h1>
-        <p>Consulta riesgos, alertas y acciones de prevención de la obra.</p>
+        <p>Desde aquí puedes revisar riesgos, atender alertas y comparar acciones para la obra.</p>
         <div className="companyline"><span>Obra del prototipo</span><strong>{obra}</strong></div>
         <button className="enterwork" onClick={()=>go('home')}>Entrar a la obra <ChevronRight size={19}/></button>
+        <div className="entryactions" aria-label="Accesos a la aplicación">
+          <p>También puedes ir directamente a</p>
+          {entryActions.map(([id, label, detail]) => {
+            const Icon = pageIcons[id];
+            return <button type="button" key={id} onClick={() => go(id)}><Icon size={19} aria-hidden="true"/>
+              <span><strong>{label}</strong><small>{detail}</small></span><ChevronRight size={16} aria-hidden="true"/></button>;
+          })}
+        </div>
       </div></section> : <>
         <header className="topbar"><nav aria-label="Secciones de la aplicación">{pages.map(([id,label]) => {
           const Icon = pageIcons[id];
@@ -103,12 +118,14 @@ function App() {
         </div>
         {notice && <p className="testnotice" role="status">{notice}</p>}
         {page === 'home' && <PanelPrevencionista cells={backend.cells} alerts={backend.alerts} go={go}
+          riskExample={backend.riskExample} planFallback={!backend.plan}
           obra={obra} zoneList={zones} connected={connected} recommendation={rec} workers={backend.workers}
           changes={backend.riskChanges} backendStatus={backend.status} backendError={backend.error} fecha={plan.obra?.fecha} reviews={reviews}
           openRisk={(z,h)=>{setZone(z);setHour(h);go('risk');}}/>}
         {page !== 'home' && <section className="content">
           {page === 'risk' && <>
-            <h1>Mapa de riesgo</h1><p className="intro">Esquema de zonas y riesgo por hora según el motor.</p>
+            <h1>Mapa de riesgo</h1><p className="intro">Esquema de zonas y riesgo por hora. Selecciona una celda para ver el detalle.</p>
+            <p className="uisource">Origen · {backend.riskExample === true ? 'Motor en modo ejemplo' : backend.riskExample === false ? 'Motor Monte Carlo vía backend' : 'Sin datos del motor'}.</p>
             <div className="grid2"><article><h2>Zonas a las {hour}:00</h2>
               <div className="zones">{zones.map(z=>{
                 const c=backend.cells.find(x=>x.zona===z.id && x.hora===hour);
@@ -116,9 +133,9 @@ function App() {
                   <strong>{z.id}</strong><span>{z.nombre}</span><span>{c ? fmt(c.indice) : 'Sin dato'}</span></button>;
               })}</div>
             </article><article><h2>Detalle {zone} · {hour}:00</h2>
-              {selected ? <><div className="big">{fmt(selected.indice)} <small>índice relativo</small></div>
+              {selected ? <><div className="big">{fmt(selected.indice)} <small>índice relativo</small> <InfoHelp label="Índice relativo">Compara el riesgo con una referencia de 5 personas sin agravantes, cuyo índice es 1. No es un porcentaje.</InfoHelp></div>
                 <div className="stats"><div>Caída<strong>{pct(selected.prob_caida)}</strong></div><div>Golpe<strong>{pct(selected.prob_golpe)}</strong></div></div>
-                <p>IC 95% · {pct(selected.ic95?.[0])} – {pct(selected.ic95?.[1])}</p>
+                <p>IC 95% · {pct(selected.ic95?.[0])} – {pct(selected.ic95?.[1])} <InfoHelp label="Intervalo del 95%">Es el rango de incertidumbre informado por el motor para esta estimación.</InfoHelp></p>
                 <h3>Factores</h3>{Object.entries(selected.aportes || {}).map(([k,v])=><div className="factor" key={k}><span>{k.replaceAll('_',' ')}</span><b>{pct(v)}</b></div>)}
               </> : <p>Sin medición para esta selección.</p>}
             </article></div>
@@ -133,7 +150,7 @@ function App() {
             </article>
           </>}
           {page === 'live' && <>
-            <h1>Monitoreo en vivo</h1>
+            <h1>Monitoreo en vivo</h1><p className="intro">Consulta la transmisión censurada disponible y revisa los avisos enviados por el backend.</p>
             <div className="grid2"><article><h2><Camera size={20}/> Cámara</h2><CensoredCamera/></article>
               <article><h2><AlertTriangle size={20}/> Alertas</h2>
                 <button className="primary" onClick={sendObservation}>Enviar observación del contrato</button>
@@ -142,7 +159,7 @@ function App() {
               </article></div>
           </>}
           {page === 'scenarios' && <>
-            <h1>Escenarios y recomendaciones</h1>
+            <h1>Escenarios y recomendaciones</h1><p className="intro">Genera una recomendación para comparar el riesgo estimado con el atraso y registrar una decisión.</p>
             <button className="primary" onClick={()=>run(()=>backend.createRecommendation(),'Recomendación generada.')}>Generar recomendación</button>
             <RiskDelayChart recommendations={backend.recommendations} current={rec}/>
             <article><h2>Recomendación</h2>{rec ? <>
