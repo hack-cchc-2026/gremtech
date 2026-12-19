@@ -6,7 +6,7 @@ spring:
     password: ""
   jpa:
     hibernate:
-      ddl-auto: create-drop
+      ddl-auto: none
     open-in-view: false
 
 gremtech:
@@ -28,3 +28,13 @@ gremtech:
     consentimientos-demo: true
   ws:
     ping-interval-ms: 60000
+  multiempresa:
+    empresa-defecto: EMP-01
+    estricto: false
+    esquema-comun: comun
+    recrear-esquemas-en-arranque: true
+    camaras-solo-registradas: false
+  seguridad:
+    max-largo-motivo: 500
+    max-largo-texto-plano: 4000
+    max-largo-texto-agente: 500

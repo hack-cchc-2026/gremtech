@@ -3,6 +3,11 @@ package cl.gremtech.backend.clima;
 import cl.gremtech.backend.common.ContratoConstantes;
 import cl.gremtech.backend.common.EventoValidacionException;
 import cl.gremtech.backend.common.ValidationFieldError;
+import cl.gremtech.backend.multiempresa.EmpresaRegistryService;
+import cl.gremtech.backend.multiempresa.TenantContext;
+import cl.gremtech.backend.multiempresa.TenantInfo;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -14,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -31,18 +37,20 @@ public class ClimaService {
     private static final int TOTAL_HORAS = HORA_FIN - HORA_INICIO + 1;
     private static final long FALLBACK_CACHE_TTL_SEGUNDOS = 60L;
     private static final String DEFAULT_CACHE_KEY = "__default__";
+    private static final String DEFAULT_EMPRESA_ID = "EMP-01";
 
     private static final Map<Integer, ClimaHoraDto> PERFIL_VERANO = crearPerfilVerano();
 
     private final OpenMeteoClient openMeteoClient;
     private final ApplicationEventPublisher eventPublisher;
     private final long cacheTtlMinutos;
+    private final ObjectProvider<EmpresaRegistryService> empresaRegistryServiceProvider;
 
     private final ConcurrentHashMap<String, CacheEntry> cache = new ConcurrentHashMap<>();
     private final Object cacheLock = new Object();
 
-    private final ConcurrentHashMap<Integer, ClimaHoraDto> overrideManual = new ConcurrentHashMap<>();
-    private final Object overrideLock = new Object();
+    private final ConcurrentHashMap<String, ConcurrentHashMap<Integer, ClimaHoraDto>> overrideManualPorEmpresa =
+            new ConcurrentHashMap<>();
 
     private record CacheEntry(
             String fuenteBase,
@@ -56,11 +64,22 @@ public class ClimaService {
     public ClimaService(
             OpenMeteoClient openMeteoClient,
             ApplicationEventPublisher eventPublisher,
-            @Value("${gremtech.clima.cache-ttl-minutos:15}") long cacheTtlMinutos
+            long cacheTtlMinutos
+    ) {
+        this(openMeteoClient, eventPublisher, cacheTtlMinutos, null);
+    }
+
+    @Autowired
+    public ClimaService(
+            OpenMeteoClient openMeteoClient,
+            ApplicationEventPublisher eventPublisher,
+            @Value("${gremtech.clima.cache-ttl-minutos:15}") long cacheTtlMinutos,
+            ObjectProvider<EmpresaRegistryService> empresaRegistryServiceProvider
     ) {
         this.openMeteoClient = openMeteoClient;
         this.eventPublisher = eventPublisher;
         this.cacheTtlMinutos = cacheTtlMinutos;
+        this.empresaRegistryServiceProvider = empresaRegistryServiceProvider;
     }
 
     public static double calcularTgbh(double temperaturaC, double humedad) {
@@ -87,28 +106,35 @@ public class ClimaService {
 
     public Map<String, Object> registrarOverrideManual(ClimaManualRequest req) {
         validarOverrideManual(req);
+        String empresaId = resolverEmpresaIdActual();
+        ConcurrentHashMap<Integer, ClimaHoraDto> overrides =
+                overrideManualPorEmpresa.computeIfAbsent(empresaId, k -> new ConcurrentHashMap<>());
 
-        synchronized (overrideLock) {
+        synchronized (overrides) {
             if (req.hora() == null) {
                 for (int hora = HORA_INICIO; hora <= HORA_FIN; hora++) {
-                    overrideManual.put(hora, new ClimaHoraDto(hora, req.temperaturaC(), req.humedad()));
+                    overrides.put(hora, new ClimaHoraDto(hora, req.temperaturaC(), req.humedad()));
                 }
             } else {
                 int hora = req.hora();
-                overrideManual.put(hora, new ClimaHoraDto(hora, req.temperaturaC(), req.humedad()));
+                overrides.put(hora, new ClimaHoraDto(hora, req.temperaturaC(), req.humedad()));
             }
         }
 
-        eventPublisher.publishEvent(new ClimaActualizadoEvent("clima", null));
+        eventPublisher.publishEvent(new ClimaActualizadoEvent("clima", null, empresaId));
         return obtenerResumenClima(null);
     }
 
     public Map<String, Object> limpiarOverrideManual() {
-        synchronized (overrideLock) {
-            overrideManual.clear();
+        String empresaId = resolverEmpresaIdActual();
+        ConcurrentHashMap<Integer, ClimaHoraDto> overrides = overrideManualPorEmpresa.get(empresaId);
+        if (overrides != null) {
+            synchronized (overrides) {
+                overrides.clear();
+            }
         }
 
-        eventPublisher.publishEvent(new ClimaActualizadoEvent("clima", null));
+        eventPublisher.publishEvent(new ClimaActualizadoEvent("clima", null, empresaId));
         return obtenerResumenClima(null);
     }
 
@@ -238,9 +264,28 @@ public class ClimaService {
     }
 
     private Map<Integer, ClimaHoraDto> snapshotOverrides() {
-        synchronized (overrideLock) {
-            return Map.copyOf(overrideManual);
+        String empresaId = resolverEmpresaIdActual();
+        ConcurrentHashMap<Integer, ClimaHoraDto> overrides = overrideManualPorEmpresa.get(empresaId);
+        if (overrides == null) {
+            return Map.of();
         }
+        synchronized (overrides) {
+            return Map.copyOf(overrides);
+        }
+    }
+
+    private String resolverEmpresaIdActual() {
+        TenantInfo actual = TenantContext.get();
+        if (actual != null && actual.empresaId() != null && !actual.empresaId().isBlank()) {
+            return actual.empresaId().trim().toUpperCase(Locale.ROOT);
+        }
+        EmpresaRegistryService registry = empresaRegistryServiceProvider == null
+                ? null
+                : empresaRegistryServiceProvider.getIfAvailable();
+        if (registry != null) {
+            return registry.obtenerTenantActual().empresaId();
+        }
+        return DEFAULT_EMPRESA_ID;
     }
 
     private void validarOverrideManual(ClimaManualRequest req) {

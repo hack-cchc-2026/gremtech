@@ -1,8 +1,12 @@
 package cl.gremtech.backend.ws;
 
 import cl.gremtech.backend.common.ContratoConstantes;
+import cl.gremtech.backend.multiempresa.EmpresaRegistryService;
+import cl.gremtech.backend.multiempresa.TenantContext;
+import cl.gremtech.backend.multiempresa.TenantInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -31,6 +35,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 @Component
@@ -39,17 +44,26 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
     private static final Logger log = LoggerFactory.getLogger(ObraWebSocketHandler.class);
     private static final int SEND_TIME_LIMIT_MS = 5000;
     private static final int BUFFER_SIZE_LIMIT_BYTES = 512 * 1024;
+    private static final String DEFAULT_EMPRESA_ID = "EMP-01";
+    private static final String DEFAULT_ESQUEMA = "emp_01";
 
     private final ObjectMapper objectMapper;
+    private final EmpresaRegistryService empresaRegistryService;
     private final ConcurrentHashMap<String, SessionContext> sessions = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, AtomicLong> mensajesPorTipo = new ConcurrentHashMap<>();
-    private final AtomicLong totalBroadcasts = new AtomicLong(0);
+    private final ConcurrentHashMap<String, TenantWsMetrics> metricsPorEmpresa = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> ultimoRiesgoTsPorEmpresa = new ConcurrentHashMap<>();
 
-    private volatile String ultimoRiesgoTs;
     private volatile Consumer<String> syncCallback;
+    private volatile BiConsumer<String, String> syncCallbackPorEmpresa;
 
     public ObraWebSocketHandler(ObjectMapper objectMapper) {
+        this(objectMapper, null);
+    }
+
+    @Autowired
+    public ObraWebSocketHandler(ObjectMapper objectMapper, EmpresaRegistryService empresaRegistryService) {
         this.objectMapper = objectMapper;
+        this.empresaRegistryService = empresaRegistryService;
     }
 
     @Override
@@ -60,6 +74,7 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
                 BUFFER_SIZE_LIMIT_BYTES
         );
         Map<String, String> params = parseQueryParams(session.getUri());
+        TenantInfo tenant = resolverTenantSesion(session.getAttributes(), params);
         String cliente = normalizarCliente(params.get("cliente"));
         String rol = normalizarTextoOpcional(params.get("rol"));
         String zona = normalizarTextoOpcional(params.get("zona"));
@@ -69,6 +84,9 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
                 session.getId(),
                 decorator,
                 OffsetDateTime.now(ContratoConstantes.ZONA_CHILE),
+                tenant.empresaId(),
+                tenant.esquema(),
+                tenant.nombre(),
                 cliente,
                 rol,
                 zona,
@@ -76,8 +94,9 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
         );
         sessions.put(session.getId(), context);
         log.debug(
-                "WebSocket conectado: {} (cliente={}, rol={}, zona={}, solo_destinatario={})",
+                "WebSocket conectado: {} (empresa={}, cliente={}, rol={}, zona={}, solo_destinatario={})",
                 session.getId(),
+                tenant.empresaId(),
                 cliente,
                 rol,
                 zona,
@@ -133,8 +152,17 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
         this.syncCallback = callback;
     }
 
+    public void setSyncCallbackPorEmpresa(BiConsumer<String, String> callback) {
+        this.syncCallbackPorEmpresa = callback;
+    }
+
     public void marcarUltimoRiesgoTs(String ts) {
-        this.ultimoRiesgoTs = ts;
+        String empresaId = resolverEmpresaIdActual();
+        if (ts == null) {
+            ultimoRiesgoTsPorEmpresa.remove(empresaId);
+        } else {
+            ultimoRiesgoTsPorEmpresa.put(empresaId, ts);
+        }
     }
 
     public boolean sendToSession(String sessionId, Object payload) {
@@ -165,6 +193,15 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
     }
 
     public void broadcast(Object payload) {
+        TenantInfo tenant = empresaRegistryService != null ? empresaRegistryService.obtenerTenantActual() : TenantContext.get();
+        String empresaId = (tenant != null && tenant.empresaId() != null && !tenant.empresaId().isBlank())
+                ? tenant.empresaId()
+                : DEFAULT_EMPRESA_ID;
+        broadcastToEmpresa(empresaId, payload);
+    }
+
+    public void broadcastToEmpresa(String empresaId, Object payload) {
+        String targetEmpresa = normalizarEmpresaId(empresaId);
         String json;
         try {
             json = objectMapper.writeValueAsString(payload);
@@ -174,9 +211,10 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
         }
 
         PayloadMeta meta = extraerMetadata(payload, json);
-        totalBroadcasts.incrementAndGet();
+        TenantWsMetrics metrics = metricsPorEmpresa.computeIfAbsent(targetEmpresa, k -> new TenantWsMetrics());
+        metrics.totalBroadcasts.incrementAndGet();
         if (meta.tipo() != null && !meta.tipo().isBlank()) {
-            mensajesPorTipo.computeIfAbsent(meta.tipo(), k -> new AtomicLong(0)).incrementAndGet();
+            metrics.mensajesPorTipo.computeIfAbsent(meta.tipo(), k -> new AtomicLong(0)).incrementAndGet();
         }
 
         if (sessions.isEmpty()) {
@@ -186,6 +224,9 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
         TextMessage message = new TextMessage(json);
         Set<String> destinatarios = meta.destinatarios();
         for (SessionContext ctx : sessions.values()) {
+            if (!targetEmpresa.equals(ctx.empresaId)) {
+                continue;
+            }
             if (!ctx.decorator.isOpen()) {
                 sessions.remove(ctx.id, ctx);
                 continue;
@@ -231,6 +272,7 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
 
     public Map<String, Object> getEstado() {
         limpiarSesionesCerradas();
+        String empresaId = resolverEmpresaIdActual();
 
         long clientesWeb = 0;
         long clientesMovil = 0;
@@ -238,6 +280,9 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
         List<Map<String, Object>> sesionesResumen = new ArrayList<>();
 
         for (SessionContext ctx : sessions.values()) {
+            if (!empresaId.equals(ctx.empresaId)) {
+                continue;
+            }
             String cliente = ctx.cliente;
             if ("web".equals(cliente)) {
                 clientesWeb++;
@@ -257,20 +302,26 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
             sesionesResumen.add(item);
         }
 
+        TenantWsMetrics metrics = metricsPorEmpresa.get(empresaId);
         Map<String, Long> contadoresOrdenados = new TreeMap<>();
-        for (Map.Entry<String, AtomicLong> entry : mensajesPorTipo.entrySet()) {
-            contadoresOrdenados.put(entry.getKey(), entry.getValue().get());
+        long total = 0;
+        if (metrics != null) {
+            total = metrics.totalBroadcasts.get();
+            for (Map.Entry<String, AtomicLong> entry : metrics.mensajesPorTipo.entrySet()) {
+                contadoresOrdenados.put(entry.getKey(), entry.getValue().get());
+            }
         }
 
         Map<String, Object> estado = new LinkedHashMap<>();
         estado.put("ts", ContratoConstantes.nowIso());
+        estado.put("empresa", empresaId);
         estado.put("sesiones_activas", sesionesResumen.size());
         estado.put("clientes_web", clientesWeb);
         estado.put("clientes_movil", clientesMovil);
         estado.put("otros_clientes", otrosClientes);
-        estado.put("total_broadcasts", totalBroadcasts.get());
+        estado.put("total_broadcasts", total);
         estado.put("mensajes_por_tipo", contadoresOrdenados);
-        estado.put("ultimo_riesgo_ts", ultimoRiesgoTs);
+        estado.put("ultimo_riesgo_ts", ultimoRiesgoTsPorEmpresa.get(empresaId));
         estado.put("sesiones", sesionesResumen);
         return estado;
     }
@@ -314,15 +365,88 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
     }
 
     private void invocarSyncCallback(String sessionId) {
-        Consumer<String> cb = this.syncCallback;
-        if (cb == null) {
+        SessionContext ctx = sessions.get(sessionId);
+        if (ctx == null) {
             return;
         }
-        try {
-            cb.accept(sessionId);
-        } catch (Exception e) {
-            log.warn("Error ejecutando callback sync WS para {}: {}", sessionId, e.getMessage());
+        BiConsumer<String, String> cbPorEmpresa = this.syncCallbackPorEmpresa;
+        Consumer<String> cb = this.syncCallback;
+        if (cbPorEmpresa == null && cb == null) {
+            return;
         }
+        TenantInfo tenantDeSesion = new TenantInfo(
+                ctx.empresaId,
+                ctx.esquema,
+                ctx.nombreEmpresa != null ? ctx.nombreEmpresa : ctx.empresaId
+        );
+        try {
+            TenantContext.runWithTenant(tenantDeSesion, () -> {
+                if (cbPorEmpresa != null) {
+                    cbPorEmpresa.accept(ctx.empresaId, sessionId);
+                } else {
+                    cb.accept(sessionId);
+                }
+            });
+        } catch (Exception e) {
+            log.warn("Error ejecutando callback sync WS para {} (empresa={}): {}", sessionId, ctx.empresaId, e.getMessage());
+        }
+    }
+
+    private TenantInfo resolverTenantSesion(Map<String, Object> attributes, Map<String, String> params) {
+        String empAttr = attributes != null && attributes.get("empresaId") instanceof String s
+                ? normalizarTextoOpcional(s)
+                : null;
+        String esquemaAttr = attributes != null && attributes.get("esquema") instanceof String s
+                ? normalizarTextoOpcional(s)
+                : null;
+        String nombreAttr = attributes != null && attributes.get("nombreEmpresa") instanceof String s
+                ? normalizarTextoOpcional(s)
+                : null;
+
+        if (empAttr != null) {
+            String empNorm = normalizarEmpresaId(empAttr);
+            if (esquemaAttr != null) {
+                return new TenantInfo(empNorm, esquemaAttr, nombreAttr != null ? nombreAttr : empNorm);
+            }
+            if (empresaRegistryService != null) {
+                return empresaRegistryService.buscarPorId(empNorm)
+                        .orElse(new TenantInfo(empNorm, DEFAULT_ESQUEMA, nombreAttr != null ? nombreAttr : empNorm));
+            }
+            return new TenantInfo(empNorm, DEFAULT_ESQUEMA, nombreAttr != null ? nombreAttr : empNorm);
+        }
+
+        String empParam = params != null ? normalizarTextoOpcional(params.get("empresa")) : null;
+        if (empParam != null) {
+            String empNorm = normalizarEmpresaId(empParam);
+            if (empresaRegistryService != null) {
+                return empresaRegistryService.buscarPorId(empNorm)
+                        .orElseGet(empresaRegistryService::obtenerEmpresaDefecto);
+            }
+            return new TenantInfo(empNorm, DEFAULT_ESQUEMA, empNorm);
+        }
+
+        if (empresaRegistryService != null) {
+            return empresaRegistryService.obtenerEmpresaDefecto();
+        }
+        TenantInfo actual = TenantContext.get();
+        return actual != null ? actual : new TenantInfo(DEFAULT_EMPRESA_ID, DEFAULT_ESQUEMA, DEFAULT_EMPRESA_ID);
+    }
+
+    private String resolverEmpresaIdActual() {
+        TenantInfo tenant = empresaRegistryService != null
+                ? empresaRegistryService.obtenerTenantActual()
+                : TenantContext.get();
+        if (tenant != null && tenant.empresaId() != null && !tenant.empresaId().isBlank()) {
+            return normalizarEmpresaId(tenant.empresaId());
+        }
+        return DEFAULT_EMPRESA_ID;
+    }
+
+    private String normalizarEmpresaId(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return DEFAULT_EMPRESA_ID;
+        }
+        return raw.trim().toUpperCase(Locale.ROOT);
     }
 
     private void limpiarSesionesCerradas() {
@@ -444,10 +568,18 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
     private record PayloadMeta(String tipo, Set<String> destinatarios) {
     }
 
+    private static final class TenantWsMetrics {
+        private final AtomicLong totalBroadcasts = new AtomicLong(0);
+        private final ConcurrentHashMap<String, AtomicLong> mensajesPorTipo = new ConcurrentHashMap<>();
+    }
+
     private static final class SessionContext {
         private final String id;
         private final ConcurrentWebSocketSessionDecorator decorator;
         private final OffsetDateTime conectadoEn;
+        private final String empresaId;
+        private final String esquema;
+        private final String nombreEmpresa;
         private volatile String cliente;
         private volatile String rol;
         private volatile String zona;
@@ -457,6 +589,9 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
                 String id,
                 ConcurrentWebSocketSessionDecorator decorator,
                 OffsetDateTime conectadoEn,
+                String empresaId,
+                String esquema,
+                String nombreEmpresa,
                 String cliente,
                 String rol,
                 String zona,
@@ -465,6 +600,9 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
             this.id = id;
             this.decorator = decorator;
             this.conectadoEn = conectadoEn;
+            this.empresaId = empresaId;
+            this.esquema = esquema;
+            this.nombreEmpresa = nombreEmpresa;
             this.cliente = cliente;
             this.rol = rol;
             this.zona = zona;

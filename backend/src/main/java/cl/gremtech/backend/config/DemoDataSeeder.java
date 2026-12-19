@@ -1,6 +1,9 @@
 package cl.gremtech.backend.config;
 
 import cl.gremtech.backend.common.ContratoConstantes;
+import cl.gremtech.backend.multiempresa.EmpresaRegistryService;
+import cl.gremtech.backend.multiempresa.TenantContext;
+import cl.gremtech.backend.multiempresa.TenantInfo;
 import cl.gremtech.backend.plan.PlanActivoStore;
 import cl.gremtech.backend.trabajador.ConsentimientoHistorialEntity;
 import cl.gremtech.backend.trabajador.ConsentimientoHistorialRepository;
@@ -26,6 +29,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final PlanActivoStore planActivoStore;
     private final TrabajadorRepository trabajadorRepository;
     private final ConsentimientoHistorialRepository consentimientoHistorialRepository;
+    private final EmpresaRegistryService empresaRegistryService;
     private final boolean consentimientosDemo;
 
     public DemoDataSeeder(
@@ -33,7 +37,16 @@ public class DemoDataSeeder implements CommandLineRunner {
             TrabajadorRepository trabajadorRepository,
             boolean consentimientosDemo
     ) {
-        this(planActivoStore, trabajadorRepository, null, consentimientosDemo);
+        this(planActivoStore, trabajadorRepository, null, null, consentimientosDemo);
+    }
+
+    public DemoDataSeeder(
+            PlanActivoStore planActivoStore,
+            TrabajadorRepository trabajadorRepository,
+            ConsentimientoHistorialRepository consentimientoHistorialRepository,
+            boolean consentimientosDemo
+    ) {
+        this(planActivoStore, trabajadorRepository, consentimientoHistorialRepository, null, consentimientosDemo);
     }
 
     @Autowired
@@ -41,16 +54,27 @@ public class DemoDataSeeder implements CommandLineRunner {
             PlanActivoStore planActivoStore,
             TrabajadorRepository trabajadorRepository,
             ConsentimientoHistorialRepository consentimientoHistorialRepository,
+            EmpresaRegistryService empresaRegistryService,
             @Value("${gremtech.seed.consentimientos-demo:false}") boolean consentimientosDemo
     ) {
         this.planActivoStore = planActivoStore;
         this.trabajadorRepository = trabajadorRepository;
         this.consentimientoHistorialRepository = consentimientoHistorialRepository;
+        this.empresaRegistryService = empresaRegistryService;
         this.consentimientosDemo = consentimientosDemo;
     }
 
     @Override
     public void run(String... args) {
+        if (empresaRegistryService != null) {
+            TenantInfo empresaDefecto = empresaRegistryService.obtenerEmpresaDefecto();
+            TenantContext.runWithTenant(empresaDefecto, this::sembrarEmpresaActual);
+            return;
+        }
+        sembrarEmpresaActual();
+    }
+
+    private void sembrarEmpresaActual() {
         if (planActivoStore.getPlan().isEmpty()) {
             planActivoStore.cargarPlanDesdeDisco();
         }

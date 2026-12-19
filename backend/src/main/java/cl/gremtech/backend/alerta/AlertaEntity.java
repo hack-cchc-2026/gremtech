@@ -34,9 +34,13 @@ public class AlertaEntity {
 
     private boolean falsoPositivo;
 
+    @Column(columnDefinition = "TEXT")
     private String motivoFalsoPositivo;
 
     private String escenaId;
+
+    @Column(name = "faltantes_json", columnDefinition = "TEXT")
+    private String faltantesJson;
 
     private OffsetDateTime ts;
 
@@ -137,6 +141,14 @@ public class AlertaEntity {
 
     public void setEscenaId(String escenaId) {
         this.escenaId = escenaId;
+    }
+
+    public String getFaltantesJson() {
+        return faltantesJson;
+    }
+
+    public void setFaltantesJson(String faltantesJson) {
+        this.faltantesJson = faltantesJson;
     }
 
     public OffsetDateTime getTs() {

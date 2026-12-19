@@ -3,6 +3,7 @@ package cl.gremtech.backend.trabajador;
 import cl.gremtech.backend.common.ContratoConstantes;
 import cl.gremtech.backend.common.EventoValidacionException;
 import cl.gremtech.backend.common.ValidationFieldError;
+import cl.gremtech.backend.multiempresa.EmpresaRegistryService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -39,19 +40,22 @@ public class TrabajadorController {
     private final ConsentimientoVisionSyncService visionSyncService;
     private final QrConsultaService qrConsultaService;
     private final TrabajadorRepository trabajadorRepository;
+    private final EmpresaRegistryService empresaRegistryService;
 
     public TrabajadorController(
             TrabajadorService trabajadorService,
             QrCodeService qrCodeService,
             ConsentimientoVisionSyncService visionSyncService,
             QrConsultaService qrConsultaService,
-            TrabajadorRepository trabajadorRepository
+            TrabajadorRepository trabajadorRepository,
+            EmpresaRegistryService empresaRegistryService
     ) {
         this.trabajadorService = trabajadorService;
         this.qrCodeService = qrCodeService;
         this.visionSyncService = visionSyncService;
         this.qrConsultaService = qrConsultaService;
         this.trabajadorRepository = trabajadorRepository;
+        this.empresaRegistryService = empresaRegistryService;
     }
 
     @GetMapping("/trabajadores")
@@ -209,6 +213,8 @@ public class TrabajadorController {
             @RequestParam(required = false) String camara,
             @RequestHeader(value = "X-Camara", required = false) String camaraHeader
     ) {
+        String camaraEfectiva = firstNonBlank(camara, camaraHeader);
+        validarCamara(camaraEfectiva);
         MultipartFile efectivo = (archivo != null && !archivo.isEmpty()) ? archivo : file;
         if (efectivo == null || efectivo.isEmpty()) {
             throw new EventoValidacionException(
@@ -217,7 +223,7 @@ public class TrabajadorController {
             );
         }
         try {
-            return decodificarYConsultarQr(efectivo.getBytes(), firstNonBlank(camara, camaraHeader));
+            return decodificarYConsultarQr(efectivo.getBytes(), camaraEfectiva);
         } catch (IOException ex) {
             throw new EventoValidacionException(
                     "No se pudo leer la imagen QR",
@@ -232,7 +238,9 @@ public class TrabajadorController {
             @RequestParam(required = false) String camara,
             @RequestHeader(value = "X-Camara", required = false) String camaraHeader
     ) {
-        return decodificarYConsultarQr(pngBytes, firstNonBlank(camara, camaraHeader));
+        String camaraEfectiva = firstNonBlank(camara, camaraHeader);
+        validarCamara(camaraEfectiva);
+        return decodificarYConsultarQr(pngBytes, camaraEfectiva);
     }
 
     @GetMapping("/consentimientos/vigentes")
@@ -243,6 +251,7 @@ public class TrabajadorController {
             @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch
     ) {
         String camaraEfectiva = firstNonBlank(camara, camaraHeader);
+        validarCamara(camaraEfectiva);
         long version = visionSyncService.getVersionActual();
         String ts = ContratoConstantes.nowIso();
 
@@ -313,7 +322,9 @@ public class TrabajadorController {
             @RequestParam(required = false) String camara,
             @RequestHeader(value = "X-Camara", required = false) String camaraHeader
     ) {
-        return qrConsultaService.consultar(codigo, firstNonBlank(camara, camaraHeader));
+        String camaraEfectiva = firstNonBlank(camara, camaraHeader);
+        validarCamara(camaraEfectiva);
+        return qrConsultaService.consultar(codigo, camaraEfectiva);
     }
 
     @PostMapping("/qr/consultar-lote")
@@ -322,9 +333,11 @@ public class TrabajadorController {
             @RequestParam(required = false) String camara,
             @RequestHeader(value = "X-Camara", required = false) String camaraHeader
     ) {
+        String camaraEfectiva = firstNonBlank(camara, camaraHeader);
+        validarCamara(camaraEfectiva);
         return qrConsultaService.consultarLote(
                 request == null ? null : request.codigos(),
-                firstNonBlank(camara, camaraHeader)
+                camaraEfectiva
         );
     }
 
@@ -353,6 +366,15 @@ public class TrabajadorController {
             throw new EventoValidacionException(
                     ex.getMessage(),
                     List.of(new ValidationFieldError("archivo", null, ex.getMessage()))
+            );
+        }
+    }
+
+    private void validarCamara(String camaraEfectiva) {
+        if (camaraEfectiva != null) {
+            empresaRegistryService.validarORegistrarCamara(
+                    camaraEfectiva,
+                    empresaRegistryService.obtenerTenantActual().empresaId()
             );
         }
     }

@@ -10,7 +10,7 @@ spring:
     password: ${SPRING_DATASOURCE_PASSWORD:${POSTGRES_PASSWORD:cambiar-en-local}}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: none
     open-in-view: false
   servlet:
     multipart:
@@ -74,3 +74,13 @@ gremtech:
     modelo-recomendacion: ${CLAUDE_MODELO_RECOMENDACION:claude-sonnet-5-5}
     modelo-desarrollo: ${CLAUDE_MODELO_DESARROLLO:claude-haiku-5-5}
     timeout-segundos: ${CLAUDE_TIMEOUT_SEGUNDOS:120}
+  multiempresa:
+    empresa-defecto: ${GREMTECH_EMPRESA_DEFECTO:EMP-01}
+    estricto: ${MULTIEMPRESA_ESTRICTO:false}
+    esquema-comun: comun
+    recrear-esquemas-en-arranque: false
+    camaras-solo-registradas: ${MULTIEMPRESA_CAMARAS_SOLO_REGISTRADAS:false}
+  seguridad:
+    max-largo-motivo: 500
+    max-largo-texto-plano: 4000
+    max-largo-texto-agente: 500

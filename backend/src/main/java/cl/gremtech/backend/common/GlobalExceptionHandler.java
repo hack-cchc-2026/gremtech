@@ -49,6 +49,12 @@ public class GlobalExceptionHandler {
                 .body(ApiErrorResponse.of("NOT_FOUND", ex.getMessage(), List.of()));
     }
 
+    @ExceptionHandler(AccesoDenegadoEmpresaException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccesoDenegadoEmpresa(AccesoDenegadoEmpresaException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiErrorResponse.of(ex.getCodigo(), ex.getMessage(), List.of()));
+    }
+
     @ExceptionHandler(ConflictoRecursoException.class)
     public ResponseEntity<ApiErrorResponse> handleConflictoRecurso(ConflictoRecursoException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)

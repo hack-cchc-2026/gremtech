@@ -69,6 +69,7 @@ public class AlertaController {
                 entity.getTrack(),
                 entity.getTrabajador(),
                 entity.getRol(),
+                parseFaltantes(entity.getFaltantesJson()),
                 entity.getMensaje(),
                 parseDestinatarios(entity.getDestinatariosJson()),
                 entity.isFalsoPositivo(),
@@ -76,6 +77,19 @@ public class AlertaController {
                 entity.getEscenaId(),
                 ContratoConstantes.formatIso(entity.getTs())
         );
+    }
+
+    private List<String> parseFaltantes(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            List<String> parsed = objectMapper.readValue(json, new TypeReference<List<String>>() {});
+            return (parsed == null || parsed.isEmpty()) ? null : parsed;
+        } catch (Exception e) {
+            log.warn("No se pudo deserializar faltantesJson '{}': {}", json, e.getMessage());
+            return null;
+        }
     }
 
     private List<String> parseDestinatarios(String json) {

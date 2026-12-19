@@ -42,6 +42,7 @@ public class ObservacionEntity {
 
     private int cercaDePeligro;
 
+    @Column(name = "temperatura_c")
     private Double temperaturaC;
 
     private Double humedad;
