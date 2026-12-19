@@ -207,6 +207,10 @@ public class EscenaService {
         EscenaEntity e = buscar(id);
         String estado = req.estado().trim();
         String motivo = req.motivo() != null && !req.motivo().isBlank() ? req.motivo().trim() : null;
+        if ("falso_positivo".equals(estado) && motivo == null) {
+            throw new EventoValidacionException(List.of(new ValidationFieldError(
+                    "motivo", req.motivo(), "Un falso positivo necesita un motivo")));
+        }
         e.setEstado(estado);
         e.setMotivo(motivo);
         EscenaEntity guardada = escenaRepository.save(e);

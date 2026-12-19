@@ -295,6 +295,21 @@ class EscenaControllerTest {
     }
 
     @Test
+    void patch_falsoPositivoSinMotivoEs400YNoCambiaNada() throws Exception {
+        String id = crear(escena("Z-D", "10:20"));
+
+        for (String cuerpo : new String[] {"{\"estado\":\"falso_positivo\"}",
+                "{\"estado\":\"falso_positivo\",\"motivo\":\"   \"}"}) {
+            mockMvc.perform(patch("/api/escenas/" + id).contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errores[0].campo", is("motivo")));
+        }
+        mockMvc.perform(get("/api/escenas/" + id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado", is("abierta")));
+    }
+
+    @Test
     void patch_falsoPositivoTambienMarcaLaAlerta() throws Exception {
         String id = crear(escena("Z-D", "10:15"));
         String alertaId = objectMapper.readTree(mockMvc.perform(get("/api/escenas/" + id)).andReturn()
