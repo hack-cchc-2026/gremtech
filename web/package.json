@@ -9,9 +9,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "cannon": "0.6.2",
+    "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "lucide-react": "^0.468.0"
+    "three": "0.128.0"
   },
   "devDependencies": {
     "vite": "^7.0.0"

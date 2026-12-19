@@ -33,3 +33,16 @@
 @media print { .escenaoverlay, .peligrosdia button { display:none; } }
 
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+/* Simulación 3D (SimulacionPeligro). */
+.sim3d { display: grid; gap: 8px; min-width: 0; }
+.sim3dbarra { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 13px; }
+.sim3dbarra label { display: flex; gap: 6px; align-items: center; white-space: nowrap; margin: 0; }
+.sim3dbarra select, .sim3dbarra button { font: inherit; padding: 4px 10px; border: 1px solid #8aa; border-radius: 8px; background: #fff; cursor: pointer; }
+.sim3dbarra input[type=range] { width: 90px; }
+.sim3dcaja { position: relative; border-radius: 8px; overflow: hidden; background: #222; }
+.sim3dcaja canvas { display: block; width: 100%; aspect-ratio: 16 / 9; cursor: crosshair; }
+.sim3dchip { position: absolute; top: 8px; left: 8px; background: #fcebeb; color: #791f1f; padding: 6px 10px; border-radius: 8px; font-weight: 600; font-size: 13px; max-width: 70%; }
+.sim3dhud { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.55); color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 12px; line-height: 1.5; }
+.sim3ddiag { margin: 0; font-size: 12.5px; line-height: 1.5; color: #35505f; }
+.sim3dayuda { color: #6a7b85; }
