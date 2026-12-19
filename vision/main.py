@@ -60,6 +60,14 @@ def argumentos(argv=None):
     p.add_argument("--consentimientos-ejemplo", action="store_true",
                    help="Si el backend nunca responde, usar docs/ejemplos/consentimientos_vigentes.json "
                         "(solo para desarrollo; sin esta opción todos se censuran)")
+    p.add_argument("--escenas", action="store_true",
+                   help="Al ver una silla o escalera en una zona, captura una escena (foto censurada + profundidad) "
+                        "para la simulación 3D y la envía a /api/escenas (contrato v1.3)")
+    p.add_argument("--modelo-prof", default=os.environ.get("VISION_MODELO_PROF"),
+                   help="Modelo de profundidad: carpeta local o id de Hugging Face (o VISION_MODELO_PROF); "
+                        "por defecto depth-anything/Depth-Anything-V2-Small-hf")
+    p.add_argument("--escenas-carpeta", metavar="CARPETA",
+                   help="Además de enviarlas, guarda cada escena como un .json (privado: no subir al repo)")
     args = p.parse_args(argv)
     if args.seg_cada < 1 or args.qr_cada < 1:
         p.error("--seg-cada y --qr-cada deben ser 1 o más")
@@ -92,6 +100,7 @@ class Proceso:
         self.seg_cada = max(1, seg_cada)
         self.qr_cada = max(1, qr_cada)
         self._cuadros = 0
+        self.seg_nueva = True  # ¿la segmentación de este cuadro es de este mismo cuadro?
         self._mascaras_previas = []  # último resultado de la segmentación (None si falló)
         self._lecturas_previas = []  # solo para dibujar: nunca renuevan un QR visto
 
@@ -112,7 +121,7 @@ class Proceso:
             # Los QR del cuadro anterior no se vuelven a aplicar: así `qr_visto` no se renueva
             # sin leer y una persona liberada sigue venciendo a los 3 s sin QR.
             lecturas = self._lecturas_previas
-        nueva = n % self.seg_cada == 0
+        nueva = self.seg_nueva = n % self.seg_cada == 0
         with medir(tiempos, "segmentacion"):
             if nueva:
                 # Sin personas no se segmenta, y se descartan las siluetas anteriores.
@@ -143,6 +152,15 @@ class Proceso:
                 self._aviso_seg = True
                 log(f"la segmentación falló ({type(e).__name__}: {e}); censuro por recuadro mientras falle")
             return None
+
+
+def escena_permitida(proceso: "Proceso", decision) -> bool:
+    """Una escena sale del cuadro censurado: solo si su censura no depende de siluetas viejas.
+
+    Con --seg-cada > 1, una silueta de cuadros atrás calza con IoU > 0,3 pero puede dejar sin cubrir
+    parte de una persona que se movió. Las escenas se capturan con silueta nueva o con recuadros completos.
+    """
+    return proceso.seg_nueva or not decision.siluetas
 
 
 def dibujar_qr(cuadro, lecturas):
@@ -207,6 +225,18 @@ def main(argv=None) -> int:
     enviador = None if args.sin_backend else Enviador().iniciar()
     log("sin envío al backend" if enviador is None else f"eventos a {enviador.url}")
 
+    capturador = disparador = None
+    if args.escenas:
+        import escena
+
+        disparador = escena.Disparador()
+        capturador = escena.Capturador(
+            escena.Profundidad(args.modelo_prof), carpeta=args.escenas_carpeta, enviar=not args.sin_backend,
+            al_fallar=disparador.cancelar,
+        ).iniciar()
+        log("escenas activas: foto censurada + profundidad al ver silla o escalera en una zona"
+            + (f"; copia en {args.escenas_carpeta}" if args.escenas_carpeta else ""))
+
     metricas = Metricas(args.metricas) if args.metricas else None
     fps = 0.0
     cuadros = 0
@@ -230,6 +260,17 @@ def main(argv=None) -> int:
             with medir(tiempos, "envio"):
                 if emisor.quizas_emitir(ev) and enviador:
                     enviador.enviar(ev)
+
+            if capturador:
+                # `cuadro` ya está censurado (procesar lo pixeló en el mismo arreglo) y aún sin recuadros dibujados.
+                peligros_escena = escena.peligros_de(detecciones)
+                codigos = disparador.evaluar(proceso.estado.zona, [p["codigo"] for p in peligros_escena], time.monotonic())
+                if codigos:
+                    elegidos = [p for p in peligros_escena if p["codigo"] in codigos]
+                    if escena_permitida(proceso, decision) and capturador.pedir(cuadro, elegidos, proceso.estado.zona, captura.tipo):
+                        log(f"escena pedida: {', '.join(codigos)} en {proceso.estado.zona}")
+                    else:
+                        disparador.cancelar(proceso.estado.zona, codigos)
 
             salir = False
             if args.mostrar:
@@ -255,6 +296,10 @@ def main(argv=None) -> int:
                 log("tiempos por etapa:\n" + metricas.texto())
             metricas.cerrar()
         consentimientos.detener()
+        if capturador:
+            log(f"escenas: {capturador.hechas} hechas, {capturador.omitidas} omitidas por ocupado"
+                + (f"; último problema: {capturador.ultimo_error}" if capturador.ultimo_error else ""))
+            capturador.detener()
         if enviador:
             enviador.detener()
         captura.cerrar()

@@ -130,6 +130,29 @@ class TestSegCada(unittest.TestCase):
             self.assertFalse(np.array_equal(original[100:500, 200:400], img[100:500, 200:400]))
 
 
+class TestEscenaConSegCada(unittest.TestCase):
+    def test_solo_con_silueta_nueva_o_recuadros_completos(self):
+        f = Falso()
+        p = proceso(f, seg_cada=2)
+        _, _, d0 = next(correr(p, 1))
+        self.assertTrue(main.escena_permitida(p, d0))  # silueta de este cuadro
+        _, _, d1 = next(correr(p, 1))
+        self.assertEqual(len(d1.siluetas), 1)
+        self.assertFalse(main.escena_permitida(p, d1))  # silueta del cuadro anterior: no se captura
+
+    def test_con_recuadros_completos_se_captura_aunque_la_silueta_sea_vieja(self):
+        f = Falso()
+        p = proceso(f, seg_cada=2)
+        next(correr(p, 1))
+        f.caja = (600.0, 100.0, 800.0, 500.0)
+        f.hay_seg = False
+        # Silueta vieja de otro lugar: queda como huérfana y sigue en `siluetas`: no se captura.
+        _, _, d = next(correr(p, 1))
+        self.assertFalse(main.escena_permitida(p, d))
+        _, _, d = next(correr(p, 1))  # segmentación nueva, sin siluetas viejas
+        self.assertTrue(main.escena_permitida(p, d))
+
+
 class TestQrCada(unittest.TestCase):
     def test_lee_qr_solo_cada_n_cuadros(self):
         f = Falso()

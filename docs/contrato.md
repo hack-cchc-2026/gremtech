@@ -1,6 +1,8 @@
-# Contrato de datos · v1.2
+# Contrato de datos · v1.3 (propuesta, pendiente de acuerdo del equipo)
 
 Cómo se hablan las piezas. Cada mensaje tiene un ejemplo en `docs/ejemplos/`: programa contra ese archivo y no esperes a la pieza vecina.
+
+**v1.3 (propuesta):** agrega la escena del peligro para la simulación 3D (secciones 1b y 4b, alerta `PELIGRO_EN_PASO`). Todo lo de v1.2 sigue igual; lo nuevo es opcional y no rompe a quien no lo lea.
 
 **Regla:** este contrato está congelado. Un cambio se acuerda antes de subirlo, se anota aquí y se regeneran los ejemplos (`python docs/generar_ejemplos.py`).
 
@@ -80,6 +82,27 @@ Visión consulta cada 10 s:
 - `GET /api/consentimientos/vigentes` (`consentimientos_vigentes.json`): solo esos `codigos` se muestran sin censura. Soporta `?camara=` o header `X-Camara` y `?incluir_detalle=true`; responde siempre con `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`, `Pragma: no-cache`, `ETag` y `X-Consentimiento-Version`.
 - `GET /api/restricciones/vigentes` (`restricciones_vigentes.json`): zonas restringidas, horario y roles permitidos.
 
+### 1b. Escena del peligro (v1.3, propuesta)
+
+`POST /api/escenas`, un envío por peligro, aparte del evento `observacion` (que sigue sin llevar imágenes). Ejemplo: `escena.json` (sintético, sin personas; lo genera `python docs/generar_escena_ejemplo.py`).
+
+| Campo | Tipo | Nota |
+|---|---|---|
+| `tipo` | `"escena"` | |
+| `ts`, `camara`, `fuente`, `zona` | como `observacion` | `zona` es obligatoria (si falta, `400`): la escena se asigna a una zona |
+| `ancho`, `alto` | enteros | Tamaño de `fondo_jpg` |
+| `fondo_jpg` | base64 (sin `data:`) | Cuadro **ya censurado** (JPEG). Nunca el original |
+| `profundidad_png` | base64 (sin `data:`) | Profundidad relativa de 8 bits, más claro = más cerca, calculada **sobre el cuadro ya censurado** |
+| `profundidad_ancho`, `profundidad_alto` | enteros | Tamaño de `profundidad_png` (hasta 384 de ancho) |
+| `peligros[]` | `codigo` (`silla` o `escalera`), `confianza`, `caja` `[x1,y1,x2,y2]` en píxeles de `fondo_jpg` | Los `codigo` son los de la tabla de objetos |
+| `modelo_profundidad` | texto | Para dejar constancia |
+| `ilustrativa` | `true` | Siempre: es una reconstrucción aproximada, no una medición ni una predicción |
+| `es_ejemplo` | `true` | Solo en el ejemplo; visión no lo envía |
+
+Cuándo la envía visión (`--escenas`): silla o escalera vistas en una zona durante 3 s seguidos, como máximo una escena por zona y peligro cada 2 min (ambos números son `criterio`). Sin zona (QR de zona sin leer) no se envía. Pesa unos 250 KB; la profundidad tarda unos 4 s en CPU, en un hilo aparte.
+
+Privacidad: la imagen sale pixelada por la misma censura del video (quien tiene consentimiento vigente aparece nítido, igual que en En vivo). Ningún campo lleva trabajador ni track. El backend las guarda 24 h (`criterio`) y no las expone fuera de la red de la obra.
+
 Para pruebas fuera de la jornada (18:00 a 07:59), el backend soporta opcionalmente la variable de entorno `EVENTOS_HORA_SIMULADA` (`8` a `17`, vacía por defecto). Cuando está activa, sustituye la hora efectiva del evento (tanto `hora` como la hora de `ts`, preservando `ts_original` y marcando `hora_simulada: true` en la respuesta) para actualizar la matriz 08–17 y evaluar restricciones horarias `RZ-*`.
 
 ## 2. Backend → app y celular
@@ -94,7 +117,9 @@ Para pruebas fuera de la jornada (18:00 a 07:59), el backend soporta opcionalmen
 | `instruccion` | El jefe aprobó una recomendación con instrucciones; el celular lee `mensaje_voz` | `ws_instruccion.json` |
 | `consentimiento` | Se otorgó o revocó el consentimiento de un trabajador (`accion: "otorgado" \| "revocado"`, `trabajador`, `qr_codigo`, `codigos_vigentes`, `version`, `ts`; sin `alias`) | — |
 
-Códigos de alerta: `PERSONA_NO_IDENTIFICADA`, `SIN_CONSENTIMIENTO`, `SIN_CASCO`, `SIN_CHALECO`, `CERCA_DE_PELIGRO`, `ZONA_SOBRE_CAPACIDAD`, `ZONA_RESTRINGIDA`, `MATERIAL_DESORDENADO`, `RIESGO_ALTO_PROXIMA_HORA`, `ZONA_SIN_REVISAR`. Severidad: `baja`, `media`, `alta`. Como máximo una alerta por persona cada 30 s.
+Una `alerta` puede traer `escena_id` (v1.3, opcional): la escena que la originó, para abrir la simulación desde ella.
+
+Códigos de alerta: `PELIGRO_EN_PASO` (v1.3: `media`; silla o escalera en una zona sin que haya una persona cerca, la crea el backend al recibir una escena y lleva `escena_id`), `PERSONA_NO_IDENTIFICADA`, `SIN_CONSENTIMIENTO`, `SIN_CASCO`, `SIN_CHALECO`, `CERCA_DE_PELIGRO`, `ZONA_SOBRE_CAPACIDAD`, `ZONA_RESTRINGIDA`, `MATERIAL_DESORDENADO`, `RIESGO_ALTO_PROXIMA_HORA`, `ZONA_SIN_REVISAR`. Severidad: `baja`, `media`, `alta`. Como máximo una alerta por persona cada 30 s.
 
 Distinción de privacidad (fail-closed):
 - `PERSONA_NO_IDENTIFICADA` (`alta`): persona sin QR o con QR no registrado en BD. **Sí** cuenta en `no_identificadas` del motor.
@@ -177,6 +202,18 @@ Sin petición. Respuesta (`fuentes.json`): `resumen` (`parametros`, `con_fuente`
 
 Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragmento`, y salen de `buscar_normativa`. Ningún número de la recomendación lo escribe el modelo: vienen del motor.
 
+### 4b. Escenas (v1.3, propuesta)
+
+| Ruta | Quién | Petición | Respuesta |
+|---|---|---|---|
+| `POST /api/escenas` | Visión | `escena.json` | `201` con `{id}` (`E-0001`, ...) y la alerta `PELIGRO_EN_PASO` enviada por WS |
+| `GET /api/escenas?fecha=&zona=&estado=` | App (prevencionista, supervisor) | — | Lista **sin imágenes**: `id`, `ts`, `zona`, `peligros[]`, `estado`, `alerta_id` |
+| `GET /api/escenas/{id}` | App | — | La escena completa, con imágenes |
+| `PATCH /api/escenas/{id}` | Supervisor | `{estado, motivo}`; `estado`: `abierta`, `despejada`, `falso_positivo` | Escena actualizada; `falso_positivo` también marca la alerta |
+| `GET /api/escenas/{id}/impacto` | App | — | Riesgo de la celda (zona, hora) **con** el peligro y **sin** él: dos llamadas a `POST /simular` del motor, una con `peligros[]` en `observado` y otra sin. Lo escribe el motor, no la simulación |
+
+`impacto` trae `con`, `sin` (prob e índice de la celda), `reduccion_pct` y `factores_criterio[]`: el motor trata `silla` como `maquina_carga` (x2,5) y `escalera` como `altura` (x3,0), y ambos son `criterio` sin fuente; la pantalla debe decirlo.
+
 ## 5. Herramientas del agente
 
 | Herramienta | Llama a |
@@ -191,5 +228,6 @@ Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragm
 ## Lo que todavía no está fijo
 
 - Formato del video censurado de visión a la app.
+- v1.3: dónde guarda el backend las escenas (tabla con `bytea` o archivos), cuánto tiempo y si se exportan en el reporte; qué zonas cuentan como "de paso" (hoy cualquier zona con un peligro).
 - Video de obra real para la segunda demo: solo con permiso de la obra y de quienes aparecen, o con licencia pública que lo permita.
 - Valores de la obra de ejemplo y de los factores: son provisionales hasta la mentoría.

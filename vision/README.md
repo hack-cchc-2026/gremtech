@@ -72,3 +72,19 @@ YOLO(r"C:\ruta\a\yolo11n-seg.pt").export(format="openvino", imgsz=480)
 | OpenVINO, CPU | 4,1 | 280 ms | 135/151 | 72/87 | 37/46 | 8/10 |
 | OpenVINO, `intel:gpu` | 9,3 | 116 ms | 30/29 | 40/45 | 34/37 | 9/12 |
 | OpenVINO, `intel:gpu`, `--seg-cada 2 --qr-cada 2` | 11,6 | 148 ms | 30/36 | 26/62 | 20/43 | 14/28 |
+
+### Escenas para la simulación 3D (`--escenas`, contrato v1.3, propuesta)
+
+Al ver una silla o escalera en una zona (QR `ZONA:*` leído) durante 3 s seguidos, visión toma **una foto ya censurada**, calcula la profundidad sobre esa foto y envía una escena a `POST {BACKEND_URL}/api/escenas` (`docs/ejemplos/escena.json`). A lo más una escena por zona y peligro cada 2 min. La app arma con ella la simulación de un tropiezo (ilustrativa, no predice nada).
+
+```powershell
+$env:HF_HOME = "C:\ruta\a\modelos\hf"   # donde se descargó Depth Anything V2 Small
+pip install transformers==5.27.1 pillow==13.0.0
+python vision/main.py --fuente 1 --escenas --escenas-carpeta C:\ruta\privada\escenas --mostrar
+```
+
+- Sin backend o sin la ruta nueva (`404`): avisa una vez por consola y reintenta con el siguiente peligro. `--sin-backend` + `--escenas-carpeta` guarda los `.json` sin enviar nada.
+- La primera escena tarda ~16 s (carga el modelo) y las siguientes ~4 s en CPU; corre en un hilo aparte y el video no se frena. Si el hilo sigue ocupado, el pedido nuevo se descarta.
+- Privacidad: `escena.construir` solo recibe el cuadro **ya censurado**, y la profundidad se calcula sobre él (sobre el original deja ver lentes y audífonos). Las carpetas de escenas guardadas tienen fotos del lugar: no van al repo.
+- Con `--seg-cada` mayor que 1, la escena solo se captura en un cuadro con silueta nueva o con recuadros completos (no con siluetas de cuadros anteriores); si no, espera al cuadro siguiente.
+- Módulo `escena.py`; pruebas en `tests/test_escena.py`. Los tiempos (3 s, 2 min) son `criterio`: ajústalos con datos de la prueba.
