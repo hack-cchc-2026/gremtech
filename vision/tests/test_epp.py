@@ -72,6 +72,24 @@ class TestAsignacion(unittest.TestCase):
                          {k: None for k in epp.PRENDAS})
 
 
+class TestPersonaLejana(unittest.TestCase):
+    def test_una_persona_muy_baja_no_lleva_false(self):
+        lejana = (500, 300, 530, 340)  # 40 px de alto en un cuadro de 720 (5,5 %)
+        dets = [prenda("no_vest", (505, 315, 525, 335), conf=0.9), prenda("helmet", (508, 301, 522, 312))]
+        r = epp.epp_por_persona([lejana], dets, alto_cuadro=720)[0]
+        self.assertIsNone(r["chaleco"])
+        self.assertIs(r["casco"], True)
+
+    def test_una_persona_cercana_si_lleva_false(self):
+        r = epp.epp_por_persona([CAJA], [prenda("no_vest", TRONCO)], alto_cuadro=720)[0]  # 400 px: 55 %
+        self.assertIs(r["chaleco"], False)
+
+    def test_sin_alto_del_cuadro_no_se_aplica_la_regla(self):
+        lejana = (500, 300, 530, 340)
+        r = epp.epp_por_persona([lejana], [prenda("no_vest", (505, 315, 525, 335), conf=0.9)])[0]
+        self.assertIs(r["chaleco"], False)
+
+
 class TestEventoConEpp(unittest.TestCase):
     def test_sin_modelo_de_epp_no_hay_clave_epp(self):
         self.assertNotIn("epp", evento_de(None)[0])

@@ -143,6 +143,7 @@ def evaluar_personas(
     t: float | None = None,
     roles: Mapping[str, str] | None = None,
     detecciones_epp=None,
+    alto_cuadro: float | None = None,
 ) -> tuple[list[dict], list[dict]]:
     """Devuelve (personas, peligros) con los campos del contrato.
 
@@ -151,6 +152,7 @@ def evaluar_personas(
     `detecciones_epp`: prendas del modelo de EPP (`epp.py`). Con ellas cada persona lleva `epp` y
     `casco`/`chaleco` repiten `epp.casco`/`epp.chaleco` (contrato v1.4); si una prenda no se ve
     queda la detección de YOLO-World. Con `None` no se manda `epp` (como en v1.3).
+    `alto_cuadro`: alto del cuadro en píxeles; una persona muy lejana no lleva `false` (ver `epp.py`).
     """
     personas = [d for d in detecciones if d.clase == "person" and d.track is not None]
     cascos = [d.caja for d in detecciones if d.clase == "hard hat"]
@@ -162,7 +164,7 @@ def evaluar_personas(
     if detecciones_epp is not None:
         import epp as modulo_epp
 
-        epps = modulo_epp.epp_por_persona([p.caja for p in personas], detecciones_epp)
+        epps = modulo_epp.epp_por_persona([p.caja for p in personas], detecciones_epp, alto_cuadro)
 
     salida = []
     for i, p in enumerate(personas):

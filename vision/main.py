@@ -225,7 +225,7 @@ class Proceso:
             censura.aplicar(cuadro, decision)
         personas, peligros = reglas.evaluar_personas(
             detecciones, self.estado, decision.liberados, t, roles=self.consentimientos.roles(),
-            detecciones_epp=detecciones_epp,
+            detecciones_epp=detecciones_epp, alto_cuadro=cuadro.shape[0],
         )
         return cuadro, detecciones, personas, peligros, decision, lecturas
 

@@ -30,6 +30,10 @@ CLASES_EPP = {c for pos, neg, _ in PRENDAS.values() for c in (pos, neg)}
 # que la presencia porque una falta falsa genera una alerta.
 CONF_PRESENTE = 0.35
 CONF_FALTA = 0.50
+# Criterio (sin fuente): una persona más baja que esta fracción del cuadro está "muy lejos" y no se
+# puede afirmar que le falte una prenda (el contrato lo manda como null). Visto en videos de prueba:
+# obreros de ~11 % del alto salían con `no_vest` aunque a esa distancia no se distingue el chaleco.
+ALTURA_MIN_FALTA = 0.20
 
 
 def _area(caja) -> float:
@@ -73,8 +77,15 @@ def evaluar(detecciones_de_la_persona) -> dict[str, bool | None]:
     return salida
 
 
-def epp_por_persona(cajas_personas, detecciones) -> list[dict[str, bool | None]]:
-    return [evaluar(ds) for ds in asignar(cajas_personas, detecciones)]
+def epp_por_persona(cajas_personas, detecciones, alto_cuadro: float | None = None) -> list[dict[str, bool | None]]:
+    """`alto_cuadro`: con él, una persona muy lejana nunca lleva `false` (solo `true` o `null`)."""
+    salida = []
+    for caja, ds in zip(cajas_personas, asignar(cajas_personas, detecciones)):
+        r = evaluar(ds)
+        if alto_cuadro and (caja[3] - caja[1]) < ALTURA_MIN_FALTA * alto_cuadro:
+            r = {k: (None if v is False else v) for k, v in r.items()}
+        salida.append(r)
+    return salida
 
 
 class DetectorEpp:
