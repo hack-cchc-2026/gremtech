@@ -46,6 +46,9 @@ public class InstruccionEntity {
 
     private OffsetDateTime enviadaTs;
 
+    @Column(columnDefinition = "TEXT")
+    private String hallazgosJson;
+
     public InstruccionEntity() {
     }
 
@@ -167,5 +170,13 @@ public class InstruccionEntity {
 
     public void setEnviadaTs(OffsetDateTime enviadaTs) {
         this.enviadaTs = enviadaTs;
+    }
+
+    public String getHallazgosJson() {
+        return hallazgosJson;
+    }
+
+    public void setHallazgosJson(String hallazgosJson) {
+        this.hallazgosJson = hallazgosJson;
     }
 }

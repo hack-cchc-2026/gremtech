@@ -13,7 +13,8 @@ public record EventoObservacionRequest(
         Double fps,
         List<PersonaObservadaDto> personas,
         List<PeligroObservadoDto> peligros,
-        AmbienteDto ambiente
+        AmbienteDto ambiente,
+        @JsonProperty("zonas") List<ZonaVistaDto> zonas
 ) {
 
     public record PersonaObservadaDto(
@@ -38,6 +39,16 @@ public record EventoObservacionRequest(
             @JsonProperty("temperatura_c") Double temperaturaC,
             Double humedad,
             String fuente
+    ) {
+    }
+
+    public record ZonaVistaDto(
+            String zona,
+            Integer personas,
+            java.util.Map<String, Integer> maquinaria,
+            List<String> peligros,
+            @JsonProperty("altura_persona_px") Integer alturaPersonaPx,
+            @JsonProperty("detalle_suficiente") Boolean detalleSuficiente
     ) {
     }
 }

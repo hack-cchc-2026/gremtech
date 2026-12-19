@@ -1,5 +1,6 @@
 package cl.gremtech.backend.restriccion;
 
+import cl.gremtech.backend.agente.AgenteAreaService;
 import cl.gremtech.backend.common.ContratoConstantes;
 import cl.gremtech.backend.common.EventoValidacionException;
 import cl.gremtech.backend.common.RecursoNoEncontradoException;
@@ -27,15 +28,18 @@ public class RestriccionController {
     private final RestriccionRepository restriccionRepository;
     private final InstruccionRepository instruccionRepository;
     private final ObjectMapper objectMapper;
+    private final AgenteAreaService agenteAreaService;
 
     public RestriccionController(
             RestriccionRepository restriccionRepository,
             InstruccionRepository instruccionRepository,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            AgenteAreaService agenteAreaService
     ) {
         this.restriccionRepository = restriccionRepository;
         this.instruccionRepository = instruccionRepository;
         this.objectMapper = objectMapper;
+        this.agenteAreaService = agenteAreaService;
     }
 
     @GetMapping("/restricciones/vigentes")
@@ -98,8 +102,19 @@ public class RestriccionController {
         entity.setEstado(estado);
         entity.setCamaraAcuse(request.camara() != null && !request.camara().isBlank() ? request.camara().trim() : null);
         entity.setAcuseTs(acuseTs);
+        if (request.hallazgos() != null) {
+            try {
+                entity.setHallazgosJson(objectMapper.writeValueAsString(request.hallazgos()));
+            } catch (Exception ex) {
+                throw new EventoValidacionException(
+                        "Hallazgos invalidos",
+                        List.of(new ValidationFieldError("hallazgos", null, "No se pudo serializar la lista"))
+                );
+            }
+        }
 
         InstruccionEntity saved = instruccionRepository.save(entity);
+        agenteAreaService.procesarAcuse(saved, estado, acuseTs);
         return toInstruccionResponse(saved);
     }
 
@@ -132,6 +147,7 @@ public class RestriccionController {
         map.put("camara", inst.getCamaraAcuse());
         map.put("acuse_ts", ContratoConstantes.formatIso(inst.getAcuseTs()));
         map.put("enviada_ts", ContratoConstantes.formatIso(inst.getEnviadaTs()));
+        map.put("hallazgos", parseStringList(inst.getHallazgosJson()));
         return map;
     }
 

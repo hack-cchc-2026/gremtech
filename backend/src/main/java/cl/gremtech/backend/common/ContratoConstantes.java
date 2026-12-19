@@ -46,10 +46,11 @@ public final class ContratoConstantes {
         PELIGROS_VALIDOS = Collections.unmodifiableSet(union);
     }
 
-    public static final Set<String> FUENTES_EVENTO = Set.of("webcam", "video", "fija");
+    public static final Set<String> FUENTES_EVENTO = Set.of("webcam", "video", "fija", "area");
     public static final Set<String> FUENTES_PELIGRO = Set.of("detector", "qr");
     public static final Set<String> FUENTES_AMBIENTE = Set.of("pronostico", "sensor", "manual");
-    public static final Set<String> ORIGENES_RECOMENDACION = Set.of("boton", "horaria", "escalamiento");
+    public static final Set<String> ORIGENES_RECOMENDACION =
+            Set.of("boton", "horaria", "escalamiento", "agente_area");
     public static final Set<String> ESTADOS_ACUSE = Set.of("recibida", "cumplida", "no_aplica");
 
     public static final String QR_PREFIJO_TRABAJADOR = "TRAB:";

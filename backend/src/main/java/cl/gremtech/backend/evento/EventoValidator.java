@@ -79,13 +79,13 @@ public class EventoValidator {
             errores.add(new ValidationFieldError(
                     "tipo",
                     req.tipo(),
-                    "El campo 'tipo' es obligatorio y debe ser 'observacion'"
+                    "El campo 'tipo' es obligatorio"
             ));
-        } else if (!"observacion".equals(req.tipo())) {
+        } else if (!"observacion".equals(req.tipo()) && !"area".equals(req.tipo())) {
             errores.add(new ValidationFieldError(
                     "tipo",
                     req.tipo(),
-                    "El campo 'tipo' debe ser exactamente 'observacion'"
+                    "El campo 'tipo' debe ser 'observacion' o 'area'"
             ));
         }
 
@@ -166,18 +166,47 @@ public class EventoValidator {
 
         // 5. zona (obligatoria y valida en PlanActivoStore)
         Set<String> zonasValidas = planActivoStore.getZonasValidas();
-        if (req.zona() == null || req.zona().isBlank()) {
-            errores.add(new ValidationFieldError(
-                    "zona",
-                    req.zona(),
-                    "El campo 'zona' es obligatorio. Zonas validas: " + zonasValidas
-            ));
-        } else if (!zonasValidas.contains(req.zona())) {
-            errores.add(new ValidationFieldError(
-                    "zona",
-                    req.zona(),
-                    "Zona no registrada en el plan activo. Zonas validas: " + zonasValidas
-            ));
+        if ("area".equals(req.tipo())) {
+            if (req.zonas() == null || req.zonas().isEmpty()) {
+                errores.add(new ValidationFieldError(
+                        "zonas",
+                        null,
+                        "El campo 'zonas' es obligatorio y debe contener al menos una zona"
+                ));
+            } else {
+                for (int i = 0; i < req.zonas().size(); i++) {
+                    EventoObservacionRequest.ZonaVistaDto zona = req.zonas().get(i);
+                    String prefix = "zonas[" + i + "]";
+                    if (zona == null || zona.zona() == null || zona.zona().isBlank()) {
+                        errores.add(new ValidationFieldError(prefix + ".zona", null, "El campo 'zona' es obligatorio"));
+                    } else if (!zonasValidas.contains(zona.zona())) {
+                        errores.add(new ValidationFieldError(prefix + ".zona", zona.zona(),
+                                "Zona no registrada en el plan activo. Zonas validas: " + zonasValidas));
+                    }
+                    if (zona == null || zona.personas() == null || zona.personas() < 0) {
+                        errores.add(new ValidationFieldError(prefix + ".personas", zona == null ? null : zona.personas(),
+                                "El campo 'personas' debe ser un entero mayor o igual a 0"));
+                    }
+                    if (zona == null || zona.detalleSuficiente() == null) {
+                        errores.add(new ValidationFieldError(prefix + ".detalle_suficiente", null,
+                                "El campo 'detalle_suficiente' es obligatorio"));
+                    }
+                }
+            }
+        } else {
+            if (req.zona() == null || req.zona().isBlank()) {
+                errores.add(new ValidationFieldError(
+                        "zona",
+                        req.zona(),
+                        "El campo 'zona' es obligatorio. Zonas validas: " + zonasValidas
+                ));
+            } else if (!zonasValidas.contains(req.zona())) {
+                errores.add(new ValidationFieldError(
+                        "zona",
+                        req.zona(),
+                        "Zona no registrada en el plan activo. Zonas validas: " + zonasValidas
+                ));
+            }
         }
 
         // 6. fps (opcional, >= 0 y finito)
@@ -192,7 +221,9 @@ public class EventoValidator {
         }
 
         // 7. personas (obligatorio, puede ser [])
-        if (req.personas() == null) {
+        if ("area".equals(req.tipo())) {
+            // Las personas se expresan por zona en el payload de vista de arriba.
+        } else if (req.personas() == null) {
             errores.add(new ValidationFieldError(
                     "personas",
                     null,
@@ -203,7 +234,9 @@ public class EventoValidator {
         }
 
         // 8. peligros (obligatorio, puede ser [])
-        if (req.peligros() == null) {
+        if ("area".equals(req.tipo())) {
+            // Los peligros se expresan dentro de cada zona.
+        } else if (req.peligros() == null) {
             errores.add(new ValidationFieldError(
                     "peligros",
                     null,

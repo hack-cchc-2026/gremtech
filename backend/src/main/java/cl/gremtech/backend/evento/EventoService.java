@@ -1,6 +1,7 @@
 package cl.gremtech.backend.evento;
 
 import cl.gremtech.backend.alerta.AlertaDispatchService;
+import cl.gremtech.backend.agente.AgenteAreaService;
 import cl.gremtech.backend.common.ContratoConstantes;
 import cl.gremtech.backend.plan.PlanActivoStore;
 import cl.gremtech.backend.restriccion.RestriccionEntity;
@@ -43,6 +44,7 @@ public class EventoService {
     private final AlertaDispatchService alertaDispatchService;
     private final RiesgoRealtimeService riesgoRealtimeService;
     private final TrabajadorRepository trabajadorRepository;
+    private final AgenteAreaService agenteAreaService;
 
     public EventoService(
             EventoValidator eventoValidator,
@@ -53,7 +55,8 @@ public class EventoService {
             ObjectMapper objectMapper,
             AlertaDispatchService alertaDispatchService,
             RiesgoRealtimeService riesgoRealtimeService,
-            TrabajadorRepository trabajadorRepository
+            TrabajadorRepository trabajadorRepository,
+            AgenteAreaService agenteAreaService
     ) {
         this.eventoValidator = eventoValidator;
         this.observacionRepository = observacionRepository;
@@ -64,10 +67,14 @@ public class EventoService {
         this.alertaDispatchService = alertaDispatchService;
         this.riesgoRealtimeService = riesgoRealtimeService;
         this.trabajadorRepository = trabajadorRepository;
+        this.agenteAreaService = agenteAreaService;
     }
 
     public Map<String, Object> procesarEvento(EventoObservacionRequest request) {
         EventoValidado validado = eventoValidator.validar(request);
+        if ("area".equals(request.tipo())) {
+            return procesarEventoArea(request, validado);
+        }
 
         PersonasResueltas personasResueltas = resolverFichaYConsentimientoDesdeBD(request.personas());
         List<EventoObservacionRequest.PersonaObservadaDto> personas = personasResueltas.personas();
@@ -143,6 +150,56 @@ public class EventoService {
         response.put("peligros_count", peligros.size());
         response.put("alertas_generadas", alertasGeneradas.size());
         response.put("alertas", alertasGeneradas);
+        return response;
+    }
+
+    private Map<String, Object> procesarEventoArea(EventoObservacionRequest request, EventoValidado validado) {
+        List<Map<String, Object>> zonas = new ArrayList<>();
+        for (EventoObservacionRequest.ZonaVistaDto zona : request.zonas()) {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("tipo", "area");
+            payload.put("ts", ContratoConstantes.formatIso(validado.ts()));
+            payload.put("camara", request.camara());
+            payload.put("fuente", "area");
+            payload.put("fps", request.fps());
+            payload.put("zona", zona.zona());
+            payload.put("personas", zona.personas());
+            payload.put("maquinaria", zona.maquinaria());
+            payload.put("peligros", zona.peligros());
+            payload.put("altura_persona_px", zona.alturaPersonaPx());
+            payload.put("detalle_suficiente", zona.detalleSuficiente());
+            zonas.add(payload);
+
+            ObservacionEntity entity = new ObservacionEntity();
+            entity.setTs(validado.ts());
+            entity.setFecha(validado.fecha());
+            entity.setHora(validado.hora());
+            entity.setCamara(request.camara());
+            entity.setFuente("area");
+            entity.setZona(zona.zona());
+            entity.setFps(request.fps());
+            entity.setPersonasCount(zona.personas());
+            entity.setPayloadJson(toJson(payload));
+            observacionRepository.save(entity);
+        }
+
+        Map<String, Object> broadcast = new LinkedHashMap<>();
+        broadcast.put("tipo", "area");
+        broadcast.put("ts", ContratoConstantes.formatIso(validado.ts()));
+        broadcast.put("camara", request.camara());
+        broadcast.put("fuente", "area");
+        broadcast.put("fps", request.fps());
+        broadcast.put("zonas", zonas);
+        obraWebSocketHandler.broadcast(broadcast);
+        agenteAreaService.evaluar(request, validado);
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("ok", true);
+        response.put("ts", ContratoConstantes.formatIso(validado.ts()));
+        response.put("fecha", validado.fecha().toString());
+        response.put("hora", validado.hora());
+        response.put("fuente", "area");
+        response.put("zonas_count", zonas.size());
         return response;
     }
 
