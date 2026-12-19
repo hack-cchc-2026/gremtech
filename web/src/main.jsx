@@ -1,177 +1,166 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AlertTriangle, BarChart3, Camera, Check, ChevronRight, Layers, Radio, Shield, Smartphone, Users, Volume2 } from 'lucide-react';
-import simulation from '../../docs/ejemplos/simular_respuesta.json';
-import optimization from '../../docs/ejemplos/optimizar_respuesta.json';
-import recommendation from '../../docs/ejemplos/recomendacion.json';
-import alertExample from '../../docs/ejemplos/ws_alerta.json';
-import instructionExample from '../../docs/ejemplos/ws_instruccion.json';
+import { AlertTriangle, Camera, ChevronRight, Volume2 } from 'lucide-react';
+import planExample from '../../docs/ejemplos/plan.json';
+import observationExample from '../../docs/ejemplos/observacion.json';
+import PanelPrevencionista from './PanelPrevencionista';
+import { api, useBackend } from './backend';
 import './style.css';
 import './portada.css';
+import './panel.css';
+import './acceso.css';
 
-const pages = [
-  ['live', 'En vivo', Radio], ['risk', 'Mapa de riesgo', Layers],
-  ['scenarios', 'Escenarios', BarChart3], ['workers', 'Trabajadores', Users],
-  ['mobile', 'Vista del portador', Smartphone]
-];
-const zones = ['Z-A', 'Z-B', 'Z-C', 'Z-D'];
-const roles = ['constructor', 'soldador', 'operador_maquinaria', 'ingeniero', 'prevencionista', 'supervisor'];
-const fmt = n => Number(n || 0).toLocaleString('es-CL', { maximumFractionDigits: 2 });
+const pages = [['home','Inicio'], ['live','En vivo'], ['risk','Mapa de riesgo'],
+  ['scenarios','Escenarios'], ['workers','Trabajadores'], ['mobile','Vista del portador']];
+const roles = ['constructor','soldador','operador_maquinaria','ingeniero','prevencionista','supervisor'];
+const fmt = n => Number(n || 0).toLocaleString('es-CL', { maximumFractionDigits: 3 });
 const pct = n => fmt(n * 100) + '%';
 const level = n => n >= 3 ? 'high' : n >= 1.5 ? 'medium' : 'low';
-const labels = { high: 'Alto', medium: 'Medio', low: 'Bajo' };
+
 function App() {
-  const [page, setPage] = useState('home');
+  const [page, setPage] = useState('welcome');
+  const backend = useBackend(page !== 'welcome');
   const [zone, setZone] = useState('Z-B');
   const [hour, setHour] = useState(11);
-  const [alerts, setAlerts] = useState([alertExample]);
-  const [decision, setDecision] = useState('');
-  const [reason, setReason] = useState('');
-  const [workers, setWorkers] = useState([]);
   const [alias, setAlias] = useState('');
   const [role, setRole] = useState(roles[0]);
-  const [ack, setAck] = useState('');
-  const [voice, setVoice] = useState(false);
-  const [cells, setCells] = useState(simulation.celdas);
+  const [reason, setReason] = useState('');
   const [notice, setNotice] = useState('');
-  const selected = cells.find(c => c.zona === zone && c.hora === hour);
-  const recommended = optimization.escenarios.find(s => s.id === optimization.recomendado);
-  const speak = message => {
-    if ('speechSynthesis' in window) {
-      const utterance = new SpeechSynthesisUtterance(message);
-      utterance.lang = 'es-CL';
-      window.speechSynthesis.speak(utterance);
-    }
-  };
+  const [voice, setVoice] = useState(false);
+  const [ack, setAck] = useState('');
+  const plan = backend.plan || planExample;
+  const obra = plan.obra?.nombre || 'Obra activa';
+  const zones = plan.zonas || [];
+  const selected = backend.cells.find(c => c.zona === zone && c.hora === hour);
+  const rec = backend.recommendation;
+  const connected = backend.status === 'WebSocket conectado';
+  const go = id => { setPage(id); setNotice(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  async function run(action, success) {
+    try { await action(); setNotice(success); }
+    catch (e) { setNotice(e.message); }
+  }
   useEffect(() => {
     if (!voice || page !== 'mobile') return;
-    speak(alerts[0]?.mensaje || '');
-    if (navigator.vibrate) navigator.vibrate(200);
-  }, [voice, page, alerts]);
-  function simulate() {
-    setAlerts(old => [{ ...alertExample, id: 'DEMO-' + Date.now(), ts: new Date().toISOString() }, ...old]);
-    setNotice('Alerta de ejemplo recibida.');
-  }
+    const message = backend.instruction?.mensaje_voz || backend.alerts[0]?.mensaje;
+    if (message && 'speechSynthesis' in window) {
+      const speech = new SpeechSynthesisUtterance(message);
+      speech.lang = 'es-CL'; window.speechSynthesis.speak(speech);
+    }
+    if (message && navigator.vibrate) navigator.vibrate(200);
+    return () => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); };
+  }, [voice, page, backend.instruction, backend.alerts]);
   function register(e) {
     e.preventDefault();
     if (!alias.trim()) return;
-    setWorkers(old => [...old, { id: 'W-' + String(old.length + 1).padStart(3, '0'), alias: alias.trim(), rol: role, consent: false }]);
-    setAlias('');
+    run(async () => {
+      await api('/trabajadores', { method: 'POST', body: JSON.stringify({
+        id: 'W-' + crypto.randomUUID(), alias: alias.trim(), rol: role, cuadrilla: null
+      }) });
+      await backend.refreshWorkers(); setAlias('');
+    }, 'Trabajador registrado.');
   }
-  function toggleConsent(id) {
-    setWorkers(old => old.map(w => w.id === id ? { ...w, consent: !w.consent } : w));
+  function consent(w) {
+    run(async () => {
+      await api('/trabajadores/' + encodeURIComponent(w.id) + '/consentimiento', w.consentimiento
+        ? { method: 'DELETE' }
+        : { method: 'POST', body: JSON.stringify({ firmado_por: w.alias, fecha: new Date().toISOString().slice(0,10), alcance: 'Prueba local' }) });
+      await backend.refreshWorkers();
+    }, 'Consentimiento de prueba actualizado.');
   }
-  const titles = { home: 'Inicio', risk: 'Mapa de riesgo', live: 'Monitoreo en vivo', scenarios: 'Escenarios y recomendaciones', workers: 'Trabajadores y consentimiento', mobile: 'Vista del portador', prevention: 'Interfaz del prevencionista' };
-  const go = id => { setPage(id); setNotice(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-  return <div className="shell">
-    <aside className="brandrail">
-      <button className="railbrand" onClick={() => go('home')} aria-label="gremtech, ir al inicio">
-        <img src="/helmet.svg" alt=""/><span>gremtech</span>
-      </button>
-    </aside>
+  const sendObservation = () => run(() => api('/eventos', {
+    method: 'POST', body: JSON.stringify({ ...observationExample, ts: new Date().toISOString() })
+  }), 'Observación del contrato enviada al backend.');
+  return <div className={'shell appframe' + (page === 'welcome' ? ' welcomeview' : '')}>
+    <aside className="brandrail"><button className="railbrand" onClick={()=>go('welcome')} aria-label="gremtech, volver al acceso">
+      <img src="/helmet.svg" alt=""/><span>gremtech</span>
+    </button></aside>
     <main>
-      <header className="topbar">
-        <nav aria-label="Secciones de la aplicación">
-          {[['home','Inicio'], ...pages.map(([id,label]) => [id,label]), ['prevention','Prevencionista']].map(([id,label]) =>
-            <button key={id} className={page === id ? 'current' : ''} onClick={() => go(id)}>{label}</button>)}
-        </nav>
-        <span className="topstatus"><i/> Obra de ejemplo</span>
-      </header>
-      {page === 'home' && <div className="home">
-        <section className="hero">
-          <div className="heroimage" aria-hidden="true"/>
-          <div className="heroshade"/>
-          <div className="herocopy">
-            <div className="herokicker"><span/> PREVENCIÓN EN CONSTRUCCIÓN</div>
-            <h1>Una obra más segura<br/>empieza aquí.</h1>
-            <p>Monitorea la obra, anticipa riesgos y coordina decisiones de prevención desde un solo lugar.</p>
-            <div className="heroactions">
-              <button className="heroprimary" onClick={() => go('prevention')}>Abrir interfaz del prevencionista <ChevronRight size={18}/></button>
-              <button className="herosecondary" onClick={() => go('live')}>Ver monitoreo</button>
-            </div>
-          </div>
-          <div className="herocaption">GREMTECH <span> / </span> OBRA DE EJEMPLO</div>
-        </section>
-        <section className="homebelow">
-          <div><div className="eyebrow">ACCESO DIRECTO</div><h2>Áreas de trabajo</h2></div>
-          <div className="quickgrid">{pages.filter(([id]) => id !== 'mobile').map(([id,label,Icon]) =>
-            <button className="quickcard" key={id} onClick={() => go(id)}><Icon size={22}/><strong>{label}</strong><ChevronRight size={18}/></button>)}</div>
-        </section>
-      </div>}
-      {page !== 'home' && <section className="content">
-        <div className="eyebrow">CENTRO DE OPERACIONES</div>
-        <h1>{titles[page]}</h1>
-        {page === 'prevention' && <>
-          <p className="intro">Herramientas para revisar riesgos y gestionar la prevención de la obra.</p>
-          <div className="quickgrid">{[['risk','Mapa de riesgo',Layers],['workers','Trabajadores y consentimiento',Users],['scenarios','Escenarios y recomendaciones',BarChart3],['live','Monitoreo en vivo',Radio]].map(([id,label,Icon]) =>
-            <button className="quickcard" key={id} onClick={() => go(id)}><Icon size={22}/><strong>{label}</strong><ChevronRight size={18}/></button>)}</div>
-        </>}
-        {page === 'risk' && <>
-          <p className="intro">Exposición por zona y hora de la jornada.</p>
-          <div className="grid2">
-            <article><h2>Zonas de la obra</h2><p className="muted">Selecciona una zona para ver su riesgo.</p>
-              <div className="zones">{zones.map(z => {
-                const c = cells.find(x => x.zona === z && x.hora === hour);
-                const l = level(c?.indice || 0);
-                return <button key={z} className={'zone ' + l + (zone === z ? ' selected' : '')} onClick={() => setZone(z)}><strong>{z}</strong><span>{labels[l]} · {fmt(c?.indice)}</span></button>;
+      {page === 'welcome' ? <section className="welcome"><div className="welcomeinner">
+        <div className="welcomekicker">GESTIÓN DE PREVENCIÓN</div><h1>Acceso a la obra</h1>
+        <p>Consulta riesgos, alertas y acciones de prevención de la obra.</p>
+        <div className="companyline"><span>Obra del prototipo</span><strong>{obra}</strong></div>
+        <button className="enterwork" onClick={()=>go('home')}>Entrar a la obra <ChevronRight size={19}/></button>
+      </div></section> : <>
+        <header className="topbar"><nav aria-label="Secciones de la aplicación">{pages.map(([id,label]) =>
+          <button key={id} className={page===id?'current':''} onClick={()=>go(id)}>{label}</button>)}</nav></header>
+        <div className="connectionbar" role="status">{backend.status} · {obra}
+          {backend.error && <strong> · {backend.error}</strong>}
+        </div>
+        {notice && <p className="testnotice" role="status">{notice}</p>}
+        {page === 'home' && <PanelPrevencionista cells={backend.cells} alerts={backend.alerts} go={go}
+          obra={obra} zoneList={zones} connected={true} recommendation={rec}
+          openRisk={(z,h)=>{setZone(z);setHour(h);go('risk');}}/>}
+        {page !== 'home' && <section className="content">
+          {page === 'risk' && <>
+            <h1>Mapa de riesgo</h1><p className="intro">Esquema de zonas y riesgo por hora según el motor.</p>
+            <div className="grid2"><article><h2>Zonas a las {hour}:00</h2>
+              <div className="zones">{zones.map(z=>{
+                const c=backend.cells.find(x=>x.zona===z.id && x.hora===hour);
+                return <button key={z.id} className={'zone '+level(c?.indice)+(zone===z.id?' selected':'')} onClick={()=>setZone(z.id)}>
+                  <strong>{z.id}</strong><span>{z.nombre}</span><span>{c ? fmt(c.indice) : 'Sin dato'}</span></button>;
               })}</div>
+            </article><article><h2>Detalle {zone} · {hour}:00</h2>
+              {selected ? <><div className="big">{fmt(selected.indice)} <small>índice relativo</small></div>
+                <div className="stats"><div>Caída<strong>{pct(selected.prob_caida)}</strong></div><div>Golpe<strong>{pct(selected.prob_golpe)}</strong></div></div>
+                <p>IC 95% · {pct(selected.ic95?.[0])} – {pct(selected.ic95?.[1])}</p>
+                <h3>Factores</h3>{Object.entries(selected.aportes || {}).map(([k,v])=><div className="factor" key={k}><span>{k.replaceAll('_',' ')}</span><b>{pct(v)}</b></div>)}
+              </> : <p>Sin medición para esta selección.</p>}
+            </article></div>
+            <article className="heat"><h2>Matriz zona × hora</h2><p className="muted">Selecciona una celda para ver su detalle.</p>
+              <div className="matrix"><span/>{Array.from({length:10},(_,i)=><span key={i}>{i+8}h</span>)}
+                {zones.map(z=><React.Fragment key={z.id}><b>{z.id}</b>{Array.from({length:10},(_,i)=>{
+                  const c=backend.cells.find(x=>x.zona===z.id && x.hora===i+8);
+                  return <button key={i} className={(c?level(c.indice):'')+(zone===z.id && hour===i+8?' chosen':'')}
+                    onClick={()=>{setZone(z.id);setHour(i+8);}}>{c ? fmt(c.indice) : '—'}</button>;
+                })}</React.Fragment>)}
+              </div><p className="muted">Los umbrales de color son provisionales.</p>
             </article>
-            <article><h2>Detalle de {zone}</h2><p className="muted">{hour}:00 – {hour}:59</p>
-              <div className="big">{fmt(selected?.indice)} <small>índice relativo</small></div>
-              <div className="stats"><div>Caída<strong>{pct(selected?.prob_caida)}</strong></div><div>Golpe<strong>{pct(selected?.prob_golpe)}</strong></div></div>
-              <p>IC 95% · {pct(selected?.ic95?.[0])} – {pct(selected?.ic95?.[1])}</p>
-              <h3>Factores</h3>
-              {Object.entries(selected?.aportes || {}).map(([k,v]) => <div className="factor" key={k}><span>{k.replaceAll('_',' ')}</span><b>{pct(v)}</b></div>)}
+          </>}
+          {page === 'live' && <>
+            <h1>Monitoreo en vivo</h1>
+            <div className="grid2"><article><h2><Camera size={20}/> Cámara</h2><div className="camera">Video censurado pendiente de conexión</div></article>
+              <article><h2><AlertTriangle size={20}/> Alertas</h2>
+                <button className="primary" onClick={sendObservation}>Enviar observación del contrato</button>
+                {backend.alerts.map(a=><div className="alert" key={a.id}><strong>{a.mensaje}</strong><small>{a.zona} · {a.severidad}</small></div>)}
+                {!backend.alerts.length && <p>Sin alertas recibidas.</p>}
+              </article></div>
+          </>}
+          {page === 'scenarios' && <>
+            <h1>Escenarios y recomendaciones</h1>
+            <button className="primary" onClick={()=>run(()=>backend.createRecommendation(),'Recomendación generada.')}>Generar recomendación</button>
+            <article><h2>Recomendación</h2>{rec ? <>
+              <p>{rec.resumen}</p><p>{rec.explicacion}</p>
+              <p>Escenario {rec.escenario?.nombre} · Atraso {fmt(rec.escenario?.atraso_h)} h</p>
+              {(rec.citas || []).map((c,i)=><p key={i}>{c.fuente} · {c.referencia}</p>)}
+              <label>Motivo<textarea value={reason} onChange={e=>setReason(e.target.value)}/></label>
+              <div className="actions">{['aprobada','rechazada'].map(d=><button className="secondary" key={d}
+                disabled={!reason.trim() || rec.estado!=='borrador'} onClick={()=>run(()=>backend.decide(d,reason),'Decisión enviada.')}>
+                {d==='aprobada'?'Aprobar':'Rechazar'}</button>)}</div>
+              <p>Estado · {rec.estado}</p>
+            </> : <p>Genera una recomendación para revisarla.</p>}</article>
+          </>}
+          {page === 'workers' && <>
+            <h1>Trabajadores y consentimiento</h1>
+            <article><form onSubmit={register}><label>Alias<input required value={alias} onChange={e=>setAlias(e.target.value)}/></label>
+              <label>Rol<select value={role} onChange={e=>setRole(e.target.value)}>{roles.map(r=><option key={r}>{r}</option>)}</select></label>
+              <button className="primary">Registrar</button></form></article>
+            {backend.workers.map(w=><article className="scenario" key={w.id}><div><strong>{w.alias}</strong><small>{w.id} · {w.rol} · {w.consentimiento?'Vigente':'Sin consentimiento'}</small></div>
+              <div className="actions"><button className="secondary" onClick={()=>consent(w)}>{w.consentimiento?'Revocar':'Registrar consentimiento de prueba'}</button>
+                <a href={'/api/trabajadores/'+encodeURIComponent(w.id)+'/qr'} target="_blank" rel="noreferrer">Ver QR</a></div>
+            </article>)}
+          </>}
+          {page === 'mobile' && <>
+            <h1>Vista del portador</h1><article className="mobilecard"><AlertTriangle size={32}/>
+              <h2>{backend.alerts[0]?.mensaje || 'Sin alertas'}</h2>
+              <button className="secondary" onClick={()=>setVoice(!voice)}><Volume2 size={16}/> Voz y vibración {voice?'activadas':'desactivadas'}</button>
+            </article><article><h2>Instrucción</h2><p>{backend.instruction?.mensaje_voz || 'Esperando instrucción aprobada.'}</p>
+              <div className="actions">{['recibida','cumplida','no_aplica'].map(s=><button className="secondary" key={s} disabled={!backend.instruction?.id}
+                onClick={()=>run(async()=>{await api('/instrucciones/'+backend.instruction.id+'/acuse',{method:'POST',body:JSON.stringify({estado:s})});setAck(s);},'Acuse enviado.')}>{s}</button>)}</div>
+              {ack && <p>{ack}</p>}
             </article>
-          </div>
-          <article className="heat"><h2>Mapa por horario</h2><p className="muted">Selecciona una celda para inspeccionarla.</p>
-            <div className="matrix"><span></span>{Array.from({length:10},(_,i)=><span key={i}>{i+8}h</span>)}
-              {zones.map(z => <React.Fragment key={z}><b>{z}</b>{Array.from({length:10},(_,i) => {
-                const c = cells.find(x=>x.zona===z && x.hora===i+8);
-                return <button key={i} title={z+' '+(i+8)+':00'} className={level(c?.indice || 0)+(zone===z && hour===i+8?' chosen':'')} onClick={()=>{setZone(z);setHour(i+8);}}>{fmt(c?.indice)}</button>;
-              })}</React.Fragment>)}
-            </div>
-            <div className="legend">{Object.entries(labels).map(([k,v])=><span key={k}><i className={k}/>{v}</span>)}<small>Umbrales visuales provisionales</small></div>
-          </article>
-        </>}
-        {page === 'live' && <>
-          <p className="intro">Alertas del supervisor y estado de la cámara.</p>
-          <div className="grid2"><article><h2><Camera size={20}/> Cámara</h2><div className="camera"><Camera size={38}/><span>Video censurado pendiente de conexión</span></div><p className="muted">La transmisión se integrará con visión.</p></article>
-            <article><h2><AlertTriangle size={20}/> Alertas</h2><button className="primary" onClick={simulate}>Simular alerta</button>
-            {alerts.map(a=><div className="alert" key={a.id}><strong>{a.mensaje}</strong><small>{a.zona} · {a.severidad}</small></div>)}</article></div>
-        </>}
-        {page === 'scenarios' && <>
-          <p className="intro">Compara alternativas y registra la decisión del jefe de obra.</p>
-          <article><h2>Comparación de escenarios</h2>
-            {optimization.escenarios.map(s=><div className="scenario" key={s.id}><div><strong>{s.nombre}</strong><small>{s.id} · Atraso {fmt(s.atraso_h)} h</small></div><b>{pct(s.riesgo)}</b>{s.id===recommended.id && <span className="badge">Recomendado</span>}</div>)}
-          </article>
-          <article><h2>Recomendación del agente</h2><p>{recommendation.resumen}</p><p className="muted">{recommendation.explicacion}</p><p>Referencia de ejemplo · {recommendation.citas[0]?.fuente}</p>
-            <label>Motivo de la decisión<textarea value={reason} onChange={e=>setReason(e.target.value)} placeholder="Escribe el motivo"/></label>
-            <div className="actions">{['aprobada','rechazada'].map(d=><button key={d} disabled={!reason.trim()} className={d==='aprobada'?'primary':'secondary'} onClick={()=>setDecision(d)}>{d==='aprobada'?'Aprobar':'Rechazar'}</button>)}</div>
-            {decision && <p className="success"><Check size={16}/> Decisión local {decision}</p>}
-          </article>
-        </>}
-        {page === 'workers' && <>
-          <p className="intro">Registro local de prueba con alias y roles.</p>
-          <article><h2>Registrar trabajador</h2><form onSubmit={register}><label>Alias<input required value={alias} onChange={e=>setAlias(e.target.value)}/></label>
-            <label>Rol<select value={role} onChange={e=>setRole(e.target.value)}>{roles.map(r=><option key={r}>{r}</option>)}</select></label>
-            <button className="primary">Registrar</button></form></article>
-          <article><h2>Consentimientos</h2>{workers.length===0 && <p className="muted">Aún no hay registros locales.</p>}
-            {workers.map(w=><div className="scenario" key={w.id}><div><strong>{w.alias}</strong><small>{w.id} · {w.rol} · {w.consent?'Vigente':'Sin consentimiento'}</small></div><button className="secondary" onClick={()=>toggleConsent(w.id)}>{w.consent?'Revocar':'Simular consentimiento'}</button></div>)}
-          </article>
-        </>}
-        {page === 'mobile' && <>
-          <p className="intro">Vista adaptable para el navegador del portador.</p>
-          <article className="mobilecard"><AlertTriangle size={36}/><h2>{alerts[0]?.mensaje}</h2><p>{alerts[0]?.zona}</p>
-            <button className="secondary" onClick={()=>setVoice(!voice)}><Volume2 size={16}/> Voz y vibración {voice?'activadas':'desactivadas'}</button>
-          </article>
-          <article><h2>Instrucción de ejemplo</h2><p>{instructionExample.mensaje_voz}</p>
-            <div className="actions">{['recibida','cumplida','no_aplica'].map(s=><button className="secondary" key={s} onClick={()=>setAck(s)}>{s}</button>)}</div>
-            {ack && <p className="success">Confirmación local: {ack}</p>}
-          </article>
-        </>}
-        {notice && <p role="status" className="success">{notice}</p>}
-      </section>}
+          </>}
+        </section>}
+      </>}
     </main>
   </div>;
 }

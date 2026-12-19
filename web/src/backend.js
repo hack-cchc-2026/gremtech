@@ -1,0 +1,80 @@
+import { useEffect, useState } from 'react';
+
+export async function api(path, options = {}) {
+  const response = await fetch('/api' + path, {
+    ...options,
+    headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers }
+  });
+  if (!response.ok) throw new Error('API ' + response.status + ' · ' + path);
+  return response.json();
+}
+
+const empty = () => ({ cells: [], alerts: [], workers: [], plan: null, recommendation: null, instruction: null });
+export function useBackend(active) {
+  const [data, setData] = useState(empty);
+  const [status, setStatus] = useState('Desconectado');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!active) { setData(empty()); setStatus('Desconectado'); setError(''); return; }
+    let disposed = false, socket, retry;
+    const update = patch => { if (!disposed) setData(old => ({ ...old, ...patch })); };
+    async function load() {
+      const requests = [
+        ['/riesgo', r => ({ cells: r.celdas || [] })],
+        ['/alertas', r => ({ alerts: r })],
+        ['/trabajadores', r => ({ workers: r })],
+        ['/plan', r => ({ plan: r })],
+        ['/recomendaciones', r => ({ recommendation: r[0] || null })]
+      ];
+      const results = await Promise.allSettled(requests.map(async ([path, transform]) => {
+        update(transform(await api(path)));
+      }));
+      if (!disposed) setError(results.filter(r => r.status === 'rejected').map(r => r.reason.message).join(' · '));
+    }
+    function connect() {
+      if (disposed) return;
+      socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/obra?cliente=web');
+      socket.onopen = () => { if (!disposed) setStatus('WebSocket conectado'); load(); };
+      socket.onmessage = event => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.tipo === 'alerta') setData(old => ({ ...old, alerts: [msg, ...old.alerts.filter(a => a.id !== msg.id)] }));
+          if (msg.tipo === 'instruccion') update({ instruction: msg });
+          if (msg.tipo === 'riesgo' && Array.isArray(msg.despues)) {
+            setData(old => {
+              const key = c => c.zona + '#' + c.hora;
+              const merged = new Map(old.cells.map(c => [key(c), c]));
+              msg.despues.forEach(c => merged.set(key(c), c));
+              return { ...old, cells: [...merged.values()] };
+            });
+          }
+        } catch { /* Heartbeats may not contain application data. */ }
+      };
+      socket.onclose = () => {
+        if (!disposed) { setStatus('Reconectando'); retry = setTimeout(connect, 3000); }
+      };
+      socket.onerror = () => socket.close();
+    }
+    setStatus('Conectando');
+    connect();
+    return () => { disposed = true; clearTimeout(retry); if (socket) socket.close(); };
+  }, [active]);
+  async function refreshWorkers() {
+    const workers = await api('/trabajadores');
+    setData(old => ({ ...old, workers }));
+  }
+  async function createRecommendation() {
+    const recommendation = await api('/recomendaciones', {
+      method: 'POST', body: JSON.stringify({ origen: 'boton', alerta_id: null })
+    });
+    setData(old => ({ ...old, recommendation }));
+  }
+  async function decide(decision, motivo) {
+    if (!data.recommendation?.id) throw new Error('Primero genera una recomendación');
+    const recommendation = await api('/recomendaciones/' + data.recommendation.id + '/decision', {
+      method: 'POST', body: JSON.stringify({ decision, motivo, usuario: 'jefe_obra' })
+    });
+    setData(old => ({ ...old, recommendation }));
+  }
+  return { ...data, status, error, refreshWorkers, createRecommendation, decide };
+}
