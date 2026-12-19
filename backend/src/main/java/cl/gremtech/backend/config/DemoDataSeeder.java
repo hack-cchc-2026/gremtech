@@ -5,6 +5,7 @@ import cl.gremtech.backend.trabajador.TrabajadorEntity;
 import cl.gremtech.backend.trabajador.TrabajadorRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
@@ -19,10 +20,16 @@ public class DemoDataSeeder implements CommandLineRunner {
 
     private final PlanActivoStore planActivoStore;
     private final TrabajadorRepository trabajadorRepository;
+    private final boolean consentimientosDemo;
 
-    public DemoDataSeeder(PlanActivoStore planActivoStore, TrabajadorRepository trabajadorRepository) {
+    public DemoDataSeeder(
+            PlanActivoStore planActivoStore,
+            TrabajadorRepository trabajadorRepository,
+            @Value("${gremtech.seed.consentimientos-demo:false}") boolean consentimientosDemo
+    ) {
         this.planActivoStore = planActivoStore;
         this.trabajadorRepository = trabajadorRepository;
+        this.consentimientosDemo = consentimientosDemo;
     }
 
     @Override
@@ -39,6 +46,7 @@ public class DemoDataSeeder implements CommandLineRunner {
             return;
         }
         int seeded = 0;
+        int conConsentimiento = 0;
         for (Object item : lista) {
             if (!(item instanceof Map<?, ?> map)) {
                 continue;
@@ -52,18 +60,31 @@ public class DemoDataSeeder implements CommandLineRunner {
             entity.setAlias(asString(map.get("alias")));
             entity.setRol(asString(map.get("rol")));
             entity.setCuadrilla(asString(map.get("cuadrilla")));
-            Object cons = map.get("consentimiento");
-            entity.setConsentimiento(cons instanceof Boolean b && b);
-            entity.setFirmadoPor("demo_seed");
-            entity.setAlcanceConsentimiento("seguridad_y_asistencia_obra");
-            String fechaStr = asString(map.get("fecha_consentimiento"));
-            if (fechaStr != null && !fechaStr.isBlank()) {
-                entity.setFechaConsentimiento(LocalDate.parse(fechaStr));
+            if (consentimientosDemo) {
+                Object cons = map.get("consentimiento");
+                boolean tieneCons = cons instanceof Boolean b && b;
+                entity.setConsentimiento(tieneCons);
+                if (tieneCons) {
+                    conConsentimiento++;
+                    entity.setFirmadoPor("demo_seed");
+                    entity.setAlcanceConsentimiento("seguridad_y_asistencia_obra");
+                    String fechaStr = asString(map.get("fecha_consentimiento"));
+                    if (fechaStr != null && !fechaStr.isBlank()) {
+                        entity.setFechaConsentimiento(LocalDate.parse(fechaStr));
+                    }
+                }
+            } else {
+                entity.setConsentimiento(false);
             }
             trabajadorRepository.save(entity);
             seeded++;
         }
-        log.info("Sembrados {} trabajadores iniciales desde plan.json", seeded);
+        log.info(
+                "Sembrados {} trabajadores iniciales desde plan.json (consentimientos_demo={}, con_consentimiento={})",
+                seeded,
+                consentimientosDemo,
+                conConsentimiento
+        );
     }
 
     private String asString(Object value) {

@@ -53,6 +53,7 @@ public class RiesgoRealtimeService {
 
     private Map<String, Object> ultimaSimulacion;
     private Map<String, Map<String, Object>> ultimasCeldasPorClave = new LinkedHashMap<>();
+    private boolean ultimoEsEjemplo = false;
     private volatile Map<String, Object> ultimoWsRiesgo;
     private volatile LocalDate ultimoFecha;
 
@@ -67,7 +68,7 @@ public class RiesgoRealtimeService {
             ObraWebSocketHandler obraWebSocketHandler,
             AlertaDispatchService alertaDispatchService,
             @Value("${gremtech.riesgo.recalculo-debounce-ms:2000}") long debounceMs,
-            @Value("${gremtech.riesgo.umbral-indice-alto:8.0}") double umbralIndiceAlto
+            @Value("${gremtech.riesgo.umbral-indice-alto:3.0}") double umbralIndiceAlto
     ) {
         this.motorClient = motorClient;
         this.planActivoStore = planActivoStore;
@@ -97,6 +98,7 @@ public class RiesgoRealtimeService {
             if (simulacion != null && !simulacion.isEmpty()) {
                 this.ultimaSimulacion = deepCopyMap(simulacion);
                 this.ultimasCeldasPorClave = indexarCeldas(simulacion);
+                this.ultimoEsEjemplo = Boolean.TRUE.equals(simulacion.get("es_ejemplo"));
             }
             if (fechaParseada != null) {
                 this.ultimoFecha = fechaParseada;
@@ -183,11 +185,14 @@ public class RiesgoRealtimeService {
             String fechaStr = fechaEfectiva != null ? fechaEfectiva.toString() : null;
 
             Map<String, Map<String, Object>> antesMap;
+            boolean antesEsEjemplo;
             if (ultimasCeldasPorClave.isEmpty()) {
                 Map<String, Object> baseline = motorClient.simular(plan, List.of(), fechaStr);
                 antesMap = indexarCeldas(baseline);
+                antesEsEjemplo = baseline == null || Boolean.TRUE.equals(baseline.get("es_ejemplo"));
             } else {
                 antesMap = copiarMapaCeldas(ultimasCeldasPorClave);
+                antesEsEjemplo = this.ultimoEsEjemplo;
             }
 
             List<Map<String, Object>> observado = motorClient.construirObservado(fechaStr);
@@ -197,9 +202,11 @@ public class RiesgoRealtimeService {
                 return;
             }
 
+            boolean esEjemplo = Boolean.TRUE.equals(despuesSim.get("es_ejemplo"));
             Map<String, Map<String, Object>> despuesMap = indexarCeldas(despuesSim);
             this.ultimaSimulacion = deepCopyMap(despuesSim);
             this.ultimasCeldasPorClave = copiarMapaCeldas(despuesMap);
+            this.ultimoEsEjemplo = esEjemplo;
             if (fechaEfectiva != null) {
                 this.ultimoFecha = fechaEfectiva;
             }
@@ -224,7 +231,8 @@ public class RiesgoRealtimeService {
 
                     double indiceDespues = toDouble(despues.get("indice"), 0.0);
                     Double indiceAntes = antes != null ? toDoubleObj(antes.get("indice")) : null;
-                    if (indiceDespues >= umbralIndiceAlto
+                    if (!esEjemplo && !antesEsEjemplo
+                            && indiceDespues >= umbralIndiceAlto
                             && (indiceAntes == null || indiceDespues > indiceAntes + EPSILON_INCREMENTO_ALERTA)) {
                         alertasPendientes.add(new AlertaRiesgoAlto(
                                 extraerZona(despues),
@@ -232,6 +240,14 @@ public class RiesgoRealtimeService {
                                 indiceDespues,
                                 indiceAntes
                         ));
+                    } else if ((esEjemplo || antesEsEjemplo) && indiceDespues >= umbralIndiceAlto) {
+                        log.debug(
+                                "Omitiendo alerta RIESGO_ALTO_PROXIMA_HORA en {}#{}: datos de ejemplo/respaldo (antesEsEjemplo={}, esEjemplo={})",
+                                extraerZona(despues),
+                                extraerHora(despues),
+                                antesEsEjemplo,
+                                esEjemplo
+                        );
                     }
                 }
             }
@@ -249,6 +265,7 @@ public class RiesgoRealtimeService {
             wsRiesgo.put("tipo", "riesgo");
             wsRiesgo.put("ts", tsIso);
             wsRiesgo.put("motivo", motivoEfectivo);
+            wsRiesgo.put("es_ejemplo", esEjemplo);
             wsRiesgo.put("antes", antesCambio);
             wsRiesgo.put("despues", despuesCambio);
             this.ultimoWsRiesgo = wsRiesgo;

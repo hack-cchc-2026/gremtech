@@ -78,25 +78,12 @@ public class MotorClient {
             }
         }
 
-        List<ObservacionEntity> recientes = observacionRepository.findTop50ByOrderByTsDesc();
-        Map<String, ObservacionEntity> ultimaPorZonaHora = new LinkedHashMap<>();
-
-        for (ObservacionEntity obs : recientes) {
-            if (obs.getZona() == null || obs.getHora() == null) {
-                continue;
-            }
-            if (obs.getHora() < 8 || obs.getHora() > 17) {
-                continue;
-            }
-            if (fechaObjetivo != null && obs.getFecha() != null && !fechaObjetivo.equals(obs.getFecha())) {
-                continue;
-            }
-            String key = obs.getZona() + "#" + obs.getHora();
-            ultimaPorZonaHora.putIfAbsent(key, obs);
-        }
+        List<ObservacionEntity> ultimas = (fechaObjetivo != null)
+                ? observacionRepository.findUltimasPorZonaYHoraPorFecha(fechaObjetivo)
+                : observacionRepository.findUltimasPorZonaYHora();
 
         List<Map<String, Object>> observado = new ArrayList<>();
-        for (ObservacionEntity obs : ultimaPorZonaHora.values()) {
+        for (ObservacionEntity obs : ultimas) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("zona", obs.getZona());
             item.put("hora", obs.getHora());

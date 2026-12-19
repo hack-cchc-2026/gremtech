@@ -1411,11 +1411,15 @@
             );
           }).join('') : '<tr><td colspan="7" style="color:#64748b;text-align:center;">Sin celdas en el mensaje</td></tr>';
 
+          var fuenteBadge = msg.es_ejemplo === true
+            ? '<span class="badge badge-warn">RESPALDO / EJEMPLO</span>'
+            : (msg.es_ejemplo === false ? '<span class="badge badge-ok">MOTOR REAL</span>' : '');
           return (
             '<div class="card type-riesgo">' +
               '<div class="card-head">' +
                 '<div class="card-title-row">' +
                   '<span class="badge badge-info">WS</span>' +
+                  fuenteBadge +
                   '<span>' + escapeHtml(msg.motivo || 'actualizacion_riesgo') + '</span>' +
                 '</div>' +
                 '<span class="ts" title="' + escapeHtml(msg.ts || '') + '">' + escapeHtml(shortTime(msg.ts || entry.receivedAt)) + '</span>' +

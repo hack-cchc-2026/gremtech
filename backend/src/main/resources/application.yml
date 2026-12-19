@@ -45,6 +45,8 @@ gremtech:
       read-timeout-ms: ${OPEN_METEO_READ_TIMEOUT_MS:5000}
   riesgo:
     recalculo-debounce-ms: ${RIESGO_DEBOUNCE_MS:2000}
-    umbral-indice-alto: ${RIESGO_UMBRAL_INDICE_ALTO:8.0}
+    umbral-indice-alto: ${RIESGO_UMBRAL_INDICE_ALTO:3.0}
+  seed:
+    consentimientos-demo: ${SEED_CONSENTIMIENTOS_DEMO:false}
   ws:
     ping-interval-ms: ${WS_PING_INTERVAL_MS:25000}

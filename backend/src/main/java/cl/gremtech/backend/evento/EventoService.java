@@ -6,6 +6,8 @@ import cl.gremtech.backend.plan.PlanActivoStore;
 import cl.gremtech.backend.restriccion.RestriccionEntity;
 import cl.gremtech.backend.restriccion.RestriccionRepository;
 import cl.gremtech.backend.riesgo.RiesgoRealtimeService;
+import cl.gremtech.backend.trabajador.TrabajadorEntity;
+import cl.gremtech.backend.trabajador.TrabajadorRepository;
 import cl.gremtech.backend.ws.ObraWebSocketHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,9 +21,12 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class EventoService {
@@ -36,6 +41,7 @@ public class EventoService {
     private final ObjectMapper objectMapper;
     private final AlertaDispatchService alertaDispatchService;
     private final RiesgoRealtimeService riesgoRealtimeService;
+    private final TrabajadorRepository trabajadorRepository;
 
     public EventoService(
             EventoValidator eventoValidator,
@@ -45,7 +51,8 @@ public class EventoService {
             ObraWebSocketHandler obraWebSocketHandler,
             ObjectMapper objectMapper,
             AlertaDispatchService alertaDispatchService,
-            RiesgoRealtimeService riesgoRealtimeService
+            RiesgoRealtimeService riesgoRealtimeService,
+            TrabajadorRepository trabajadorRepository
     ) {
         this.eventoValidator = eventoValidator;
         this.observacionRepository = observacionRepository;
@@ -55,12 +62,13 @@ public class EventoService {
         this.objectMapper = objectMapper;
         this.alertaDispatchService = alertaDispatchService;
         this.riesgoRealtimeService = riesgoRealtimeService;
+        this.trabajadorRepository = trabajadorRepository;
     }
 
     public Map<String, Object> procesarEvento(EventoObservacionRequest request) {
         EventoValidado validado = eventoValidator.validar(request);
 
-        List<EventoObservacionRequest.PersonaObservadaDto> personas = request.personas();
+        List<EventoObservacionRequest.PersonaObservadaDto> personas = resolverRolesDesdeFicha(request.personas());
         List<EventoObservacionRequest.PeligroObservadoDto> peligros = request.peligros();
 
         int personasCount = personas.size();
@@ -84,7 +92,7 @@ public class EventoService {
             }
         }
 
-        Map<String, Object> observacionNormalizada = buildObservacionPayload(request, validado);
+        Map<String, Object> observacionNormalizada = buildObservacionPayload(request, validado, personas);
 
         ObservacionEntity entity = new ObservacionEntity();
         entity.setTs(validado.ts());
@@ -111,7 +119,7 @@ public class EventoService {
         obraWebSocketHandler.broadcast(observacionNormalizada);
 
         // Evaluacion de reglas de alerta
-        List<Map<String, Object>> alertasGeneradas = evaluarYRegistrarAlertas(request, validado);
+        List<Map<String, Object>> alertasGeneradas = evaluarYRegistrarAlertas(request, validado, personas);
 
         // Solicitar recalculo debounced de riesgo en tiempo real
         riesgoRealtimeService.solicitarRecalculo(request.zona(), validado.hora(), validado.fecha(), "observacion");
@@ -164,7 +172,8 @@ public class EventoService {
 
     private List<Map<String, Object>> evaluarYRegistrarAlertas(
             EventoObservacionRequest request,
-            EventoValidado validado
+            EventoValidado validado,
+            List<EventoObservacionRequest.PersonaObservadaDto> personas
     ) {
         List<Map<String, Object>> alertas = new ArrayList<>();
         String zona = request.zona();
@@ -175,7 +184,7 @@ public class EventoService {
         LocalTime horaEvento = ts.toLocalTime();
 
         // 1. Reglas por persona
-        for (EventoObservacionRequest.PersonaObservadaDto p : request.personas()) {
+        for (EventoObservacionRequest.PersonaObservadaDto p : personas) {
             if (Boolean.FALSE.equals(p.consentimiento())) {
                 alertaDispatchService.emitirAlertaSiCorresponde(
                         alertas,
@@ -311,7 +320,66 @@ public class EventoService {
         return alertas;
     }
 
-    private Map<String, Object> buildObservacionPayload(EventoObservacionRequest req, EventoValidado validado) {
+    private List<EventoObservacionRequest.PersonaObservadaDto> resolverRolesDesdeFicha(
+            List<EventoObservacionRequest.PersonaObservadaDto> personas
+    ) {
+        if (personas == null || personas.isEmpty()) {
+            return List.of();
+        }
+        Set<String> ids = new LinkedHashSet<>();
+        for (EventoObservacionRequest.PersonaObservadaDto p : personas) {
+            if (p.trabajador() != null && !p.trabajador().isBlank()) {
+                ids.add(p.trabajador().trim());
+            }
+        }
+        if (ids.isEmpty()) {
+            return personas;
+        }
+        Map<String, String> rolesPorTrabajador = new HashMap<>();
+        for (TrabajadorEntity entity : trabajadorRepository.findAllById(ids)) {
+            if (entity.getRol() != null && !entity.getRol().isBlank()) {
+                rolesPorTrabajador.put(entity.getId(), entity.getRol());
+            }
+        }
+        if (rolesPorTrabajador.isEmpty()) {
+            return personas;
+        }
+
+        List<EventoObservacionRequest.PersonaObservadaDto> resueltas = new ArrayList<>(personas.size());
+        for (EventoObservacionRequest.PersonaObservadaDto p : personas) {
+            String workerId = (p.trabajador() != null && !p.trabajador().isBlank()) ? p.trabajador().trim() : null;
+            String rolFicha = workerId != null ? rolesPorTrabajador.get(workerId) : null;
+            if (rolFicha != null && !rolFicha.equals(p.rol())) {
+                if (p.rol() != null && !p.rol().isBlank()) {
+                    log.debug(
+                            "Rol de {} actualizado desde ficha del trabajador: '{}' -> '{}'",
+                            workerId,
+                            p.rol(),
+                            rolFicha
+                    );
+                }
+                resueltas.add(new EventoObservacionRequest.PersonaObservadaDto(
+                        p.track(),
+                        workerId,
+                        rolFicha,
+                        p.consentimiento(),
+                        p.casco(),
+                        p.colorCasco(),
+                        p.chaleco(),
+                        p.cercaDe()
+                ));
+            } else {
+                resueltas.add(p);
+            }
+        }
+        return resueltas;
+    }
+
+    private Map<String, Object> buildObservacionPayload(
+            EventoObservacionRequest req,
+            EventoValidado validado,
+            List<EventoObservacionRequest.PersonaObservadaDto> personas
+    ) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("tipo", req.tipo());
         map.put("ts", ContratoConstantes.formatIso(validado.ts()));
@@ -319,7 +387,7 @@ public class EventoService {
         map.put("fuente", validado.fuenteNormalizada());
         map.put("zona", req.zona());
         map.put("fps", req.fps());
-        map.put("personas", req.personas());
+        map.put("personas", personas);
         map.put("peligros", req.peligros());
         if (req.ambiente() != null) {
             map.put("ambiente", req.ambiente());

@@ -1008,15 +1008,16 @@
           }
         });
 
+        var ejemploTag = msg.es_ejemplo === true ? ' · EJEMPLO' : (msg.es_ejemplo === false ? ' · REAL' : '');
         if (best) {
           var pctAfter = (typeof best.after === 'number') ? (best.after * 100).toFixed(2) + '%' : '—';
           var sign = best.diff > 0 ? '+' : '';
           var deltaTxt = Math.abs(best.diff) >= 0.00005 ? (sign + (best.diff * 100).toFixed(2) + ' pp') : 'sin Δ';
           el.riesgoResumen.textContent = best.zona + ' ' + pad2(Number(best.hora)) + ':00 → ' + pctAfter;
-          el.riesgoSub.textContent = (msg.motivo || 'riesgo') + ' · ' + deltaTxt + ' · ' + shortTime(msg.ts);
+          el.riesgoSub.textContent = (msg.motivo || 'riesgo') + ejemploTag + ' · ' + deltaTxt + ' · ' + shortTime(msg.ts);
         } else {
           el.riesgoResumen.textContent = msg.motivo || 'Riesgo actualizado';
-          el.riesgoSub.textContent = shortTime(msg.ts);
+          el.riesgoSub.textContent = shortTime(msg.ts) + ejemploTag;
         }
       }
 

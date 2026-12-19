@@ -39,6 +39,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -59,6 +60,9 @@ class WebSocketRealTimeIntegrationTest {
     private static final AtomicReference<String> ULTIMO_SIMULAR_BODY = new AtomicReference<>();
     private static final AtomicReference<String> ULTIMO_OPTIMIZAR_BODY = new AtomicReference<>();
     private static final AtomicInteger TRACK_SEQ = new AtomicInteger(1000);
+    private static final AtomicBoolean MOCK_ES_EJEMPLO = new AtomicBoolean(false);
+    private static final AtomicReference<Double> MOCK_INDICE_BASE = new AtomicReference<>(2.0);
+    private static final AtomicReference<Double> MOCK_INDICE_OBSERVADO = new AtomicReference<>(9.5);
 
     private static HttpServer mockMotorServer;
     private static String mockMotorBaseUrl;
@@ -110,6 +114,9 @@ class WebSocketRealTimeIntegrationTest {
         SIMULAR_BODIES.clear();
         ULTIMO_SIMULAR_BODY.set(null);
         ULTIMO_OPTIMIZAR_BODY.set(null);
+        MOCK_ES_EJEMPLO.set(false);
+        MOCK_INDICE_BASE.set(2.0);
+        MOCK_INDICE_OBSERVADO.set(9.5);
     }
 
     @AfterEach
@@ -214,6 +221,8 @@ class WebSocketRealTimeIntegrationTest {
 
         for (JsonNode riesgo : List.of(riesgoWeb, riesgoMovil, riesgoConstructor)) {
             assertThat(riesgo.path("motivo").asString()).isEqualTo("observacion");
+            assertThat(riesgo.has("es_ejemplo")).isTrue();
+            assertThat(riesgo.path("es_ejemplo").asBoolean(true)).isFalse();
             assertThat(riesgo.path("antes").isArray()).isTrue();
             assertThat(riesgo.path("despues").isArray()).isTrue();
             assertThat(riesgo.path("antes").size()).isGreaterThan(0);
@@ -225,7 +234,7 @@ class WebSocketRealTimeIntegrationTest {
             assertThat(celdaDespues).isNotNull();
             assertThat(celdaDespues.path("indice").asDouble()).isGreaterThan(celdaAntes.path("indice").asDouble());
             assertThat(celdaDespues.path("prob").asDouble()).isGreaterThan(celdaAntes.path("prob").asDouble());
-            assertThat(celdaAntes.path("indice").asDouble()).isEqualTo(3.0);
+            assertThat(celdaAntes.path("indice").asDouble()).isEqualTo(2.0);
             assertThat(celdaDespues.path("indice").asDouble()).isEqualTo(9.5);
         }
 
@@ -446,6 +455,62 @@ class WebSocketRealTimeIntegrationTest {
         }
     }
 
+    @Test
+    void respuestaEjemplo_incluyeEsEjemploTrueYNoEmiteAlertaRiesgoAlto() throws Exception {
+        MOCK_ES_EJEMPLO.set(true);
+        MOCK_INDICE_BASE.set(2.0);
+        MOCK_INDICE_OBSERVADO.set(9.5);
+
+        assertThat(httpGet("/api/riesgo?fecha=2026-12-19").statusCode()).isEqualTo(200);
+        Thread.sleep(200);
+
+        TestWsClient web = connectWs("cliente=web&rol=supervisor");
+        waitForEstado(1, 1, 0, 2500);
+        web.clearQueues();
+
+        String ev = crearEventoSimple("Z-B", "2026-12-19T12:15:00.000-03:00", TRACK_SEQ.getAndIncrement(), List.of());
+        assertThat(httpPostJson("/api/eventos", ev).statusCode()).isEqualTo(201);
+
+        JsonNode riesgo = web.awaitByType("riesgo", Duration.ofSeconds(4));
+        assertThat(riesgo.has("es_ejemplo")).isTrue();
+        assertThat(riesgo.path("es_ejemplo").asBoolean(false)).isTrue();
+
+        List<JsonNode> extra = web.drainFor(Duration.ofMillis(350));
+        assertThat(extra)
+                .noneMatch(n -> "alerta".equals(n.path("tipo").asString())
+                        && "RIESGO_ALTO_PROXIMA_HORA".equals(n.path("codigo").asString()));
+        assertThat(web.allReceived())
+                .noneMatch(n -> "alerta".equals(n.path("tipo").asString())
+                        && "RIESGO_ALTO_PROXIMA_HORA".equals(n.path("codigo").asString()));
+    }
+
+    @Test
+    void umbralTres_emiteAlertaRiesgoAltoConIndiceModerado() throws Exception {
+        MOCK_ES_EJEMPLO.set(false);
+        MOCK_INDICE_BASE.set(2.0);
+        MOCK_INDICE_OBSERVADO.set(3.5);
+
+        assertThat(httpGet("/api/riesgo?fecha=2026-12-19").statusCode()).isEqualTo(200);
+        Thread.sleep(200);
+
+        TestWsClient web = connectWs("cliente=web&rol=supervisor");
+        waitForEstado(1, 1, 0, 2500);
+        web.clearQueues();
+
+        String ev = crearEventoSimple("Z-A", "2026-12-19T12:20:00.000-03:00", TRACK_SEQ.getAndIncrement(), List.of());
+        assertThat(httpPostJson("/api/eventos", ev).statusCode()).isEqualTo(201);
+
+        JsonNode riesgo = web.awaitByType("riesgo", Duration.ofSeconds(4));
+        assertThat(riesgo.path("es_ejemplo").asBoolean(true)).isFalse();
+        JsonNode alerta = web.awaitMatching(
+                n -> "alerta".equals(n.path("tipo").asString())
+                        && "RIESGO_ALTO_PROXIMA_HORA".equals(n.path("codigo").asString())
+                        && "Z-A".equals(n.path("zona").asString()),
+                Duration.ofSeconds(3)
+        );
+        assertThat(alerta.path("mensaje").asString()).contains("3.5");
+    }
+
     private TestWsClient connectWs(String query) throws Exception {
         URI uri = URI.create("ws://localhost:" + port + "/ws/obra?" + query);
         TestWsClient client = new TestWsClient(objectMapper);
@@ -625,8 +690,10 @@ class WebSocketRealTimeIntegrationTest {
         }
 
         ObjectNode respuesta = (ObjectNode) STATIC_MAPPER.readTree(SIMULAR_TEMPLATE_JSON);
-        respuesta.put("es_ejemplo", false);
+        respuesta.put("es_ejemplo", MOCK_ES_EJEMPLO.get());
 
+        double indiceBase = MOCK_INDICE_BASE.get();
+        double indiceObs = MOCK_INDICE_OBSERVADO.get();
         double maxProb = 0.0;
         ArrayNode celdas = (ArrayNode) respuesta.get("celdas");
         for (JsonNode celdaNode : celdas) {
@@ -636,10 +703,10 @@ class WebSocketRealTimeIntegrationTest {
             String key = zona + "#" + hora;
 
             double prob = 0.0002;
-            double indice = 3.0;
+            double indice = indiceBase;
             if (observadas.contains(key)) {
                 prob = 0.0012;
-                indice = 9.5;
+                indice = indiceObs;
             }
             if ("Z-D".equals(zona) && hora == 14 && Double.isFinite(tempHora14) && tempHora14 > 35.0) {
                 prob = 0.0014;

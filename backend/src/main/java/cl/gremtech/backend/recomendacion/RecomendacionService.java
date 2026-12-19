@@ -20,13 +20,17 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class RecomendacionService {
@@ -115,7 +119,11 @@ public class RecomendacionService {
 
         recomendacionRepository.save(entity);
 
-        List<InstruccionEntity> instruccionesGuardadas = crearInstruccionesDesdePlantilla(recId, template);
+        List<InstruccionEntity> instruccionesGuardadas = crearInstruccionesDesdeEscenario(
+                recId,
+                escenario,
+                planActivoStore.getPlan()
+        );
         return toRecomendacionMap(entity, instruccionesGuardadas);
     }
 
@@ -207,21 +215,22 @@ public class RecomendacionService {
         return toRecomendacionMap(entity, instrucciones);
     }
 
-    private List<InstruccionEntity> crearInstruccionesDesdePlantilla(String recId, Map<String, Object> template) {
-        List<InstruccionEntity> guardadas = new ArrayList<>();
-        Object instruccionesObj = template.get("instrucciones");
-        if (!(instruccionesObj instanceof List<?> lista)) {
-            return guardadas;
+    private List<InstruccionEntity> crearInstruccionesDesdeEscenario(
+            String recId,
+            Map<String, Object> escenario,
+            Map<String, Object> plan
+    ) {
+        List<Map<String, Object>> derivadas = derivarInstruccionesDeEscenario(escenario, plan);
+        if (derivadas.isEmpty()) {
+            return List.of();
         }
 
+        List<InstruccionEntity> guardadas = new ArrayList<>();
         int nextInstNum = siguienteNumero("I-", instruccionRepository.findAll().stream()
                 .map(InstruccionEntity::getId)
                 .toList());
 
-        for (Object item : lista) {
-            if (!(item instanceof Map<?, ?> map)) {
-                continue;
-            }
+        for (Map<String, Object> map : derivadas) {
             InstruccionEntity inst = new InstruccionEntity();
             inst.setId(String.format("I-%04d", nextInstNum++));
             inst.setRecomendacionId(recId);
@@ -238,6 +247,281 @@ public class RecomendacionService {
             guardadas.add(instruccionRepository.save(inst));
         }
         return guardadas;
+    }
+
+    List<Map<String, Object>> derivarInstruccionesDeEscenario(
+            Map<String, Object> escenario,
+            Map<String, Object> plan
+    ) {
+        if (escenario == null || escenario.isEmpty()) {
+            return List.of();
+        }
+        Object cambiosObj = escenario.get("cambios");
+        if (!(cambiosObj instanceof List<?> cambios) || cambios.isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, Map<?, ?>> tareasPorId = indexarPorId(plan, "tareas");
+        Map<String, Map<?, ?>> cuadrillasPorId = indexarPorId(plan, "cuadrillas");
+        String escenarioId = asString(escenario.get("id"));
+        String etiquetaEscenario = (escenarioId != null && !escenarioId.isBlank()) ? escenarioId : "propuesto";
+
+        List<Map<String, Object>> resultado = new ArrayList<>();
+        Set<String> clavesVistas = new LinkedHashSet<>();
+
+        for (Object item : cambios) {
+            if (!(item instanceof Map<?, ?> cambio)) {
+                continue;
+            }
+            String tipo = asString(cambio.get("tipo"));
+            Map<String, Object> inst = null;
+            if ("mover_hora".equals(tipo)) {
+                inst = construirInstruccionMoverHora(cambio, tareasPorId, cuadrillasPorId, etiquetaEscenario);
+            } else if ("cambiar_zona".equals(tipo)) {
+                inst = construirInstruccionCambiarZona(cambio, cuadrillasPorId, plan, etiquetaEscenario);
+            } else {
+                log.debug("Tipo de cambio no soportado para derivar instruccion: {}", tipo);
+            }
+
+            if (inst == null) {
+                continue;
+            }
+            String dedupKey = inst.get("zona") + "|" + inst.get("desde") + "|" + inst.get("hasta")
+                    + "|" + inst.get("roles_permitidos");
+            if (clavesVistas.add(dedupKey)) {
+                resultado.add(inst);
+            }
+        }
+        return resultado;
+    }
+
+    private Map<String, Object> construirInstruccionMoverHora(
+            Map<?, ?> cambio,
+            Map<String, Map<?, ?>> tareasPorId,
+            Map<String, Map<?, ?>> cuadrillasPorId,
+            String escenarioId
+    ) {
+        String tareaId = asString(cambio.get("tarea"));
+        String de = asString(cambio.get("de"));
+        String a = asString(cambio.get("a"));
+        if (tareaId == null || tareaId.isBlank() || a == null || a.isBlank()) {
+            return null;
+        }
+        Map<?, ?> tarea = tareasPorId.get(tareaId);
+        if (tarea == null) {
+            log.warn("Tarea '{}' de escenario '{}' no existe en el plan activo; se omite instruccion", tareaId, escenarioId);
+            return null;
+        }
+
+        String zona = asString(tarea.get("zona"));
+        if (zona == null || zona.isBlank()) {
+            return null;
+        }
+        String nombreTarea = asString(tarea.get("nombre"));
+        if (nombreTarea == null || nombreTarea.isBlank()) {
+            nombreTarea = tareaId;
+        }
+        double durHoras = toDouble(tarea.get("dur_probable_h"), 1.0);
+        String desde = a.trim();
+        String hasta = sumarHoras(desde, durHoras);
+
+        String maquina = asString(tarea.get("maquina"));
+        boolean tieneMaquina = maquina != null && !maquina.isBlank();
+        String cuadrillaId = asString(tarea.get("cuadrilla"));
+        Map<?, ?> cuadrilla = cuadrillaId != null ? cuadrillasPorId.get(cuadrillaId) : null;
+        List<String> rolesPermitidos = resolverRolesPermitidosTarea(tieneMaquina, cuadrilla);
+
+        String deTexto = (de != null && !de.isBlank()) ? " de " + de.trim() + " a " + desde : " a las " + desde;
+        String motivo = nombreTarea + " reprogramada" + deTexto + " (escenario " + escenarioId + ")";
+        String mensajeVoz = etiquetaZonaVoz(zona) + " restringida de " + desde + " a " + hasta
+                + " por " + nombreTarea.toLowerCase(Locale.ROOT) + ".";
+
+        Map<String, Object> inst = new LinkedHashMap<>();
+        inst.put("accion", "restringir_zona");
+        inst.put("zona", zona);
+        inst.put("desde", desde);
+        inst.put("hasta", hasta);
+        inst.put("roles_permitidos", rolesPermitidos);
+        inst.put("motivo", motivo);
+        inst.put("origen", "agente_general");
+        inst.put("destinatarios", List.of("portador", "supervisor"));
+        inst.put("mensaje_voz", mensajeVoz);
+        return inst;
+    }
+
+    private Map<String, Object> construirInstruccionCambiarZona(
+            Map<?, ?> cambio,
+            Map<String, Map<?, ?>> cuadrillasPorId,
+            Map<String, Object> plan,
+            String escenarioId
+    ) {
+        String cuadrillaId = asString(cambio.get("cuadrilla"));
+        String zonaOrigen = asString(cambio.get("de"));
+        String zonaDestino = asString(cambio.get("a"));
+        if (zonaOrigen == null || zonaOrigen.isBlank()) {
+            return null;
+        }
+        Map<?, ?> cuadrilla = cuadrillaId != null ? cuadrillasPorId.get(cuadrillaId) : null;
+        String nombreCuadrilla = cuadrilla != null && asString(cuadrilla.get("nombre")) != null
+                ? asString(cuadrilla.get("nombre"))
+                : (cuadrillaId != null ? cuadrillaId : "cuadrilla");
+
+        String[] ventana = resolverVentanaCuadrilla(cuadrillaId, plan);
+        String desde = ventana[0];
+        String hasta = ventana[1];
+        String destinoTexto = (zonaDestino != null && !zonaDestino.isBlank()) ? " hacia " + zonaDestino : "";
+        String destinoVoz = (zonaDestino != null && !zonaDestino.isBlank()) ? " hacia " + etiquetaZonaVoz(zonaDestino) : "";
+
+        Map<String, Object> inst = new LinkedHashMap<>();
+        inst.put("accion", "restringir_zona");
+        inst.put("zona", zonaOrigen);
+        inst.put("desde", desde);
+        inst.put("hasta", hasta);
+        inst.put("roles_permitidos", List.of("prevencionista", "supervisor"));
+        inst.put("motivo", "Reubicacion de " + nombreCuadrilla + " desde " + zonaOrigen + destinoTexto
+                + " (escenario " + escenarioId + ")");
+        inst.put("origen", "agente_general");
+        inst.put("destinatarios", List.of("portador", "supervisor"));
+        inst.put("mensaje_voz", etiquetaZonaVoz(zonaOrigen) + " restringida de " + desde + " a " + hasta
+                + " por reubicacion de " + nombreCuadrilla.toLowerCase(Locale.ROOT) + destinoVoz + ".");
+        return inst;
+    }
+
+    private List<String> resolverRolesPermitidosTarea(boolean tieneMaquina, Map<?, ?> cuadrilla) {
+        Set<String> roles = new LinkedHashSet<>();
+        if (tieneMaquina) {
+            roles.add("operador_maquinaria");
+        } else if (cuadrilla != null) {
+            String especialidad = asString(cuadrilla.get("especialidad"));
+            String rolEspecialidad = mapearEspecialidadARol(especialidad);
+            if (rolEspecialidad != null) {
+                roles.add(rolEspecialidad);
+            }
+        }
+        roles.add("prevencionista");
+        roles.add("supervisor");
+        return new ArrayList<>(roles);
+    }
+
+    private String mapearEspecialidadARol(String especialidad) {
+        if (especialidad == null || especialidad.isBlank()) {
+            return "constructor";
+        }
+        return switch (especialidad.trim().toLowerCase(Locale.ROOT)) {
+            case "izaje", "maquinaria", "grua" -> "operador_maquinaria";
+            case "enfierradura", "soldadura" -> "soldador";
+            default -> "constructor";
+        };
+    }
+
+    private String[] resolverVentanaCuadrilla(String cuadrillaId, Map<String, Object> plan) {
+        String defaultInicio = "08:00";
+        String defaultFin = "18:00";
+        if (plan != null && plan.get("obra") instanceof Map<?, ?> obra
+                && obra.get("jornada") instanceof Map<?, ?> jornada) {
+            String jIni = asString(jornada.get("inicio"));
+            String jFin = asString(jornada.get("fin"));
+            if (jIni != null && !jIni.isBlank()) {
+                defaultInicio = jIni;
+            }
+            if (jFin != null && !jFin.isBlank()) {
+                defaultFin = jFin;
+            }
+        }
+        if (cuadrillaId == null || plan == null || !(plan.get("tareas") instanceof List<?> tareas)) {
+            return new String[]{defaultInicio, defaultFin};
+        }
+        LocalTime minInicio = null;
+        LocalTime maxFin = null;
+        for (Object item : tareas) {
+            if (!(item instanceof Map<?, ?> t) || !cuadrillaId.equals(asString(t.get("cuadrilla")))) {
+                continue;
+            }
+            LocalTime ini = parseHora(asString(t.get("inicio_plan")));
+            if (ini == null) {
+                continue;
+            }
+            double dur = toDouble(t.get("dur_probable_h"), 1.0);
+            LocalTime fin = sumarHorasLocalTime(ini, dur);
+            if (minInicio == null || ini.isBefore(minInicio)) {
+                minInicio = ini;
+            }
+            if (maxFin == null || fin.isAfter(maxFin)) {
+                maxFin = fin;
+            }
+        }
+        if (minInicio == null || maxFin == null) {
+            return new String[]{defaultInicio, defaultFin};
+        }
+        return new String[]{formatearHora(minInicio), formatearHora(maxFin)};
+    }
+
+    private Map<String, Map<?, ?>> indexarPorId(Map<String, Object> plan, String seccion) {
+        Map<String, Map<?, ?>> mapa = new LinkedHashMap<>();
+        if (plan == null || !(plan.get(seccion) instanceof List<?> lista)) {
+            return mapa;
+        }
+        for (Object item : lista) {
+            if (item instanceof Map<?, ?> m) {
+                String id = asString(m.get("id"));
+                if (id != null && !id.isBlank()) {
+                    mapa.put(id, m);
+                }
+            }
+        }
+        return mapa;
+    }
+
+    private String etiquetaZonaVoz(String zonaId) {
+        if (zonaId != null && zonaId.startsWith("Z-") && zonaId.length() > 2) {
+            return "Zona " + zonaId.substring(2);
+        }
+        return "Zona " + zonaId;
+    }
+
+    private String sumarHoras(String horaInicio, double durHoras) {
+        LocalTime inicio = parseHora(horaInicio);
+        if (inicio == null) {
+            return horaInicio;
+        }
+        return formatearHora(sumarHorasLocalTime(inicio, durHoras));
+    }
+
+    private LocalTime sumarHorasLocalTime(LocalTime inicio, double durHoras) {
+        int minutosInicio = inicio.getHour() * 60 + inicio.getMinute();
+        int deltaMinutos = (int) Math.max(0L, Math.round(durHoras * 60.0));
+        int totalMinutos = Math.min(23 * 60 + 59, minutosInicio + deltaMinutos);
+        return LocalTime.of(totalMinutos / 60, totalMinutos % 60);
+    }
+
+    private LocalTime parseHora(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalTime.parse(valor.trim());
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
+    }
+
+    private String formatearHora(LocalTime hora) {
+        return String.format("%02d:%02d", hora.getHour(), hora.getMinute());
+    }
+
+    private double toDouble(Object raw, double defaultValue) {
+        if (raw instanceof Number n && Double.isFinite(n.doubleValue()) && n.doubleValue() > 0) {
+            return n.doubleValue();
+        }
+        if (raw instanceof String s && !s.isBlank()) {
+            try {
+                double parsed = Double.parseDouble(s.trim());
+                return (Double.isFinite(parsed) && parsed > 0) ? parsed : defaultValue;
+            } catch (NumberFormatException ignored) {
+                return defaultValue;
+            }
+        }
+        return defaultValue;
     }
 
     private List<InstruccionEntity> buscarInstruccionesPorRecomendacion(String recomendacionId) {
