@@ -2,6 +2,7 @@
 
 Uso:
     $env:VISION_MODELO = "C:\\ruta\\a\\yolov8s-worldv2.pt"
+    $env:VISION_MODELO_SEG = "C:\\ruta\\a\\yolo11n-seg.pt"
     python vision/main.py --fuente 0 --mostrar
     python vision/main.py --fuente obra.mp4 --modelo C:\\ruta\\modelo.pt --salida eventos.jsonl
 """
@@ -23,6 +24,8 @@ from captura import Captura
 from consentimientos import Consentimientos
 from detector import Detector
 
+COLOR_QR = (0, 255, 255)  # amarillo
+
 COLORES = {"person": (0, 200, 0), "hard hat": (0, 220, 255), "safety vest": (0, 140, 255)}
 COLOR_PELIGRO = (0, 0, 255)
 
@@ -34,9 +37,17 @@ def argumentos(argv=None):
     p.add_argument("--imgsz", type=int, default=640)
     p.add_argument("--mostrar", action="store_true", help="Ventana con recuadros (q o Esc para salir)")
     p.add_argument("--salida", help="Archivo .jsonl para los eventos; si no se indica, se imprimen")
+    p.add_argument("--censura", choices=["silueta", "caja"], default="silueta",
+                   help="silueta: pixela solo la persona (modelo de segmentación); caja: el recuadro completo")
+    p.add_argument("--modelo-seg", default=os.environ.get("VISION_MODELO_SEG"),
+                   help="Pesos .pt de YOLO de segmentación (o VISION_MODELO_SEG); solo con --censura silueta")
+    p.add_argument("--imgsz-seg", type=int, default=480)
     args = p.parse_args(argv)
     if not args.modelo:
         p.error("falta el modelo: usa --modelo C:\\ruta\\yolov8s-worldv2.pt o define la variable VISION_MODELO")
+    if args.censura == "silueta" and not args.modelo_seg:
+        p.error("falta el modelo de segmentación: usa --modelo-seg C:\\ruta\\yolo11n-seg.pt, "
+                "define VISION_MODELO_SEG o usa --censura caja")
     return args
 
 
@@ -48,8 +59,10 @@ def log(msg: str) -> None:
 class Proceso:
     """Un cuadro entra sin censura y sale censurado; el original no sale de `procesar`."""
 
-    def __init__(self, detector: Detector, consentimientos: Consentimientos, censor: censura.Censor):
+    def __init__(self, detector: Detector, consentimientos: Consentimientos, censor: censura.Censor, segmentador=None):
         self.detector = detector
+        self.segmentador = segmentador  # None: censura por recuadro
+        self._aviso_seg = False
         self.consentimientos = consentimientos
         self.censor = censor
         self.lector = qr.LectorQR()
@@ -60,15 +73,38 @@ class Proceso:
         detecciones = self.detector.detectar(cuadro)
         personas_det = [d for d in detecciones if d.clase == "person"]
         # El QR del casco se lee antes de pixelar: queda dentro del recuadro de la persona.
-        self.estado.aplicar_qr(self.lector.leer(cuadro), personas_det, evento.ahora().hour, qr.clasificar, t)
+        lecturas = self.lector.leer(cuadro)
+        self.estado.aplicar_qr(lecturas, personas_det, evento.ahora().hour, qr.clasificar, t)
+        mascaras = self._mascaras(cuadro) if personas_det else []
         decision = self.censor.decidir(
-            detecciones, self.estado.trabajador_por_track, self.estado.qr_visto, self.consentimientos.vigentes(), t
+            detecciones, self.estado.trabajador_por_track, self.estado.qr_visto, self.consentimientos.vigentes(), t,
+            mascaras=mascaras,
         )
         # Sobre el mismo arreglo: desde aquí no queda una versión sin censura en memoria
         # (ultralytics y la captura apuntan a este mismo arreglo, no a una copia).
-        censura.pixelar(cuadro, decision.cajas)
+        censura.aplicar(cuadro, decision)
         personas, peligros = reglas.evaluar_personas(detecciones, self.estado, decision.liberados)
-        return cuadro, detecciones, personas, peligros, decision
+        return cuadro, detecciones, personas, peligros, decision, lecturas
+
+    def _mascaras(self, cuadro):
+        """Máscaras de personas, o None (censura por recuadro) si no hay segmentador o falla."""
+        if self.segmentador is None:
+            return None
+        try:
+            return self.segmentador.mascaras(cuadro)
+        except Exception as e:
+            if not self._aviso_seg:
+                self._aviso_seg = True
+                log(f"la segmentación falló ({type(e).__name__}: {e}); censuro por recuadro mientras falle")
+            return None
+
+
+def dibujar_qr(cuadro, lecturas):
+    """Depuración: los QR leídos en este cuadro, en amarillo y con su texto."""
+    for lectura in lecturas:
+        x1, y1, x2, y2 = map(int, lectura.caja)
+        cv2.rectangle(cuadro, (x1, y1), (x2, y2), COLOR_QR, 2)
+        cv2.putText(cuadro, lectura.texto, (x1, y2 + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.5, COLOR_QR, 1, cv2.LINE_AA)
 
 
 def dibujar(cuadro, detecciones, personas, decision, zona, fps):
@@ -106,11 +142,19 @@ def main(argv=None) -> int:
     log(f"modelo {args.modelo} en {detector.device}, imgsz {args.imgsz}")
     captura = Captura(args.fuente)
     log(f"fuente {args.fuente} ({captura.tipo}) a {captura.ancho}x{captura.alto}, {captura.fps_fuente:.0f} fps")
+    segmentador = None
+    if args.censura == "silueta":
+        from segmentacion import Segmentador  # con --censura caja no se carga
+
+        segmentador = Segmentador(args.modelo_seg, imgsz=args.imgsz_seg)
+        log(f"censura por silueta con {args.modelo_seg} en {segmentador.device}, imgsz {args.imgsz_seg}")
+    else:
+        log("censura por recuadro")
     consentimientos = Consentimientos().iniciar()
     censor = censura.Censor()
     log(f"consentimientos desde {consentimientos.url} cada {consentimientos.intervalo_s:.0f} s; margen de censura {censor.margen:.0%}")
 
-    proceso = Proceso(detector, consentimientos, censor)
+    proceso = Proceso(detector, consentimientos, censor, segmentador)
     emisor = evento.Emisor(args.salida)
 
     fps = 0.0
@@ -121,7 +165,7 @@ def main(argv=None) -> int:
             cuadro = captura.leer()
             if cuadro is None:
                 break
-            cuadro, detecciones, personas, peligros, decision = proceso.procesar(cuadro)
+            cuadro, detecciones, personas, peligros, decision, lecturas = proceso.procesar(cuadro)
 
             t = time.perf_counter()
             instantaneo = 1.0 / max(t - t_prev, 1e-6)
@@ -134,6 +178,7 @@ def main(argv=None) -> int:
 
             if args.mostrar:
                 dibujar(cuadro, detecciones, personas, decision, proceso.estado.zona, fps)
+                dibujar_qr(cuadro, lecturas)
                 cv2.imshow("Gremtech vision", cuadro)
                 if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
                     break
