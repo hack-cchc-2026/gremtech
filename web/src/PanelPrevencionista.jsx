@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { AlertTriangle, ArrowUpRight, ClipboardList, FileText, Map, ShieldCheck, Users } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, ClipboardList, Download, FileText, Map, ShieldCheck, Users } from 'lucide-react';
 import { AlertReview, alertLevel } from './AlertReview';
+import { VerSimulacion } from './SimulacionEscena';
+import { ESTADOS, descargarCsv, escenasCsv, nombrePeligros, rankingPorZona, useEscenas } from './escenas';
 
 export function consentState(worker) {
   if (worker.consentimiento) return 'Vigente';
@@ -17,7 +19,30 @@ const riskLabel = n => n >= 3 ? 'Alto' : n >= 1.5 ? 'Medio' : 'Bajo';
 const riskClass = n => n >= 3 ? 'high' : n >= 1.5 ? 'medium' : 'low';
 const number = n => Number(n).toLocaleString('es-CL', { maximumFractionDigits: 2 });
 
-function DailyReport({ obra, fecha, zones, cells, alerts, reviews }) {
+function PeligrosDelDia({ escenas, error, fecha, connected, onVer }) {
+  const ranking = rankingPorZona(escenas);
+  const hora = e => String(e.hora).padStart(2, '0') + ':00';
+  return <article className="panelcard peligrosdia">
+    <div className="panelcardhead"><h2><AlertTriangle size={19}/> Peligros del día</h2>
+      <button type="button" disabled={!escenas.length} onClick={() => descargarCsv('peligros-' + (fecha || 'del-dia') + '.csv', escenasCsv(escenas))}>
+        <Download size={15} aria-hidden="true"/> Descargar resumen (CSV)</button></div>
+    {error && <p className="panelerror" role="alert">No se pudieron cargar las escenas. {error}</p>}
+    {!escenas.length && !error && <p className="panelhint">{connected ? 'No hay escenas registradas. Se guardan 24 h.' : 'Esperando conexión con el backend.'}</p>}
+    {escenas.length > 0 && <>
+      <p className="panelhint">Escenas por zona, de más a menos recurrentes (conteo de lo registrado; las escenas se guardan 24 h).</p>
+      <ul className="rankingzonas">{ranking.map(z => <li key={z.zona}><strong>{z.total}</strong>{z.zona} · {z.abiertas} abiertas
+        {z.silla ? ' · ' + z.silla + ' silla' : ''}{z.escalera ? ' · ' + z.escalera + ' escalera' : ''}</li>)}</ul>
+      <table><thead><tr><th>Hora</th><th>Zona</th><th>Peligro</th><th>Estado</th><th><span className="sr-only">Abrir</span></th></tr></thead>
+        <tbody>{escenas.map(e => <tr key={e.id}>
+          <td>{hora(e)}</td><td>{e.zona}</td><td>{nombrePeligros(e)}{e.es_ejemplo && <span className="escenaetiqueta ejemplo">ejemplo</span>}</td>
+          <td>{ESTADOS[e.estado] || e.estado}</td>
+          <td><button type="button" onClick={() => onVer(e.id)} aria-label={'Ver simulación de ' + e.id}>Ver simulación</button></td>
+        </tr>)}</tbody></table>
+    </>}
+  </article>;
+}
+
+function DailyReport({ obra, fecha, zones, cells, alerts, reviews, escenas = [] }) {
   const dailyAlerts = fecha ? alerts.filter(a => a.ts?.slice(0, 10) === fecha) : [];
   return <section className="dailyprint" aria-label="Resumen diario imprimible">
     <h1>Reporte diario de riesgo</h1><p>{obra} · {fecha || 'Fecha del plan no disponible'}</p>
@@ -29,6 +54,9 @@ function DailyReport({ obra, fecha, zones, cells, alerts, reviews }) {
     <h2>Alertas recibidas en la fecha del plan</h2>
     {!fecha ? <p>Sin fecha para filtrar alertas.</p> : !dailyAlerts.length ? <p>Sin alertas recibidas para esta fecha.</p> :
       <ul>{dailyAlerts.map(a => <li key={a.id}>{a.zona} · {reviews ? alertLevel(a, reviews) : a.severidad} · {a.mensaje}</li>)}</ul>}
+    <h2>Peligros del día (escenas)</h2>
+    {!escenas.length ? <p>Sin escenas registradas.</p> : <ul>{rankingPorZona(escenas).map(z =>
+      <li key={z.zona}>{z.zona} · {z.total} escenas ({z.abiertas} abiertas)</li>)}</ul>}
     <p>Resumen de los datos disponibles en la aplicación.</p>
   </section>;
 }
@@ -36,6 +64,8 @@ function DailyReport({ obra, fecha, zones, cells, alerts, reviews }) {
 export default function PanelPrevencionista({ cells, alerts, go, openRisk, recommendation, obra, zoneList = [], connected = false,
   workers = [], backendStatus = '', backendError = '', fecha, reviews }) {
   const [hour, setHour] = useState(11);
+  const [verEscena, setVerEscena] = useState(null);
+  const peligros = useEscenas(connected, fecha, alerts);
   const zones = zoneList.map(z => ({ ...z, cell: cells.find(c => c.zona === z.id && c.hora === hour) }));
   const measured = zones.filter(z => z.cell);
   const critical = measured.filter(z => z.cell.indice >= 3).length;
@@ -93,6 +123,7 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
         {alerts.length === 0 && <p className="panelhint">{loading ? 'Cargando alertas…' : connected ? 'No hay alertas registradas.' : 'Esperando conexión con el backend.'}</p>}
         {alerts.slice(0, 3).map(a => <AlertReview key={a.id} alert={a} reviews={reviews}/>) }
       </article>
+      <PeligrosDelDia escenas={peligros.escenas} error={peligros.error} fecha={fecha} connected={connected} onVer={setVerEscena}/>
       <article className="panelcard actionboard">
         <div className="panelcardhead"><h2><ShieldCheck size={19}/> Recomendación</h2></div>
         <p>{recommendation?.resumen || 'No hay recomendaciones disponibles.'}</p>
@@ -104,6 +135,12 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
         <button className="panelaction" onClick={() => go('workers')}>Abrir registros <ArrowUpRight size={15}/></button>
       </article>
     </div>
-    <DailyReport obra={obra} fecha={fecha} zones={zones} cells={cells} alerts={alerts} reviews={reviews}/>
+    <DailyReport obra={obra} fecha={fecha} zones={zones} cells={cells} alerts={alerts} reviews={reviews} escenas={peligros.escenas}/>
+    {verEscena && <VerSimulacion escenaId={verEscena} onClose={() => { setVerEscena(null); peligros.reload(); }}
+      onEstado={(estado) => {
+        peligros.reload();
+        const alerta = alerts.find(a => a.escena_id === verEscena);
+        if (estado === 'falso_positivo' && alerta && reviews) reviews.save(alerta.id, 'descartada');
+      }}/>}
   </section>;
 }

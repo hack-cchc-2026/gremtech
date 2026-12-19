@@ -361,7 +361,7 @@ class EscenaControllerTest {
         // (2,5 - 1,0) / 2,5, sobre el índice de la celda
         assertThat(r.path("reduccion_pct").asDouble()).isEqualTo(60.0);
         assertThat(r.path("sin_efecto").isNull()).isTrue();
-        assertThat(r.path("lectura").asString()).contains("baja 60.0 %");
+        assertThat(r.path("lectura").asString()).contains("baja 60,0 %");
         assertThat(r.path("n_sim").asInt()).isEqualTo(5000);
 
         ArrayNode factores = (ArrayNode) r.path("factores_criterio");

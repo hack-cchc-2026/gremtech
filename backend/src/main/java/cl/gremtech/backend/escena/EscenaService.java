@@ -305,8 +305,8 @@ public class EscenaService {
     private String lectura(String sinEfecto, double reduccion, List<String> codigos, List<Map<String, Object>> factores) {
         String que = String.join(" y ", codigos);
         if (sinEfecto == null) {
-            return "Sin " + que + ", el riesgo relativo de la celda baja " + reduccion
-                    + " % según el motor.";
+            return "Sin " + que + ", el riesgo relativo de la celda baja "
+                    + String.format(java.util.Locale.forLanguageTag("es-CL"), "%.1f", reduccion) + " % según el motor.";
         }
         String factor = factores.stream().map(f -> String.valueOf(f.get("factor"))).distinct()
                 .reduce((a, b) -> a + " y " + b).orElse("");

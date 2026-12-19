@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './backend';
 import { ChevronDown } from 'lucide-react';
+import { VerSimulacion } from './SimulacionEscena';
+import { patchEscena } from './escenas';
 
 function readReviews(key) {
   try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; }
@@ -39,6 +41,7 @@ export function AlertReview({ alert, reviews }) {
   const [discarding, setDiscarding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [viendo, setViendo] = useState(false);
   const level = alertLevel(alert, reviews);
   const manual = Boolean(reviews.values[alert.id]);
   function assess(value) {
@@ -49,7 +52,13 @@ export function AlertReview({ alert, reviews }) {
     if (!reason.trim() || busy) return;
     setBusy(true); setError('');
     try {
-      await api('/alertas/' + encodeURIComponent(alert.id) + '/falso-positivo', {
+      let hecho = false;
+      if (alert.escena_id) {
+        // En una alerta de escena el falso positivo se marca en la escena, que marca también la alerta.
+        try { await patchEscena(alert.escena_id, 'falso_positivo', reason.trim()); hecho = true; }
+        catch (e) { if (!String(e.message).includes('404')) throw e; /* la escena ya se borró (24 h): se marca solo la alerta */ }
+      }
+      if (!hecho) await api('/alertas/' + encodeURIComponent(alert.id) + '/falso-positivo', {
         method: 'POST', body: JSON.stringify({ motivo: reason.trim() })
       });
       reviews.save(alert.id, 'descartada'); setDiscarding(false);
@@ -61,6 +70,9 @@ export function AlertReview({ alert, reviews }) {
     <div className="reviewalerthead"><div><strong>{alert.mensaje}</strong>
       <small>{alert.zona} · {manual && level !== 'descartada' ? 'Criterio local · Sistema: ' + (alert.severidad || 'sin dato') : 'Alerta ' + alert.id}</small></div>
       <span className="reviewlevel" title={manual ? 'Evaluación del prevencionista' : 'Severidad del sistema'}>{labels[level]}</span></div>
+    {alert.escena_id && <button type="button" className="verSimulacion" onClick={() => setViendo(true)}>Ver simulación</button>}
+    {viendo && <VerSimulacion escenaId={alert.escena_id} onClose={() => setViendo(false)}
+      onEstado={estado => { if (estado === 'falso_positivo') reviews.save(alert.id, 'descartada'); }}/>}
     {level === 'descartada' ? <p className="reviewnote">Alerta descartada como falso positivo.{alert.motivo_falso_positivo ? ' ' + alert.motivo_falso_positivo : ''}</p> :
       <details className="reviewdetails"><summary>Evaluar alerta <ChevronDown size={15} aria-hidden="true"/></summary>
         <p className="reviewnote">Selecciona el riesgo según tu criterio. Alto y bajo se guardan en este navegador.</p>
