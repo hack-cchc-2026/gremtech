@@ -1,0 +1,54 @@
+.shell{display:block;min-height:100vh;padding-left:66px;background:#fff1d0}
+.brandrail{position:fixed;inset:0 auto 0 0;width:66px;padding:15px 8px;background:#023047;z-index:20;overflow:visible;display:block;border-right:1px solid #126782}
+.railbrand{display:flex;align-items:center;width:50px;height:50px;overflow:hidden;border:0;border-radius:10px;background:#fff1d0;color:#023047;padding:5px;gap:9px;transition:width .3s ease,box-shadow .3s ease;white-space:nowrap}
+.railbrand img{width:40px;height:40px;flex:none}
+.railbrand span{font-size:23px;font-weight:750;letter-spacing:-1px;opacity:0;transform:translateX(-8px);transition:opacity .2s,transform .3s}
+.railbrand:hover,.railbrand:focus-visible{width:168px;box-shadow:0 5px 18px #02304744}
+.railbrand:hover span,.railbrand:focus-visible span{opacity:1;transform:translateX(0)}
+.topbar{position:sticky;top:0;z-index:10;height:auto;min-height:66px;padding:0 24px;background:#fffdf7;border-bottom:1px solid #d2e1e4;gap:16px}
+.topbar nav{display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:thin}
+.topbar nav button{white-space:nowrap;padding:12px 11px;color:#315466;font-weight:600;border-radius:6px;box-shadow:none}
+.topbar nav button:hover{background:#e5f2f5}
+.topbar nav button.current{background:#dceef3;color:#086788}
+.topstatus{white-space:nowrap;font-size:12px;color:#426577;font-weight:600}
+.topstatus i,.herokicker span{display:inline-block;width:8px;height:8px;border-radius:50%;background:#07a0c3;margin-right:5px}
+.hero{position:relative;isolation:isolate;overflow:hidden;min-height: min(720px, calc(100svh - 66px));display:flex;align-items:center;background:#023047;color:#fff}
+.heroimage,.heroshade{position:absolute;inset:0;z-index:-1}
+.heroimage{background:url('/obra-portada.png') center center / cover no-repeat;animation:obrazoom 24s ease-in-out infinite alternate;transform-origin:65% 50%}
+.heroshade{background:linear-gradient(90deg,rgba(2,48,71,.93) 0%,rgba(2,48,71,.76) 32%,rgba(2,48,71,.25) 65%,rgba(2,48,71,.06) 100%)}
+@keyframes obrazoom{from{transform:scale(1)}to{transform:scale(1.09)}}
+.herocopy{padding:64px clamp(26px,6vw,100px);max-width:760px;animation:enter .65s ease both}
+@keyframes enter{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+.herokicker{font-size:12px;font-weight:700;letter-spacing:2px;color:#a9e5f3;margin-bottom:22px}
+.herokicker span{background:#f0c808;vertical-align:middle}
+.herocopy h1{font-size:clamp(42px,6vw,90px);line-height:1.03;letter-spacing:-.055em;font-weight:700;color:#fff}
+.herocopy p{font-size:clamp(16px,1.5vw,21px);line-height:1.55;color:#e1eef2;max-width:490px;margin:22px 0 28px}
+.heroactions{display:flex;gap:12px;flex-wrap:wrap}
+.heroactions button{display:flex;align-items:center;gap:9px;padding:13px 18px;border-radius:7px;font-weight:650}
+.heroprimary{background:#f0c808;color:#023047;border:1px solid #f0c808}
+.herosecondary{background:#02304755;color:white;border:1px solid #ffffff88}
+.heroactions button:hover{filter:brightness(1.1)}
+.herocaption{position:absolute;bottom:20px;right:25px;font-size:10px;letter-spacing:1.6px;color:#e0edf1;font-weight:600}
+.herocaption span{color:#f0c808}
+.homebelow,.content{background:#f5f8f8;color:#023047}
+.homebelow{padding:32px clamp(20px,4vw,64px)}
+.homebelow h2{font-size:27px;margin:5px 0 18px}
+.quickgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.quickcard{display:flex;align-items:center;gap:10px;text-align:left;background:white;color:#086788;border:1px solid #cddfe4;border-radius:10px;padding:18px 14px;min-height:68px}
+.quickcard strong{color:#023047;font-size:14px;flex:1}
+.quickcard:hover{border-color:#07a0c3;background:#edf8fa}
+.content{min-height:calc(100vh - 66px);width:100%;max-width:none}
+@media(max-width:1100px){.topstatus{display:none}.topbar{padding:0 10px}}
+@media(max-width:650px){
+  .shell{padding-left:0;padding-top:54px}
+  .brandrail{height:54px;width:100%;padding:5px 10px;bottom:auto}
+  .railbrand,.railbrand:hover,.railbrand:focus-visible{width:155px;height:44px;background:transparent;color:#fff;box-shadow:none}
+  .railbrand span{opacity:1;transform:none}
+  .railbrand img{width:35px;height:35px}
+  .topbar{top:54px;min-height:48px}
+  .hero{min-height:65svh}
+  .heroshade{background:linear-gradient(90deg,#023047df,#02304777)}
+  .herocopy{padding:42px 22px}
+  .herocaption{display:none}
+}
+@media(prefers-reduced-motion:reduce){.heroimage,.herocopy{animation:none}.railbrand,.railbrand span{transition:none}}
