@@ -21,6 +21,12 @@ public class ClaudeProperties {
     /** Tiempo máximo por llamada, en segundos. */
     private int timeoutSegundos = 120;
 
+    /** Presupuesto total del proyecto para Claude, en USD (criterio del equipo: USD 5). */
+    private double presupuestoUsd = 5.0;
+
+    /** Saldo que se reserva: si lo que queda baja de esto, el backend responde solo con plantilla. */
+    private double reservaUsd = 1.0;
+
     public String getApiKey() {
         return apiKey;
     }
@@ -51,5 +57,21 @@ public class ClaudeProperties {
 
     public void setTimeoutSegundos(int timeoutSegundos) {
         this.timeoutSegundos = timeoutSegundos;
+    }
+
+    public double getPresupuestoUsd() {
+        return presupuestoUsd;
+    }
+
+    public void setPresupuestoUsd(double presupuestoUsd) {
+        this.presupuestoUsd = presupuestoUsd;
+    }
+
+    public double getReservaUsd() {
+        return reservaUsd;
+    }
+
+    public void setReservaUsd(double reservaUsd) {
+        this.reservaUsd = reservaUsd;
     }
 }

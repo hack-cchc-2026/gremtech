@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.atomic.DoubleAdder;
 
 /**
  * Cliente de Claude compartido por el backend (planos y, más adelante, el agente de área).
@@ -26,6 +27,8 @@ public class ClaudeCliente {
 
     private final ClaudeProperties propiedades;
     private volatile AnthropicClient cliente;
+    /** Gasto acumulado desde que arrancó el backend (no se guarda: al reiniciar parte de cero). */
+    private final DoubleAdder gastado = new DoubleAdder();
 
     public ClaudeCliente(ClaudeProperties propiedades) {
         this.propiedades = propiedades;
@@ -54,6 +57,21 @@ public class ClaudeCliente {
             }
         }
         return c;
+    }
+
+    public void registrarGasto(Double usd) {
+        if (usd != null && usd > 0) {
+            gastado.add(usd);
+        }
+    }
+
+    public double gastadoUsd() {
+        return gastado.sum();
+    }
+
+    /** Falso cuando lo gastado deja menos que la reserva: desde ahí todo texto sale de plantilla. */
+    public boolean presupuestoPermite() {
+        return gastado.sum() < propiedades.getPresupuestoUsd() - propiedades.getReservaUsd();
     }
 
     public ClaudeProperties propiedades() {

@@ -1,6 +1,7 @@
 package cl.gremtech.backend.agente;
 
 import cl.gremtech.backend.coordinacion.MensajeAgenteService;
+import cl.gremtech.backend.herramienta.HerramientasBackendService;
 import cl.gremtech.backend.multiempresa.TenantContext;
 import cl.gremtech.backend.recomendacion.RecomendacionService;
 import cl.gremtech.backend.restriccion.InstruccionEntity;
@@ -36,10 +37,13 @@ public class AgenteAreaService {
     static final int PERSONAS_AGLOMERACION = 5;
     private static final String ORIGEN = "agente_area";
     private static final String MODELO = "plantilla";
+    /** Largo máximo del texto de un mensaje de agente (el backend rechaza más). */
+    private static final int MAX_TEXTO_MENSAJE = 500;
 
     private final InstruccionInspeccionService inspeccionService;
     private final MensajeAgenteService mensajeService;
     private final RecomendacionService recomendacionService;
+    private final HerramientasBackendService herramientas;
 
     private final Map<String, Instant> ultimaPeticion = new ConcurrentHashMap<>();
     private final Set<String> acusesProcesados = ConcurrentHashMap.newKeySet();
@@ -47,11 +51,13 @@ public class AgenteAreaService {
     public AgenteAreaService(
             InstruccionInspeccionService inspeccionService,
             MensajeAgenteService mensajeService,
-            RecomendacionService recomendacionService
+            RecomendacionService recomendacionService,
+            HerramientasBackendService herramientas
     ) {
         this.inspeccionService = inspeccionService;
         this.mensajeService = mensajeService;
         this.recomendacionService = recomendacionService;
+        this.herramientas = herramientas;
     }
 
     /** Motivo por el que una zona pide inspección, o null si no hace falta. */
@@ -102,16 +108,30 @@ public class AgenteAreaService {
             String alertaId = hallazgos.getFirst();
             Map<String, Object> recomendacion = recomendacionService.crearRecomendacion(ORIGEN, alertaId);
             String recomendacionId = recomendacion.get("id") instanceof String s ? s : null;
+            String texto = "Con el hallazgo de terreno dejé un borrador de recomendación para que el prevencionista lo revise.";
+            String modelo = MODELO;
+            try {
+                // Paso 4 del ciclo: el reporte (Claude lo redacta si hay saldo; si no, plantilla).
+                Map<String, Object> reporte = herramientas.redactarReporte(
+                        instruccion.getZona(), alertaId, null, "Revisar el borrador de recomendación " + recomendacionId);
+                if (reporte.get("resumen") instanceof String resumen && !resumen.isBlank()
+                        && (texto + " " + resumen).length() <= MAX_TEXTO_MENSAJE) {
+                    texto = texto + " " + resumen;
+                    modelo = reporte.get("modelo") instanceof String m ? m : MODELO;
+                }
+            } catch (RuntimeException ex) {
+                log.warn("El agente de área no pudo armar el reporte de {}: {}", instruccion.getId(), ex.getMessage());
+            }
             mensajeService.publicar(
                     "area",
                     "persona",
                     "recomienda",
                     instruccion.getZona(),
-                    "Con el hallazgo de terreno dejé un borrador de recomendación para que el prevencionista lo revise.",
+                    texto,
                     instruccion.getId(),
                     alertaId,
                     recomendacionId,
-                    MODELO,
+                    modelo,
                     false
             );
         } catch (RuntimeException ex) {

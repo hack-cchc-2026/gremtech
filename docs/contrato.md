@@ -262,7 +262,7 @@ Sin petición. Respuesta (`fuentes.json`): `resumen` (`parametros`, `con_fuente`
 | `GET /api/epp/por-rol` | App, visión | — | `epp_por_rol.json` (v1.4) |
 | `GET /api/empresas` | App | — | `[{id, nombre}]` de las empresas que puede ver el usuario (v1.4; en la demo, `EMP-01` y `EMP-02`) |
 
-Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragmento`, y salen de `buscar_normativa`. Ningún número de la recomendación lo escribe el modelo: vienen del motor.
+Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragmento`, y salen de `buscar_normativa`. Ningún número de la recomendación lo escribe el modelo: vienen del motor. `buscar_normativa` consulta la normativa del esquema común (DS 594 y Ley 16.744) por palabras; si ninguna calza, `citas` va vacío y no se inventa. El campo `modelo` de una recomendación es el que realmente escribió la explicación: `plantilla` (con `costo_usd` 0) cuando Claude no se usó, sin clave, con el saldo bajo la reserva (USD 1 de los USD 5), si falló o si su texto traía una cifra que no estaba en los datos del motor.
 
 ### 4b. Escenas (v1.3, propuesta)
 
@@ -302,7 +302,7 @@ Claude con visión lee el plano y **propone**; nada entra al plan sin que una pe
 | `consultar_estado_obra` | Datos del backend (eventos y alertas recientes) |
 | `simular_escenario` | `POST /simular` del motor |
 | `optimizar` | `POST /optimizar` del motor |
-| `buscar_normativa` | RAG en PGVector |
+| `buscar_normativa` | Búsqueda por palabras sobre `comun.normativa_rag` (DS 594 y Ley 16.744); sin PGVector por ahora |
 | `citar_fuentes` | `GET /fuentes` del motor: fuente de cada parámetro del modelo, para citarla y para decir qué es `criterio` |
 | `proponer_plan` | Guarda la recomendación como `borrador`, con sus `instrucciones[]` (`restringir_zona`) |
 | `estado_zonas` (v1.4) | Última vista de arriba (`area`) y riesgo por zona del motor |

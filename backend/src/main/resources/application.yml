@@ -74,6 +74,9 @@ gremtech:
     modelo-recomendacion: ${CLAUDE_MODELO_RECOMENDACION:claude-sonnet-5-5}
     modelo-desarrollo: ${CLAUDE_MODELO_DESARROLLO:claude-haiku-5-5}
     timeout-segundos: ${CLAUDE_TIMEOUT_SEGUNDOS:120}
+    # Presupuesto total del proyecto (criterio del equipo) y reserva: bajo ella solo hay plantilla.
+    presupuesto-usd: ${CLAUDE_PRESUPUESTO_USD:5.0}
+    reserva-usd: ${CLAUDE_RESERVA_USD:1.0}
   multiempresa:
     empresa-defecto: ${GREMTECH_EMPRESA_DEFECTO:EMP-01}
     estricto: ${MULTIEMPRESA_ESTRICTO:false}
