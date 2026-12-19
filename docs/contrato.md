@@ -132,6 +132,10 @@ Tipos de `cambios`:
 | `mover_hora` | `tarea`, `de`, `a` (horas) |
 | `cambiar_zona` | `cuadrilla`, `de`, `a` (zonas) |
 
+El optimizador real (`MOTOR_MODO=real`) solo propone `mover_hora`. `escenarios[0]` es siempre `E-00`, el plan base; el resto viene del menor al mayor riesgo. `recomendado` es el de menor riesgo con `atraso_h <= atraso_max_h` y una baja real frente al base; si no hay ninguno, es `E-00`. `atraso_h` es la diferencia de término P50 con el plan base (no baja de 0).
+
+Campos opcionales que agrega el modo real (el ejemplo no los trae; no rompen a quien no los lea): en la respuesta `candidatos_evaluados` y `duracion_ms`; en cada escenario `atraso_p90_h` y `termino_p90`.
+
 ### `GET /salud`
 `{estado, modo, version, ultima_simulacion_ms}` (`salud.json`). `modo` es `ejemplo` o `real` (variable `MOTOR_MODO`).
 

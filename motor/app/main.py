@@ -11,7 +11,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from . import simulador
+from . import optimizador, simulador
 from .modelos import OptimizarPeticion, SimularPeticion
 
 VERSION = "0.1.1"
@@ -47,11 +47,12 @@ def simular(peticion: SimularPeticion) -> dict:
 
 @app.post("/optimizar")
 def optimizar(peticion: OptimizarPeticion) -> dict:
+    global _ultima_ms
+    t0 = time.perf_counter()
     if MODO == "real":
-        try:
-            return simulador.optimizar(peticion)
-        except NotImplementedError:
-            pass  # mientras el optimizador real no exista, el equipo sigue con el ejemplo
-    respuesta = _ejemplo("optimizar_respuesta.json")
-    respuesta.update(n_sim=peticion.n_sim, semilla=peticion.semilla, atraso_max_h=peticion.atraso_max_h)
+        respuesta = optimizador.optimizar(peticion)
+    else:
+        respuesta = _ejemplo("optimizar_respuesta.json")
+        respuesta.update(n_sim=peticion.n_sim, semilla=peticion.semilla, atraso_max_h=peticion.atraso_max_h)
+    respuesta["duracion_ms"] = round((time.perf_counter() - t0) * 1000, 1)
     return respuesta

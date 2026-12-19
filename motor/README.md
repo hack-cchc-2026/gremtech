@@ -1,6 +1,6 @@
 # Motor de riesgo
 
-FastAPI en el puerto 8000. Con `MOTOR_MODO=ejemplo` (por defecto) valida cada petición contra el contrato y devuelve las respuestas de `docs/ejemplos/`. Con `MOTOR_MODO=real`, `/simular` usa el Monte Carlo de `app/simulador.py` (misma forma de respuesta); `/optimizar` sigue con el ejemplo hasta que exista el optimizador real.
+FastAPI en el puerto 8000. Con `MOTOR_MODO=ejemplo` (por defecto) valida cada petición contra el contrato y devuelve las respuestas de `docs/ejemplos/`. Con `MOTOR_MODO=real`, `/simular` usa el Monte Carlo de `app/simulador.py` (misma forma de respuesta); `/optimizar` usa `app/optimizador.py`: prueba cambios de hora de las tareas, simula cada plan con las mismas jornadas y recomienda el de menor riesgo con atraso bajo el límite.
 
 | Archivo | Qué hay |
 |---|---|

@@ -22,7 +22,7 @@ import math
 import numpy as np
 
 from . import factores as fx
-from .modelos import OptimizarPeticion, SimularPeticion
+from .modelos import SimularPeticion
 
 HORAS = np.array(fx.HORAS, dtype=float)
 FACTORES = list(fx.F) + list(fx.PENDIENTE)
@@ -73,20 +73,28 @@ def calendario(plan, n, rng):
     idx = {t.id: i for i, t in enumerate(plan.tareas)}
     ini = np.zeros((n, len(plan.tareas)))
     fin = np.zeros_like(ini)
+    # Duraciones sorteadas en el orden del plan, no del calendario: así mover una tarea de hora no
+    # cambia el azar de las demás, y dos escenarios con la misma semilla se comparan jornada a jornada.
+    duraciones = [_triangular(rng, t.dur_min_h, t.dur_probable_h, t.dur_max_h, n) for t in plan.tareas]
     libre = {}  # cuadrilla -> hora en que queda libre
+    libre_maq = {}  # máquina -> hora en que queda libre (una máquina hace una tarea a la vez)
     for t in tareas:
         i = idx[t.id]
-        dur = _triangular(rng, t.dur_min_h, t.dur_probable_h, t.dur_max_h, n)
+        dur = duraciones[i]
         s = np.full(n, _h(t.inicio_plan))
         if not t.fija:
             for d in t.depende_de:
                 s = np.maximum(s, fin[:, idx[d]])
             s = np.maximum(s, libre.get(t.cuadrilla, s))
+            if t.maquina:
+                s = np.maximum(s, libre_maq.get(t.maquina, s))
         s = np.where((s >= col_ini) & (s < col_fin), col_fin, s)            # no parte en colación
         e = s + dur
         e = np.where((s < col_ini) & (e > col_ini), e + (col_fin - col_ini), e)  # la colación pausa
         ini[:, i], fin[:, i] = s, e
         libre[t.cuadrilla] = e
+        if t.maquina:
+            libre_maq[t.maquina] = e
     return ini, fin
 
 
@@ -98,8 +106,9 @@ def _fraccion_por_hora(ini, fin, colacion):
     return f
 
 
-def calcular(plan, observado, clima, n_sim, semilla, F=None, pendiente=None):
-    """Núcleo del simulador. F y pendiente permiten cambiar factores (sensibilidad)."""
+def calcular(plan, observado, clima, n_sim, semilla, F=None, pendiente=None, con_aportes=True):
+    """Núcleo del simulador. F y pendiente permiten cambiar factores (sensibilidad).
+    con_aportes=False omite el desglose por factor (más rápido; lo usa el optimizador)."""
     F = F or fx.F
     pend = pendiente or fx.PENDIENTE
     rng = np.random.default_rng(semilla)
@@ -169,6 +178,10 @@ def calcular(plan, observado, clima, n_sim, semilla, F=None, pendiente=None):
     tot = lam["caida"] + lam["golpe"]
     base = personas * (fx.LAMBDA0["caida"] + fx.LAMBDA0["golpe"])
 
+    if not con_aportes:
+        return {"personas": personas, "lam": lam, "tot": tot, "aportes": {}, "fin": fin,
+                "zonas": zonas, "n": n_sim}
+
     # Aportes: el exceso sobre la base se reparte según el log del multiplicador de cada
     # factor activo, y se promedia entre jornadas ponderando por lambda.
     suma_log = sum(efecto[f] for f in FACTORES)
@@ -230,7 +243,3 @@ def respuesta(r, n_sim, semilla, escenario_id="E-00") -> dict:
 def simular(peticion: SimularPeticion) -> dict:
     r = calcular(peticion.plan, peticion.observado, peticion.clima, peticion.n_sim, peticion.semilla)
     return respuesta(r, peticion.n_sim, peticion.semilla)
-
-
-def optimizar(peticion: OptimizarPeticion) -> dict:
-    raise NotImplementedError("Optimizador real pendiente (bloque sáb 02:00 a 09:00): usa MOTOR_MODO=ejemplo")
