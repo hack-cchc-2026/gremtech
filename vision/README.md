@@ -23,13 +23,14 @@ $env:VISION_MODELO_SEG = "C:\ruta\a\yolo11n-seg.pt"
 python vision/main.py --fuente 0 --mostrar               # webcam 0, ventana con recuadros y QR (q o Esc para salir)
 python vision/main.py --fuente 0 --censura caja          # pixela el recuadro completo, sin modelo de segmentación
 python vision/main.py --fuente 0 --zona Z-B --mostrar           # zona inicial hasta que se lea un QR ZONA:*
+python vision/main.py --fuente 0 --video-puerto                 # video censurado en http://127.0.0.1:8081/video
 python vision/main.py --fuente obra.mp4 --salida eventos.jsonl
 python -m unittest discover -s vision/tests              # pruebas, sin modelos ni cámara
 ```
 
 - Los pesos de CLIP se toman de `weights\clip` junto al modelo.
 - Los eventos salen como JSONL por stdout (o a `--salida`); los mensajes de estado van a stderr.
-- Módulos: `captura.py`, `detector.py` (YOLO-World + ByteTrack), `qr.py` (incluye `PELIGRO:*` y `MAQ:*`), `qr_cliente.py` (`ClienteQR` + `EscuchaConsentimientosWS`), `reglas.py` (casco, chaleco, `cerca_de`, QR, `rol` de vigentes), `consentimientos.py` (polling `If-None-Match`/`304`, `incluir_detalle=true`, `X-Camara`, TTL fail-closed y push WS), `enviador.py` (`POST /api/eventos`), `segmentacion.py`, `censura.py` y `evento.py`.
+- Módulos: `captura.py`, `detector.py` (YOLO-World + ByteTrack), `qr.py` (incluye `PELIGRO:*` y `MAQ:*`), `qr_cliente.py` (`ClienteQR` + `EscuchaConsentimientosWS`), `reglas.py` (casco, chaleco, `cerca_de`, QR, `rol` de vigentes), `consentimientos.py` (polling `If-None-Match`/`304`, `incluir_detalle=true`, `X-Camara`, TTL fail-closed y push WS), `enviador.py` (`POST /api/eventos`), `segmentacion.py`, `censura.py`, `evento.py` y `video.py` (MJPEG censurado).
 - Flags nuevos: `--camara` (o env `VISION_CAMARA`, default `cam-01`), `--sin-ws` (desactiva push WS y deja solo polling HTTP cada 10 s), `--consentimientos-ejemplo` (solo desarrollo).
 - Env de fail-closed: `VISION_CONSENTIMIENTO_TTL_S` (default `120.0`; `<=0` desactiva expiración local).
 - Con `--mostrar` se dibujan también los QR leídos (amarillo, con su texto). Es solo para depurar: muestra el código del trabajador aunque esté censurado.
@@ -43,12 +44,31 @@ python -m unittest discover -s vision/tests              # pruebas, sin modelos 
 - Solo queda nítida la persona cuyo track tiene un `TRAB:W-xxx` que está en `GET {BACKEND_URL}/api/consentimientos/vigentes?incluir_detalle=true&camara=<id>` (cada 10 s con `If-None-Match`/`304`) o en el último evento WS `tipo: "consentimiento"`. Por defecto falla cerrado si el backend nunca respondió (salvo `--consentimientos-ejemplo`); si ya respondió y se cae, mantiene su última lista para no revivir revocados y vuelve a censurar a todos tras superar `VISION_CONSENTIMIENTO_TTL_S`.
 - Contra fugas: una persona censurada que se pierde sigue pixelada 1 s; una liberada vuelve a censurarse si pasan más de 3 s sin leer su QR; una revocación se aplica al instante por WS (`< 1 s`) o en el siguiente poll HTTP. Si un recuadro censurado tapa a una persona liberada, la censura gana.
 - La censura se aplica sobre el mismo cuadro antes de dibujar o mostrar; no queda copia sin censura.
-- Pendiente: `color_casco` (va en null), transmisión del video censurado y `ambiente`.
+- Pendiente: `color_casco` (va en null) y `ambiente`.
+
+### Video censurado para «En vivo» (`--video-puerto`)
+
+Para la pantalla En vivo de la app (`web/src/CensoredCamera.jsx`, ver `web/CAMARA_Y_ESCENARIOS.md`). Apagado por defecto: sin `--video-puerto` no se abre ningún puerto.
+
+```powershell
+python vision/main.py --fuente 0 --dispositivo intel:gpu --video-puerto          # 8081; o --video-puerto 8090
+# En otra consola, la app web (proxy de Vite):
+$env:GREMTECH_CENSORED_STREAM_URL = 'http://127.0.0.1:8081/video'
+```
+
+- **URL para `GREMTECH_CENSORED_STREAM_URL`: `http://127.0.0.1:8081/video`** (con otro `--video-puerto`, ese número). Para probar sin la app: `http://127.0.0.1:8081/` muestra una página con `<img src="/video">`.
+- `GET /video`: `multipart/x-mixed-replace; boundary=gremtechcuadro`, una parte por cuadro con `Content-Type: image/jpeg`, `Content-Length` y `X-Ts` (hora de captura del cuadro, ISO 8601 con milisegundos y zona de Chile, como el `ts` de los eventos; sirve para medir la latencia). JPEG de calidad 75.
+- Escucha solo en 127.0.0.1 y responde solo a un `Host` local (`127.0.0.1`, `localhost` o `[::1]`); 403 si no. Máximo 15 fps y 3 clientes (el cuarto recibe 503 con `Retry-After`). Si nadie mira, no se codifica nada.
+- Sale solo el cuadro ya censurado, copiado antes de dibujar: nunca recuadros, texto de QR, códigos de trabajador ni números de track, aunque se use `--mostrar`. Los QR leídos en el cuadro también salen pixelados en el video. Un QR que no se alcanzó a leer no se tapa.
+- Con `--seg-cada` mayor a 1, un cuadro con silueta reutilizada no sale (misma regla que las escenas): la app sigue mostrando el último cuadro con silueta nueva.
+- Fallo cerrado: si el proceso de un cuadro lanza una excepción (detección, censura, pixelado o el JPEG), ese cuadro se descarta y el video se suspende. No sale ese cuadro, ni uno sin censura, ni el que se estaba codificando, hasta que otro cuadro se procese bien. El agente sigue corriendo y avisa por stderr (con el detalle la primera vez y después cada 5 s). Si la censura no se recupera, la app pasa a «Desconectada» a los 10 s.
+- El bucle de visión solo copia el cuadro (~0,2 ms en promedio, etapa `video` de `--metricas`). Un hilo hace el JPEG y cada cliente tiene su hilo. Un cliente lento se salta cuadros y nunca frena la visión; uno que no lee en 10 s se corta.
+- Medido en este notebook (webcam 1280x720, `--dispositivo intel:gpu`): 15 fps en el cliente, directo y a través del proxy `/camera-stream` de Vite, con ~75 ms de la captura al cliente (p95 ~85 ms). Cada JPEG pesa ~60 KB.
 
 ### Backend de prueba y métricas
 
 - `python vision/backend_falso.py` (127.0.0.1:8080, `--puerto`): sirve consentimientos y restricciones de ejemplo, responde `GET /api/qr/consultar?codigo=` y `POST /api/qr/consultar-lote` (consulta fail-closed sobre los ejemplos), valida los `POST /api/eventos` contra `observacion.json` (400 con detalle si faltan claves) e imprime un resumen por evento. Solo para desarrollo. También recibe escenas (contrato v1.3): `POST /api/escenas` (valida contra `escena.json`, exige `zona` y `silla` o `escalera`; `201 {"id": "E-0001"}`), `GET /api/escenas?zona=&estado=` (lista sin imágenes), `GET /api/escenas/{id}` y `PATCH /api/escenas/{id}` (`estado`: `abierta`, `despejada` o `falso_positivo`); las guarda en memoria y su resumen no imprime la imagen. Cuerpo máximo 5 MB. Con `--sin-backend` el agente no envía nada; con `--consentimientos-ejemplo` usa el ejemplo si el backend nunca responde.
-- `--metricas archivo.csv`: una fila por cuadro con `ts`, `fps`, ms por etapa (captura, detección, segmentación, QR, censura, dibujo, envío), personas, censuradas y liberadas; sin imágenes ni códigos de trabajador. Al cerrar imprime el promedio y el p95 por etapa. Una etapa que no corre en ese cuadro cuenta 0 ms. `--duracion S` termina solo, para medir.
+- `--metricas archivo.csv`: una fila por cuadro con `ts`, `fps`, ms por etapa (captura, detección, segmentación, QR, censura, video, dibujo, envío), personas, censuradas y liberadas; sin imágenes ni códigos de trabajador. Al cerrar imprime el promedio y el p95 por etapa. Una etapa que no corre en ese cuadro cuenta 0 ms. `--duracion S` termina solo, para medir.
 
 ### Rendimiento: OpenVINO y reutilización entre cuadros
 

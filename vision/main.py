@@ -13,6 +13,7 @@ import argparse
 import os
 import sys
 import time
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
@@ -22,6 +23,7 @@ import dispositivo
 import evento
 import qr
 import reglas
+import video
 from captura import Captura, parsear_resolucion
 from consentimientos import Consentimientos
 from detector import Detector
@@ -78,12 +80,18 @@ def argumentos(argv=None):
                         "por defecto depth-anything/Depth-Anything-V2-Small-hf")
     p.add_argument("--escenas-carpeta", metavar="CARPETA",
                    help="Además de enviarlas, guarda cada escena como un .json (privado: no subir al repo)")
+    p.add_argument("--video-puerto", type=int, nargs="?", const=video.PUERTO, default=None, metavar="PUERTO",
+                   help=f"Sirve el video censurado en MJPEG en http://127.0.0.1:PUERTO/video para la pantalla En vivo "
+                        f"({video.PUERTO} si no se indica; apagado por defecto). Solo loopback, máx. "
+                        f"{video.FPS_MAX} fps y {video.MAX_CLIENTES} clientes")
     args = p.parse_args(argv)
     if args.zona is not None:
         m = qr.ZONA.match(f"ZONA:{args.zona.strip().upper()}")
         if not m:
             p.error(f"--zona {args.zona!r}: usa el formato Z-B (letras o números tras 'Z-')")
         args.zona = m.group(1)
+    if args.video_puerto is not None and not 1 <= args.video_puerto <= 65535:
+        p.error("--video-puerto debe estar entre 1 y 65535")
     if args.seg_cada < 1 or args.qr_cada < 1:
         p.error("--seg-cada y --qr-cada deben ser 1 o más")
     if not args.modelo:
@@ -205,6 +213,53 @@ def escena_permitida(proceso: "Proceso", decision) -> bool:
     return proceso.seg_nueva or not decision.siluetas
 
 
+MARGEN_QR_VIDEO = 0.25  # margen al pixelar un QR leído en la copia del video
+
+
+def servidor_video(args):
+    """El servidor MJPEG solo existe con --video-puerto; sin la opción no se abre ningún puerto."""
+    if args.video_puerto is None:
+        return None
+    try:
+        return video.ServidorVideo(args.video_puerto).iniciar()
+    except OSError as e:
+        raise SystemExit(f"[vision] no se pudo abrir el video en 127.0.0.1:{args.video_puerto} ({e}); "
+                         "usa otro --video-puerto") from e
+
+
+def cuadro_para_video(cuadro, lecturas):
+    """Copia del cuadro ya censurado, con los QR leídos también pixelados (no deben verse en la app).
+
+    Se saca antes de `dibujar`: la copia nunca tiene recuadros, textos de QR, códigos ni tracks.
+    """
+    copia = cuadro.copy()
+    censura.pixelar(copia, [censura.con_margen(lectura.caja, MARGEN_QR_VIDEO) for lectura in lecturas])
+    return copia
+
+
+def publicar_video(servidor, proceso: "Proceso", decision, cuadro, lecturas, ts: str) -> bool:
+    """Publica el cuadro censurado. Con silueta vieja (--seg-cada > 1) no sale: queda el último con silueta nueva."""
+    if not escena_permitida(proceso, decision) or not servidor.quiere_cuadro():
+        return False
+    return servidor.publicar(cuadro_para_video(cuadro, lecturas), ts)
+
+
+def procesar_cuadro(proceso: "Proceso", cuadro, servidor=None, ts: str | None = None):
+    """(resultado de `procesar`, None) o (None, excepción). Si algo falla, el video se suspende (fallo cerrado)."""
+    try:
+        resultado = proceso.procesar(cuadro)
+        if servidor is not None:
+            censurado, _, _, _, decision, lecturas = resultado
+            # Antes de `dibujar`: la copia sale sin recuadros ni textos de depuración.
+            with medir(proceso.tiempos, "video"):
+                publicar_video(servidor, proceso, decision, censurado, lecturas, ts)
+        return resultado, None
+    except Exception as e:  # noqa: BLE001 - el cuadro se descarta y el bucle sigue
+        if servidor is not None:
+            servidor.suspender(f"{type(e).__name__}: {e}")
+        return None, e
+
+
 def dibujar_qr(cuadro, lecturas):
     """Depuración: los QR leídos en este cuadro, en amarillo y con su texto."""
     for lectura in lecturas:
@@ -298,9 +353,16 @@ def main(argv=None) -> int:
         log("escenas activas: foto censurada + profundidad al ver silla o escalera en una zona"
             + (f"; copia en {args.escenas_carpeta}" if args.escenas_carpeta else ""))
 
+    servidor = servidor_video(args)
+    if servidor:
+        log(f"video censurado en {servidor.url} (máx. {video.FPS_MAX} fps y {video.MAX_CLIENTES} clientes; "
+            f"página de prueba en http://127.0.0.1:{servidor.puerto}/)")
+
     metricas = Metricas(args.metricas) if args.metricas else None
     fps = 0.0
     cuadros = 0
+    fallas = 0
+    aviso_falla = float("-inf")
     t_inicio = t_prev = time.perf_counter()
     try:
         while True:
@@ -309,7 +371,23 @@ def main(argv=None) -> int:
                 cuadro = captura.leer()
             if cuadro is None:
                 break
-            cuadro, detecciones, personas, peligros, decision, lecturas = proceso.procesar(cuadro)
+            ts_cuadro = evento.marca_tiempo() if servidor else None  # X-Ts: cuándo se capturó
+            resultado, error = procesar_cuadro(proceso, cuadro, servidor, ts_cuadro)
+            if error is not None:
+                # Fallo cerrado: este cuadro no sale (ni evento ni video) y el video queda suspendido
+                # hasta que un cuadro se procese bien.
+                fallas += 1
+                if fallas == 1:
+                    log("falló el proceso de un cuadro; se descarta y el video se suspende:\n"
+                        + "".join(traceback.format_exception(error)).rstrip())
+                    aviso_falla = time.monotonic()
+                elif time.monotonic() - aviso_falla >= 5:
+                    log(f"siguen fallando cuadros ({fallas} en total): {type(error).__name__}: {error}")
+                    aviso_falla = time.monotonic()
+                if args.duracion and time.perf_counter() - t_inicio >= args.duracion:
+                    break
+                continue
+            cuadro, detecciones, personas, peligros, decision, lecturas = resultado
 
             t = time.perf_counter()
             instantaneo = 1.0 / max(t - t_prev, 1e-6)
@@ -360,6 +438,11 @@ def main(argv=None) -> int:
             if metricas.filas:
                 log("tiempos por etapa:\n" + metricas.texto())
             metricas.cerrar()
+        if fallas:
+            log(f"{fallas} cuadros descartados por fallas en el proceso")
+        if servidor:
+            log(f"video: {servidor.transmision.publicados} cuadros enviados")
+            servidor.detener()
         if ws_consentimientos:
             ws_consentimientos.detener()
         consentimientos.detener()
