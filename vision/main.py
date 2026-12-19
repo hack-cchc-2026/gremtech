@@ -13,6 +13,7 @@ import argparse
 import os
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 
@@ -44,7 +45,9 @@ def argumentos(argv=None):
                    help="silueta: pixela solo la persona (modelo de segmentación); caja: el recuadro completo")
     p.add_argument("--modelo-seg", default=os.environ.get("VISION_MODELO_SEG"),
                    help="Pesos .pt de YOLO de segmentación (o VISION_MODELO_SEG); solo con --censura silueta")
-    p.add_argument("--imgsz-seg", type=int, default=480)
+    p.add_argument("--imgsz-seg", type=int, default=None,
+                   help="Tamaño para la segmentación; por defecto 480 con GPU y 320 en CPU "
+                        "(si una persona queda sin silueta se pixela su recuadro completo)")
     p.add_argument("--metricas", metavar="ARCHIVO.csv",
                    help="Escribe una fila por cuadro con fps y ms por etapa; al cerrar imprime promedio y p95")
     p.add_argument("--camara", default=evento.CAMARA, help="Identificador de cámara (o VISION_CAMARA)")
@@ -87,18 +90,29 @@ class Proceso:
         self.consentimientos = consentimientos
         self.censor = censor
         self.lector = qr.LectorQR()
+        # El QR se lee en otro hilo mientras corre la detección (pyzbar y OpenCV sueltan el GIL).
+        self._hilo_qr = ThreadPoolExecutor(max_workers=1, thread_name_prefix="qr")
         self.estado = reglas.Estado()
         self.tiempos: dict[str, float] = {}  # ms por etapa del último cuadro
+        self.ultimo_qr: tuple[str, float] | None = None  # (texto, monotonic) para mostrarlo en la ventana
+
+    def _leer_qr(self, cuadro):
+        t0 = time.perf_counter()
+        lecturas = self.lector.leer(cuadro)
+        return lecturas, (time.perf_counter() - t0) * 1000
 
     def procesar(self, cuadro):
         t = time.monotonic()
         self.tiempos = tiempos = {}
+        # El QR del casco se lee antes de pixelar: queda dentro del recuadro de la persona.
+        # Nadie escribe en `cuadro` hasta `censura.aplicar`, después de esperar ambas lecturas.
+        qr_pendiente = self._hilo_qr.submit(self._leer_qr, cuadro)
         with medir(tiempos, "deteccion"):
             detecciones = self.detector.detectar(cuadro)
         personas_det = [d for d in detecciones if d.clase == "person"]
-        # El QR del casco se lee antes de pixelar: queda dentro del recuadro de la persona.
-        with medir(tiempos, "qr"):
-            lecturas = self.lector.leer(cuadro)
+        lecturas, tiempos["qr"] = qr_pendiente.result()
+        if lecturas:
+            self.ultimo_qr = (lecturas[0].texto, t)
         self.estado.ver_tracks([d.track for d in personas_det], t)
         self.estado.aplicar_qr(lecturas, personas_det, evento.ahora().hour, qr.clasificar, t)
         with medir(tiempos, "segmentacion"):
@@ -116,6 +130,9 @@ class Proceso:
             detecciones, self.estado, decision.liberados, t, roles=self.consentimientos.roles()
         )
         return cuadro, detecciones, personas, peligros, decision, lecturas
+
+    def cerrar(self) -> None:
+        self._hilo_qr.shutdown(wait=True)
 
     def _mascaras(self, cuadro):
         """Máscaras de personas, o None (censura por recuadro) si no hay segmentador o falla."""
@@ -138,7 +155,10 @@ def dibujar_qr(cuadro, lecturas):
         cv2.putText(cuadro, lectura.texto, (x1, y2 + 16), cv2.FONT_HERSHEY_SIMPLEX, 0.5, COLOR_QR, 1, cv2.LINE_AA)
 
 
-def dibujar(cuadro, detecciones, personas, decision, zona, fps, backend=None):
+QR_EN_PANTALLA_S = 4.0  # cuánto sigue a la vista el último QR leído
+
+
+def dibujar(cuadro, detecciones, personas, decision, zona, fps, backend=None, ultimo_qr=None):
     por_track = {p["track"]: p for p in personas}
     for d in detecciones:
         x1, y1, x2, y2 = map(int, d.caja)
@@ -165,8 +185,12 @@ def dibujar(cuadro, detecciones, personas, decision, zona, fps, backend=None):
     ]
     if backend is not None:
         lineas.append(f"backend {'conectado' if backend else 'SIN CONEXION'}")
+    if ultimo_qr and time.monotonic() - ultimo_qr[1] < QR_EN_PANTALLA_S:
+        lineas.append(f"QR leido: {ultimo_qr[0]}")
     for i, linea in enumerate(lineas):
-        cv2.putText(cuadro, linea, (10, 28 + 30 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
+        color = COLOR_QR if linea.startswith("QR") else (255, 255, 255)
+        cv2.putText(cuadro, linea, (10, 28 + 30 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 4, cv2.LINE_AA)
+        cv2.putText(cuadro, linea, (10, 28 + 30 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2, cv2.LINE_AA)
 
 
 def main(argv=None) -> int:
@@ -179,8 +203,9 @@ def main(argv=None) -> int:
     if args.censura == "silueta":
         from segmentacion import Segmentador  # con --censura caja no se carga
 
-        segmentador = Segmentador(args.modelo_seg, imgsz=args.imgsz_seg)
-        log(f"censura por silueta con {args.modelo_seg} en {segmentador.device}, imgsz {args.imgsz_seg}")
+        imgsz_seg = args.imgsz_seg or (480 if detector.gpu else 320)
+        segmentador = Segmentador(args.modelo_seg, imgsz=imgsz_seg)
+        log(f"censura por silueta con {args.modelo_seg} en {segmentador.device}, imgsz {imgsz_seg}")
     else:
         log("censura por recuadro")
     consentimientos = Consentimientos(camara=args.camara, usar_ejemplo=args.consentimientos_ejemplo).iniciar()
@@ -257,7 +282,7 @@ def main(argv=None) -> int:
             if args.mostrar:
                 with medir(tiempos, "dibujo"):
                     dibujar(cuadro, detecciones, personas, decision, proceso.estado.zona, fps,
-                            None if enviador is None else enviador.conectado)
+                            None if enviador is None else enviador.conectado, proceso.ultimo_qr)
                     dibujar_qr(cuadro, lecturas)
                     cv2.imshow("Gremtech vision", cuadro)
                     salir = cv2.waitKey(1) & 0xFF in (ord("q"), 27)
@@ -285,6 +310,7 @@ def main(argv=None) -> int:
             capturador.detener()
         if enviador:
             enviador.detener()
+        proceso.cerrar()
         captura.cerrar()
         emisor.cerrar()
         if args.mostrar:

@@ -110,6 +110,9 @@ class Detector:
 
         self.gpu = torch.cuda.is_available()
         self.device = "cuda:0" if self.gpu else "cpu"
+        if not self.gpu:
+            # PyTorch parte con la mitad de los hilos lógicos; con todos la detección baja ~10 %.
+            torch.set_num_threads(max(1, os.cpu_count() or 1))
         self.imgsz = imgsz
         self.modelo = YOLOWorld(str(ruta))
         self.modelo.set_classes(CLASES)
