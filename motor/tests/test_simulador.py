@@ -70,3 +70,27 @@ def test_observacion_sube_el_riesgo():
     sin = simulador.simular(SimularPeticion.model_validate(datos | {"observado": []}))
     celda = lambda r: next(c for c in r["celdas"] if (c["zona"], c["hora"]) == ("Z-B", 11))
     assert celda(con)["prob"] > celda(sin)["prob"]
+
+
+def test_observacion_nunca_baja_el_riesgo():
+    """La cámara ve solo una parte de la zona: ver menos gente que la planificada no baja el riesgo."""
+    datos = cargar("simular_peticion.json") | {"n_sim": 500, "semilla": 3}
+    sin = simulador.simular(SimularPeticion.model_validate(datos | {"observado": []}))
+    por_celda = {(c["zona"], c["hora"]): c["prob"] for c in sin["celdas"]}
+    casos = [{"zona": z, "hora": h, "personas": n, "peligros": p}
+             for z in ("Z-A", "Z-B", "Z-C", "Z-D") for h in (9, 11, 15) for n in (0, 2) for p in ([], ["silla"])]
+    for o in casos:
+        con = simulador.simular(SimularPeticion.model_validate(datos | {"observado": [o]}))
+        celda = next(c for c in con["celdas"] if (c["zona"], c["hora"]) == (o["zona"], o["hora"]))
+        assert celda["prob"] >= por_celda[(o["zona"], o["hora"])] - 1e-12, o
+
+
+def test_ver_silla_con_gente_cerca_sube_el_riesgo():
+    """El caso de Integración 1: la cámara ve una silla con alguien cerca y el riesgo de la celda sube."""
+    datos = cargar("simular_peticion.json") | {"n_sim": 500, "semilla": 3}
+    sin = simulador.simular(SimularPeticion.model_validate(datos | {"observado": []}))
+    for zona, hora in [("Z-B", 11), ("Z-C", 15), ("Z-C", 10)]:
+        o = {"zona": zona, "hora": hora, "personas": 2, "peligros": ["silla"], "cerca_de_peligro": 1}
+        con = simulador.simular(SimularPeticion.model_validate(datos | {"observado": [o]}))
+        celda = lambda r: next(c for c in r["celdas"] if (c["zona"], c["hora"]) == (zona, hora))
+        assert celda(con)["indice"] > celda(sin)["indice"], (zona, hora)

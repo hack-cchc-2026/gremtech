@@ -9,7 +9,9 @@ Pasos de cada jornada simulada (todo vectorizado: las n jornadas van juntas en N
    cuadrilla queda libre (lo que pase último). Las tareas fijas no se mueven. La colación
    pausa el trabajo.
 3. Por celda (zona, hora): personas expuestas = tamaño de cuadrilla x fracción de la hora
-   trabajada; factores activos (factores.py); lo observado por la cámara reemplaza al plan.
+   trabajada; factores activos (factores.py). Lo observado por la cámara se suma al plan: personas =
+   máximo entre plan y lo visto (la cámara ve solo una parte de la zona) y los peligros vistos se
+   activan; una observación nunca baja el riesgo de su celda.
 4. lambda_k = personas x LAMBDA0_k x producto de factores; P = 1 - exp(-suma lambda).
 
 En vez de sortear si hubo un accidente (Poisson), se promedia P entre jornadas: da el mismo
@@ -146,11 +148,12 @@ def calcular(plan, observado, clima, n_sim, semilla, F=None, pendiente=None, con
     al_sol = hay(vec("sol")) & exterior[None]
 
     capacidad = np.array([z.capacidad_personas for z in plan.zonas], float)[None, :, None]
-    for o in observado:  # lo que vio la cámara manda en esa celda
+    for o in observado:  # lo que vio la cámara se suma al plan en esa celda
         if o.zona not in zonas:
             continue
         zi, hi = zonas.index(o.zona), fx.HORAS.index(o.hora)
-        personas[:, zi, hi] = o.personas
+        # La cámara ve solo una parte de la zona: ver menos gente que la planificada no la saca de ahí
+        personas[:, zi, hi] = np.maximum(personas[:, zi, hi], o.personas)
         for p in o.peligros:
             flags[fx.PELIGRO_A_FACTOR[p]][:, zi, hi] = True
         flags["cercania"][:, zi, hi] |= o.cerca_de_peligro > 0

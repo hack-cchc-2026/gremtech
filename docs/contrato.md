@@ -104,7 +104,7 @@ Mismas hojas y columnas que `obra_ejemplo.xlsx`: `obra`, `zonas`, `cuadrillas`, 
 | Campo | Nota |
 |---|---|
 | `zona`, `hora`, `ts` | Bloque observado |
-| `personas` | Reemplaza a las personas planificadas en ese bloque |
+| `personas` | El motor toma el máximo entre lo planificado y lo visto (la cámara ve solo una parte de la zona): una observación nunca baja el riesgo de su bloque |
 | `no_identificadas`, `sin_casco`, `sin_chaleco`, `cerca_de_peligro` | Conteos |
 | `peligros[]` | `codigo` de la tabla de objetos |
 | `temperatura_c`, `humedad` | Opcional |

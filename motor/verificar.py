@@ -62,6 +62,12 @@ c = lambda res: next(x for x in res["celdas"] if (x["zona"], x["hora"]) == ("Z-B
 linea(c(r)["prob"] > c(base)["prob"], "Observación (silla, escalera, sin casco) en Z-B 11",
       f"índice {c(base)['indice']} -> {c(r)['indice']}")
 
+# 5b. Una observación nunca baja el riesgo de su celda (la cámara ve solo una parte de la zona)
+pocas = simulador.simular(pedir(n_sim=2000, observado=[{"zona": "Z-B", "hora": 11, "personas": 2, "peligros": ["escalera"]}]))
+base2 = simulador.simular(pedir(n_sim=2000, observado=[]))
+linea(c(pocas)["prob"] >= c(base2)["prob"], "Ver menos gente que la planificada no baja el riesgo",
+      f"Z-B 11 con 2 personas y escalera: índice {c(base2)['indice']} -> {c(pocas)['indice']}")
+
 # 6. Sensibilidad: cada factor +-50% de su efecto; ¿cambia el top 5?
 ref = set(top(base))
 peores = []
