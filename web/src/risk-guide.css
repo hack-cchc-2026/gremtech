@@ -1,0 +1,20 @@
+.riskguide { margin: .8rem 0; color:#294956; font-size:.9rem; line-height:1.5; }
+.riskguidebands { display:flex; flex-wrap:wrap; gap:.35rem; margin-bottom:.6rem; }
+.riskguidebands span { border-radius:1rem; padding:.2rem .55rem; font-size:.74rem; font-weight:650; }
+.riskguide-low { background:#e4f1e9; color:#285c40; }
+.riskguide-medium { background:#fff1d0; color:#694a09; }
+.riskguide-high { background:#fae8e5; color:#882e25; }
+.riskguide summary { cursor:pointer; color:#12536b; font-weight:650; padding:.35rem 0; }
+.riskguide summary:focus-visible,.riskguide select:focus-visible { outline:3px solid #086788; outline-offset:3px; }
+.riskguide details[open] { border-bottom:1px solid #d2e0e5; padding-bottom:.6rem; }
+.riskguide p { margin:.5rem 0; }
+.riskguideselect { display:block; margin:.8rem 0; font-weight:650; }
+.riskguideselect select { width:100%; margin-top:.3rem; color:#193746; background:white; border:1px solid #a9c0ca; border-radius:.5rem; padding:.5rem; }
+.riskguidemetrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(95px,1fr)); gap:.5rem; }
+.riskguidemetrics div { display:grid; padding:.6rem; border-radius:.5rem; background:#edf4f6; }
+.riskguidemetrics span,.riskguideprob { font-size:.8rem; }
+.riskguidemetrics strong { font-size:1.15rem; color:#16394d; }
+.riskguidefactors { list-style:none; margin:0; padding:0; }
+.riskguidefactors li { display:flex; justify-content:space-between; gap:.75rem; padding:.45rem 0; border-bottom:1px solid #dce7eb; }
+.riskguidefactors li span { display:block; font-size:.8rem; }
+.riskguidefactors li b { white-space:nowrap; }

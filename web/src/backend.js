@@ -1,3 +1,4 @@
+import { riskChanges } from './riskData';
 import { useEffect, useState } from 'react';
 
 export async function api(path, options = {}) {
@@ -9,7 +10,7 @@ export async function api(path, options = {}) {
   return response.json();
 }
 
-const empty = () => ({ cells: [], alerts: [], workers: [], plan: null, recommendation: null, instruction: null });
+const empty = () => ({ cells: [], alerts: [], workers: [], plan: null, recommendation: null, recommendations: [], instruction: null, riskChanges: [] });
 export function useBackend(active) {
   const [data, setData] = useState(empty);
   const [status, setStatus] = useState('Desconectado');
@@ -24,7 +25,7 @@ export function useBackend(active) {
         ['/alertas', r => ({ alerts: r })],
         ['/trabajadores', r => ({ workers: r })],
         ['/plan', r => ({ plan: r })],
-        ['/recomendaciones', r => ({ recommendation: r[0] || null })]
+        ['/recomendaciones', r => ({ recommendation: r[0] || null, recommendations: Array.isArray(r) ? r : [] })]
       ];
       const results = await Promise.allSettled(requests.map(async ([path, transform]) => {
         update(transform(await api(path)));
@@ -45,7 +46,11 @@ export function useBackend(active) {
               const key = c => c.zona + '#' + c.hora;
               const merged = new Map(old.cells.map(c => [key(c), c]));
               msg.despues.forEach(c => merged.set(key(c), c));
-              return { ...old, cells: [...merged.values()] };
+              const changes = riskChanges(msg.antes, msg.despues, msg.ts);
+              const keyChange = c => c.after.zona + '#' + c.after.hora;
+              const latest = new Map(old.riskChanges.map(c => [keyChange(c), c]));
+              changes.forEach(c => { latest.delete(keyChange(c)); latest.set(keyChange(c), c); });
+              return { ...old, cells: [...merged.values()], riskChanges: [...latest.values()].slice(-100) };
             });
           }
         } catch { /* Heartbeats may not contain application data. */ }
@@ -67,14 +72,14 @@ export function useBackend(active) {
     const recommendation = await api('/recomendaciones', {
       method: 'POST', body: JSON.stringify({ origen: 'boton', alerta_id: null })
     });
-    setData(old => ({ ...old, recommendation }));
+    setData(old => ({ ...old, recommendation, recommendations: [recommendation, ...old.recommendations.filter(r => r.id !== recommendation.id)] }));
   }
   async function decide(decision, motivo) {
     if (!data.recommendation?.id) throw new Error('Primero genera una recomendación');
     const recommendation = await api('/recomendaciones/' + data.recommendation.id + '/decision', {
       method: 'POST', body: JSON.stringify({ decision, motivo, usuario: 'jefe_obra' })
     });
-    setData(old => ({ ...old, recommendation }));
+    setData(old => ({ ...old, recommendation, recommendations: old.recommendations.map(r => r.id === recommendation.id ? recommendation : r) }));
   }
   return { ...data, status, error, refreshWorkers, createRecommendation, decide };
 }

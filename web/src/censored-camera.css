@@ -1,0 +1,11 @@
+.censoredcamera { position:relative; border-radius:.8rem; overflow:hidden; background:#102d3b; color:#eff7f8; }
+.camerastatus { padding:.65rem .8rem; background:#173b4a; }
+.camerastatus span { display:inline-flex; align-items:center; gap:.4rem; font-size:.8rem; font-weight:650; }
+.camerastatus span::before { content:''; width:.55rem; height:.55rem; border-radius:50%; background:#d6ae59; }
+.camerastatus [data-status="live"]::before { background:#60d99a; }
+.camerastatus [data-status="error"]::before,.camerastatus [data-status="disconnected"]::before { background:#ff9286; }
+.cameraempty { min-height:190px; display:grid; align-content:center; justify-items:center; gap:.5rem; padding:1rem; text-align:center; }
+.cameraempty p { margin:0; color:#c5d9e0; font-size:.9rem; }
+.cameraframe { display:block; width:100%; max-height:60vh; object-fit:contain; }
+.cameraretry { display:inline-flex; align-items:center; gap:.4rem; margin:0 .8rem .8rem; padding:.5rem .8rem; border:1px solid #9cbac6; border-radius:.5rem; background:#fff; color:#16394d; cursor:pointer; font:inherit; }
+.cameraretry:focus-visible { outline:3px solid #ffb703; outline-offset:2px; }
