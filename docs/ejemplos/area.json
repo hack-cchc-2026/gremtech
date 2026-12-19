@@ -1,0 +1,31 @@
+{
+  "tipo": "area",
+  "ts": "2026-12-19T11:50:00.000-03:00",
+  "camara": "cam-area",
+  "fuente": "area",
+  "fps": 9.5,
+  "zonas": [
+    {
+      "zona": "Z-A",
+      "personas": 3,
+      "maquinaria": {
+        "excavadora": 1
+      },
+      "peligros": [],
+      "altura_persona_px": 64,
+      "detalle_suficiente": true
+    },
+    {
+      "zona": "Z-C",
+      "personas": 4,
+      "maquinaria": {
+        "montacargas": 1
+      },
+      "peligros": [
+        "material_desordenado"
+      ],
+      "altura_persona_px": 21,
+      "detalle_suficiente": false
+    }
+  ]
+}

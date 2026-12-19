@@ -1,8 +1,10 @@
-# Contrato de datos · v1.3 (propuesta, pendiente de acuerdo del equipo)
+# Contrato de datos · v1.4 (propuesta, pendiente de acuerdo del equipo)
 
 Cómo se hablan las piezas. Cada mensaje tiene un ejemplo en `docs/ejemplos/`: programa contra ese archivo y no esperes a la pieza vecina.
 
-**v1.3 (propuesta):** agrega la escena del peligro para la simulación 3D (secciones 1b y 4b, alerta `PELIGRO_EN_PASO`). Todo lo de v1.2 sigue igual; lo nuevo es opcional y no rompe a quien no lo lea.
+**v1.4 (propuesta):** multiempresa (sección 0), EPP por persona y por rol (`epp`, alerta `EPP_FALTANTE`), vista de arriba (`tipo: "area"`, sección 1c), instrucción `inspeccionar` entre el agente de área y el de terreno, mensajes `agente` para mostrar su conversación y planos como entrada (sección 4c). Todo es opcional: quien no lo lea sigue funcionando como en v1.3.
+
+**v1.3:** escena del peligro para la simulación 3D (secciones 1b y 4b, alerta `PELIGRO_EN_PASO`).
 
 **Regla:** este contrato está congelado. Un cambio se acuerda antes de subirlo, se anota aquí y se regeneran los ejemplos (`python docs/generar_ejemplos.py`).
 
@@ -11,7 +13,7 @@ Cómo se hablan las piezas. Cada mensaje tiene un ejemplo en `docs/ejemplos/`: p
 - JSON en UTF-8, campos en español y `snake_case`.
 - Horas del día como `"HH:MM"`; marcas de tiempo ISO 8601 con zona de Chile (`2026-12-19T11:42:05.120-03:00`).
 - En las matrices de riesgo, `hora` es un entero de 8 a 17 que representa el bloque `HH:00` a `HH:59`. La colación (13) tiene riesgo cero.
-- Ids: zonas `Z-A`, cuadrillas `C-XXX`, máquinas `M-XX`, tareas `T-XXX`, trabajadores `W-001`, escenarios `E-00` (el `E-00` es siempre el plan base), alertas `A-0001`, recomendaciones `R-0001`, instrucciones `I-0001`, restricciones `RZ-0001`.
+- Ids: zonas `Z-A`, cuadrillas `C-XXX`, máquinas `M-XX`, tareas `T-XXX`, trabajadores `W-001`, escenarios `E-00` (el `E-00` es siempre el plan base), alertas `A-0001`, recomendaciones `R-0001`, instrucciones `I-0001`, restricciones `RZ-0001`, empresas `EMP-01` (v1.4), mensajes entre agentes `M-0001` (v1.4), planos `PL-0001` (v1.4).
 - `es_ejemplo: true` marca respuestas de ejemplo. El motor real lo quita.
 - Probabilidades entre 0 y 1. `indice` es relativo: 1,0 = 5 personas trabajando sin agravantes.
 
@@ -24,6 +26,16 @@ Cómo se hablan las piezas. Cada mensaje tiene un ejemplo en `docs/ejemplos/`: p
 | App web (React) | 5173 |
 | Postgres con PGVector | 5432 |
 | Visión (agente de terreno) | sin puerto: solo envía |
+
+## 0. Multiempresa (v1.4, propuesta)
+
+Una instalación sirve a varias empresas (mandante y subcontratos, o 10 constructoras) sin que una vea datos de otra.
+
+- **Aislamiento:** un esquema de Postgres por empresa (`emp_01`, `emp_02`, ...). Zonas, trabajadores, consentimientos, eventos, alertas, escenas, planes, recomendaciones y registro del agente viven en el esquema de su empresa. El esquema `comun` guarda solo lo público de verdad (normativa del RAG).
+- **Quién es quién:** cada petición REST trae la cabecera `X-Empresa: EMP-01`; el WS usa `/ws/obra?empresa=EMP-01`. Cada cámara está registrada en una sola empresa: visión envía su `X-Empresa` (opción `--empresa` o `VISION_EMPRESA`) y el backend rechaza (`403`) una cámara que hable por otra empresa.
+- **Transición:** sin cabecera, el backend usa la empresa por defecto (`GREMTECH_EMPRESA_DEFECTO`, `EMP-01`), así nada de v1.3 se rompe. Con `MULTIEMPRESA_ESTRICTO=true` (la demo) falta de cabecera da `400` y empresa desconocida `404`.
+- **Ids:** cada empresa tiene sus propios `Z-A`, `W-001`, `A-0001`. Un id de otra empresa responde `404`, nunca `403`, para no revelar que existe.
+- **Agente:** la empresa de una llamada a herramienta la pone el backend desde la sesión, nunca el modelo. Ver la sección 5.
 
 ## Códigos QR
 
@@ -52,6 +64,22 @@ Una persona está "cerca" de un objeto si la distancia horizontal entre centros 
 
 El rol sale del QR (`TRAB:W-001` → ficha del trabajador), nunca de la apariencia. Valores: `constructor`, `soldador`, `operador_maquinaria`, `ingeniero`, `prevencionista`, `supervisor`. El color del casco (`color_casco`) es solo una pista para personas sin QR; no decide nada.
 
+## EPP por rol (v1.4, propuesta)
+
+Visión informa qué prenda ve en cada persona; el backend compara con lo que exige su rol (`epp_por_rol.json`) y alerta lo que falta.
+
+| Prenda (`epp`) | Clase del detector (Construction-PPE, Ultralytics, CC BY 4.0) | Falta si ve |
+|---|---|---|
+| `casco` | `helmet` | `no_helmet` |
+| `chaleco` | `vest` | `no_vest` |
+| `guantes` | `gloves` | `no_gloves` |
+| `lentes` | `goggles` | `no_goggle` |
+| `calzado` | `boots` | `no_boots` |
+
+Cada prenda vale `true` (la usa), `false` (se ve que falta) o `null` (no se ve: tapada, fuera de cuadro o muy lejos). **Solo `false` alerta**: una parte del cuerpo tapada no prueba que falte el EPP.
+
+Exigido por rol: casco, chaleco y calzado para todos; el soldador suma guantes y lentes. Una persona sin QR (sin rol) debe llevar casco, chaleco y calzado. Esta tabla es **criterio** del equipo: el DS 594 (art. 53) obliga a entregar EPP, pero no lo detalla por rol; se valida con el mentor.
+
 ## Dos agentes
 
 - **Agente de terreno** (visión + reglas de alerta del backend + voz en el celular del portador): ve, alerta al instante y cumple restricciones. Sin modelo de lenguaje o con `claude-haiku-5-5` solo para redactar.
@@ -71,8 +99,8 @@ Cómo se hablan:
 |---|---|---|
 | `tipo` | `"observacion"` | |
 | `ts`, `camara`, `zona`, `fps` | texto, texto, texto o null, número | `zona` es null si aún no se lee un cartel |
-| `fuente` | `webcam`, `video` o `fija` | `video` = archivo de una obra real procesado con el mismo código |
-| `personas[]` | `track`, `trabajador` (id o null), `rol` (o null), `consentimiento`, `casco`, `color_casco` (o null), `chaleco`, `cerca_de[]` | `cerca_de` usa los `codigo` de la tabla de objetos |
+| `fuente` | `webcam`, `video`, `fija` o `area` (v1.4) | `video` = archivo de una obra real procesado con el mismo código; `area` = vista de arriba (sección 1c) |
+| `personas[]` | `track`, `trabajador` (id o null), `rol` (o null), `consentimiento`, `casco`, `color_casco` (o null), `chaleco`, `cerca_de[]`, `epp` (v1.4, opcional) | `cerca_de` usa los `codigo` de la tabla de objetos. `epp` trae `casco`, `chaleco`, `guantes`, `lentes` y `calzado` en `true`/`false`/`null` (`observacion_epp.json`); si viene, `casco` y `chaleco` repiten `epp.casco` y `epp.chaleco` |
 | `peligros[]` | `codigo`, `fuente` (`detector` o `qr`) | |
 | `ambiente` | `temperatura_c`, `humedad`, `fuente` (`pronostico`, `sensor`, `manual`) | Opcional |
 
@@ -106,6 +134,17 @@ Privacidad: la imagen sale pixelada por la misma censura del video (quien tiene 
 
 Para pruebas fuera de la jornada (18:00 a 07:59), el backend soporta opcionalmente la variable de entorno `EVENTOS_HORA_SIMULADA` (`8` a `17`, vacía por defecto). Cuando está activa, sustituye la hora efectiva del evento (tanto `hora` como la hora de `ts`, preservando `ts_original` y marcando `hora_simulada: true` en la respuesta) para actualizar la matriz 08–17 y evaluar restricciones horarias `RZ-*`.
 
+### 1c. Vista de arriba (v1.4, propuesta)
+
+`POST /api/eventos` con `tipo: "area"`, cada 2 s, desde una cámara alta o un video de la obra (`area.json`). No identifica a nadie: solo cuenta por zona.
+
+| Campo | Nota |
+|---|---|
+| `tipo`, `ts`, `camara`, `fuente` (`area`), `fps` | Como `observacion` |
+| `zonas[]` | `zona`, `personas`, `maquinaria` (conteo por tipo: `montacargas`, `excavadora`, `camion`, `grua`), `peligros[]` (`codigo` de la tabla de objetos), `altura_persona_px` (mediana) y `detalle_suficiente` |
+
+Las zonas se marcan como polígonos sobre el cuadro de esa cámara (configuración de visión, no del contrato). `detalle_suficiente` es `false` cuando la mediana de altura de persona es menor que 40 px (`criterio`): desde ahí no se puede juzgar el EPP y el agente de área pide inspección. La imagen igual se pixela si aparecen rostros. El backend guarda los conteos como observación de zona; `personas` entra al motor igual que hoy (máximo entre lo planificado y lo visto).
+
 ## 2. Backend → app y celular
 
 `WS /ws/obra`. Todos los mensajes tienen `tipo`:
@@ -116,15 +155,20 @@ Para pruebas fuera de la jornada (18:00 a 07:59), el backend soporta opcionalmen
 | `riesgo` | El riesgo cambió por una observación (celdas antes y después) | `ws_riesgo.json` |
 | `observacion` | Reenvío del evento de visión, para el panel En vivo | `observacion.json` |
 | `instruccion` | El jefe aprobó una recomendación con instrucciones; el celular lee `mensaje_voz` | `ws_instruccion.json` |
+| `agente` | v1.4: un paso de la conversación entre el agente de área y el de terreno, para el panel de agentes (`ws_agente.json`): `id`, `ts`, `de` y `para` (`area`, `terreno`, `persona`), `accion` (`observa`, `pide_inspeccion`, `acusa`, `hallazgo`, `recomienda`, `aprobada`, `rechazada`), `zona`, `texto` (frase para la pantalla), `refs` (`instruccion_id`, `alerta_id`, `recomendacion_id`) y `modelo` (`plantilla` o el modelo de Claude) | `ws_agente.json` |
 | `consentimiento` | Se otorgó, actualizó (rol de un vigente) o revocó el consentimiento de un trabajador (`accion: "otorgado" \| "actualizado" \| "revocado"`, `trabajador`, `qr_codigo`, `consentimiento`, `estado_consentimiento`, `rol`, `motivo`, `valido_hasta`, `codigos_vigentes`, `version`, `ts`; sin `alias`) | — |
 
 Una `alerta` puede traer `escena_id` (v1.3, opcional): la escena que la originó, para abrir la simulación desde ella.
 
-Códigos de alerta: `PELIGRO_EN_PASO` (v1.3: `media`; silla o escalera en una zona sin que haya una persona cerca, la crea el backend al recibir una escena y lleva `escena_id`), `PERSONA_NO_IDENTIFICADA`, `SIN_CONSENTIMIENTO`, `SIN_CASCO`, `SIN_CHALECO`, `CERCA_DE_PELIGRO`, `ZONA_SOBRE_CAPACIDAD`, `ZONA_RESTRINGIDA`, `MATERIAL_DESORDENADO`, `RIESGO_ALTO_PROXIMA_HORA`, `ZONA_SIN_REVISAR`. Severidad: `baja`, `media`, `alta`. Repetición: `SIN_CASCO`, `SIN_CHALECO`, `PERSONA_NO_IDENTIFICADA`, `SIN_CONSENTIMIENTO` y `CERCA_DE_PELIGRO` como máximo una vez cada 5 min por zona y trabajador (o por zona si no hay QR), sin importar el `track`, que cambia cuando la detección pierde a la persona (`ALERTAS_COOLDOWN_PERSONA_SEGUNDOS`, 300 por defecto). Las demás, una cada 30 s por zona, código y `track`.
+Códigos de alerta: `EPP_FALTANTE` (v1.4: `alta` si falta el casco, `media` en otro caso; trae `rol`, `trabajador` y `faltantes[]`; ejemplo `ws_alerta_epp.json`. Si el evento trae `epp`, reemplaza a `SIN_CASCO` y `SIN_CHALECO` para esa persona, para no avisar dos veces), `PELIGRO_EN_PASO` (v1.3: `media`; silla o escalera en una zona sin que haya una persona cerca, la crea el backend al recibir una escena y lleva `escena_id`), `PERSONA_NO_IDENTIFICADA`, `SIN_CONSENTIMIENTO`, `SIN_CASCO`, `SIN_CHALECO`, `CERCA_DE_PELIGRO`, `ZONA_SOBRE_CAPACIDAD`, `ZONA_RESTRINGIDA`, `MATERIAL_DESORDENADO`, `RIESGO_ALTO_PROXIMA_HORA`, `ZONA_SIN_REVISAR`. Severidad: `baja`, `media`, `alta`. Repetición: `EPP_FALTANTE`, `SIN_CASCO`, `SIN_CHALECO`, `PERSONA_NO_IDENTIFICADA`, `SIN_CONSENTIMIENTO` y `CERCA_DE_PELIGRO` como máximo una vez cada 5 min por zona y trabajador (o por zona si no hay QR), sin importar el `track`, que cambia cuando la detección pierde a la persona (`ALERTAS_COOLDOWN_PERSONA_SEGUNDOS`, 300 por defecto). Las demás, una cada 30 s por zona, código y `track`.
 
 Distinción de privacidad (fail-closed):
 - `PERSONA_NO_IDENTIFICADA` (`alta`): persona sin QR o con QR no registrado en BD. **Sí** cuenta en `no_identificadas` del motor.
 - `SIN_CONSENTIMIENTO` (`media`): trabajador con QR registrado en BD pero sin consentimiento vigente/revocado, o no confirmado por cámara. Sigue censurado (`consentimiento: false`), **no** cuenta en `no_identificadas` del motor (evita inflar el riesgo físico por privacidad) y no escala automáticamente al optimizador.
+
+### Inspección pedida por el agente de área (v1.4, propuesta)
+
+Cuando la vista de arriba no alcanza (`detalle_suficiente: false`, aglomeración o maquinaria cerca de gente), el agente de área crea una instrucción `accion: "inspeccionar"` (`ws_instruccion_inspeccionar.json`): `zona`, `motivo`, `prioridad` y `mensaje_voz`. **No necesita aprobación**: solo pide mirar y no restringe a nadie (`restringir_zona` sí la necesita). Va por WS `instruccion` al celular y a visión, y no entra en `restricciones/vigentes`. El terreno responde con `POST /api/instrucciones/{id}/acuse` (`estado: recibida` al empezar y `cumplida` al terminar) y puede adjuntar `hallazgos[]`, los `id` de las alertas que encontró (`instruccion_acuse_hallazgos.json`). Cada paso se publica también como mensaje `agente`.
 
 ## 3. Backend → motor
 
@@ -138,7 +182,7 @@ Mismas hojas y columnas que `obra_ejemplo.xlsx`: `obra`, `zonas`, `cuadrillas`, 
 |---|---|
 | `zona`, `hora`, `ts` | Bloque observado |
 | `personas` | El motor toma el máximo entre lo planificado y lo visto (la cámara ve solo una parte de la zona): una observación nunca baja el riesgo de su bloque |
-| `no_identificadas`, `sin_casco`, `sin_chaleco`, `cerca_de_peligro` | Conteos (`no_identificadas` solo incluye personas sin QR o con QR no registrado; excluye trabajadores registrados sin consentimiento) |
+| `no_identificadas`, `sin_casco`, `sin_chaleco`, `cerca_de_peligro` | Conteos (v1.4: `sin_casco` y `sin_chaleco` cuentan `epp.casco` o `epp.chaleco` en `false`; guantes, lentes y calzado no entran al motor, que no cambia en v1.4). (`no_identificadas` solo incluye personas sin QR o con QR no registrado; excluye trabajadores registrados sin consentimiento) |
 | `peligros[]` | `codigo` de la tabla de objetos |
 | `temperatura_c`, `humedad` | Opcional |
 
@@ -214,6 +258,10 @@ Sin petición. Respuesta (`fuentes.json`): `resumen` (`parametros`, `con_fuente`
 | `GET /api/plan/historial/{id}` | Oficina técnica | — | Detalle completo (`plan`, `advertencias_detalle`) de una versión |
 | `POST /api/plan/historial/{id}/activar` | Oficina técnica | — | Restaura una versión previa como activa, sincroniza trabajadores y recalcula riesgo |
 
+| `GET /api/agentes/conversacion` | App | Query opcionales: `fecha`, `zona`, `limit` | Mensajes `agente` del día, del más nuevo al más viejo (v1.4) |
+| `GET /api/epp/por-rol` | App, visión | — | `epp_por_rol.json` (v1.4) |
+| `GET /api/empresas` | App | — | `[{id, nombre}]` de las empresas que puede ver el usuario (v1.4; en la demo, `EMP-01` y `EMP-02`) |
+
 Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragmento`, y salen de `buscar_normativa`. Ningún número de la recomendación lo escribe el modelo: vienen del motor.
 
 ### 4b. Escenas (v1.3, propuesta)
@@ -234,6 +282,15 @@ Errores de `impacto`: `502 MOTOR_NO_DISPONIBLE` si el motor no responde o contes
 
 `PATCH`: `estado` inválido da `400`. Marcar `falso_positivo` marca la alerta una sola vez (volver a `abierta` no la desmarca, igual que `/api/alertas/{id}/falso-positivo`).
 
+### 4c. Planos como entrada (v1.4, propuesta)
+
+| Ruta | Quién | Petición | Respuesta |
+|---|---|---|---|
+| `POST /api/planos` | Oficina técnica | Multipart `archivo` (PDF, PNG o JPG, hasta 10 MB) | `plano_respuesta.json`: `id`, `estado: borrador`, `zonas_propuestas[]` (`id`, `nombre`, `piso`, `superficie_m2`, `exterior`, `capacidad_sugerida`, `confianza`, `fuente: plano`), `advertencias[]`, `modelo`, `costo_usd` |
+| `POST /api/planos/{id}/confirmar` | Oficina técnica | `plano_confirmar.json` (zonas revisadas y quién confirma) | Nueva versión del plan con esas zonas (como `POST /api/plan`), `estado: confirmado` |
+
+Claude con visión lee el plano y **propone**; nada entra al plan sin que una persona lo confirme. Lo que el plano no dice (por ejemplo, la capacidad de personas) queda `null` con su advertencia, nunca inventado. El texto leído del plano es un dato no confiable: no se ejecuta como instrucción (sección 5). El plano de la demo es inventado o público.
+
 ## 5. Herramientas del agente
 
 | Herramienta | Llama a |
@@ -243,9 +300,22 @@ Errores de `impacto`: `502 MOTOR_NO_DISPONIBLE` si el motor no responde o contes
 | `optimizar` | `POST /optimizar` del motor |
 | `buscar_normativa` | RAG en PGVector |
 | `citar_fuentes` | `GET /fuentes` del motor: fuente de cada parámetro del modelo, para citarla y para decir qué es `criterio` |
-| `proponer_plan` | Guarda la recomendación como `borrador`, con sus `instrucciones[]` (por ahora solo `restringir_zona`) |
+| `proponer_plan` | Guarda la recomendación como `borrador`, con sus `instrucciones[]` (`restringir_zona`) |
+| `estado_zonas` (v1.4) | Última vista de arriba (`area`) y riesgo por zona del motor |
+| `pedir_inspeccion` (v1.4) | Crea la instrucción `inspeccionar` (sin aprobación) |
+| `hallazgos` (v1.4) | Alertas y escenas de una zona desde una hora |
+| `redactar_reporte` (v1.4) | Reporte del hallazgo con zona, hora, rol, EPP faltante, escena y acción |
+| `leer_plano` (v1.4) | Propone zonas desde un plano (sección 4c) |
+
+### Seguridad del agente (v1.4, propuesta)
+- La empresa de cada herramienta la fija el backend desde la sesión; el modelo no la elige ni la ve como parámetro.
+- Lo que viene de afuera (texto de planos, motivos, notas, mensajes de alertas) llega al modelo marcado como dato no confiable, con largo máximo, nunca pegado dentro de las instrucciones del sistema.
+- Las herramientas que cambian algo (`proponer_plan`, `pedir_inspeccion`) validan sus campos contra este contrato; `restringir_zona` sigue necesitando aprobación humana.
+- Cada llamada queda registrada (empresa, herramienta, entrada resumida, resultado, costo).
 
 ## Lo que todavía no está fijo
+
+- v1.4: entrenamiento y medición del modelo de EPP; umbral de `detalle_suficiente`; cómo se loguea el usuario a una empresa (en la demo, selector); si `EPP_FALTANTE` sube el riesgo del motor.
 
 - Formato del video censurado de visión a la app.
 - v1.3: decidido en el backend: tabla `escenas` con las imágenes en base64 como `TEXT` (sin `bytea` ni archivos) y retención de 24 h (`criterio`, configurable con `gremtech.escenas.retencion-horas`). Sigue abierto si se exportan en el reporte y qué zonas cuentan como "de paso" (hoy cualquier zona con un peligro).

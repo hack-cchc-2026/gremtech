@@ -1,0 +1,48 @@
+{
+  "aviso": "Criterio del equipo: el DS 594 (art. 53) obliga a entregar EPP, pero no lo detalla por rol. Validar con el mentor.",
+  "tipo": "criterio",
+  "base": [
+    "casco",
+    "chaleco",
+    "calzado"
+  ],
+  "por_rol": {
+    "constructor": [
+      "casco",
+      "chaleco",
+      "calzado"
+    ],
+    "soldador": [
+      "casco",
+      "chaleco",
+      "calzado",
+      "guantes",
+      "lentes"
+    ],
+    "operador_maquinaria": [
+      "casco",
+      "chaleco",
+      "calzado"
+    ],
+    "ingeniero": [
+      "casco",
+      "chaleco",
+      "calzado"
+    ],
+    "prevencionista": [
+      "casco",
+      "chaleco",
+      "calzado"
+    ],
+    "supervisor": [
+      "casco",
+      "chaleco",
+      "calzado"
+    ]
+  },
+  "sin_rol": [
+    "casco",
+    "chaleco",
+    "calzado"
+  ]
+}

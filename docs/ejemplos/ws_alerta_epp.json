@@ -1,0 +1,20 @@
+{
+  "tipo": "alerta",
+  "id": "A-0004",
+  "codigo": "EPP_FALTANTE",
+  "zona": "Z-C",
+  "severidad": "media",
+  "track": 12,
+  "trabajador": "W-002",
+  "rol": "soldador",
+  "faltantes": [
+    "guantes"
+  ],
+  "mensaje": "Soldador sin guantes en Acopio y patio de maniobras",
+  "destinatarios": [
+    "supervisor",
+    "prevencionista",
+    "portador"
+  ],
+  "ts": "2026-12-19T11:52:10.600-03:00"
+}

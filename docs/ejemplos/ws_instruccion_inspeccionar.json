@@ -1,0 +1,16 @@
+{
+  "tipo": "instruccion",
+  "id": "I-0003",
+  "recomendacion_id": null,
+  "accion": "inspeccionar",
+  "zona": "Z-C",
+  "motivo": "4 personas y un montacargas en Z-C; desde arriba no se distingue el EPP",
+  "prioridad": "alta",
+  "origen": "agente_area",
+  "destinatarios": [
+    "portador"
+  ],
+  "mensaje_voz": "Inspección en zona C: revisar el equipo de protección.",
+  "estado": "enviada",
+  "ts": "2026-12-19T11:50:40.000-03:00"
+}

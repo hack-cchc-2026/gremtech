@@ -1,0 +1,34 @@
+{
+  "id": "PL-0001",
+  "estado": "borrador",
+  "archivo": "plano_demo.pdf",
+  "paginas": 1,
+  "zonas_propuestas": [
+    {
+      "id": "Z-A",
+      "nombre": "Excavación y fundaciones",
+      "piso": 0,
+      "superficie_m2": 420,
+      "exterior": true,
+      "capacidad_sugerida": null,
+      "confianza": "media",
+      "fuente": "plano"
+    },
+    {
+      "id": "Z-C",
+      "nombre": "Acopio y patio de maniobras",
+      "piso": 0,
+      "superficie_m2": 180,
+      "exterior": true,
+      "capacidad_sugerida": null,
+      "confianza": "alta",
+      "fuente": "plano"
+    }
+  ],
+  "advertencias": [
+    "La capacidad de personas no sale del plano: la completa la oficina técnica"
+  ],
+  "modelo": "claude-sonnet-5-5",
+  "costo_usd": 0.02,
+  "es_ejemplo": true
+}

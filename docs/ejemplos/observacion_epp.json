@@ -1,0 +1,46 @@
+{
+  "tipo": "observacion",
+  "ts": "2026-12-19T11:52:10.300-03:00",
+  "camara": "cam-01",
+  "fuente": "webcam",
+  "zona": "Z-C",
+  "fps": 7.6,
+  "personas": [
+    {
+      "track": 12,
+      "trabajador": "W-002",
+      "rol": "soldador",
+      "consentimiento": true,
+      "casco": true,
+      "color_casco": null,
+      "chaleco": true,
+      "cerca_de": [],
+      "epp": {
+        "casco": true,
+        "chaleco": true,
+        "guantes": false,
+        "lentes": null,
+        "calzado": true
+      }
+    },
+    {
+      "track": 14,
+      "trabajador": null,
+      "rol": null,
+      "consentimiento": false,
+      "casco": false,
+      "color_casco": null,
+      "chaleco": true,
+      "cerca_de": [],
+      "epp": {
+        "casco": false,
+        "chaleco": true,
+        "guantes": null,
+        "lentes": null,
+        "calzado": null
+      }
+    }
+  ],
+  "peligros": [],
+  "ambiente": null
+}

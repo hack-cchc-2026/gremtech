@@ -1,0 +1,17 @@
+{
+  "zonas": [
+    {
+      "id": "Z-A",
+      "nombre": "Excavación y fundaciones",
+      "exterior": true,
+      "capacidad_personas": 8
+    },
+    {
+      "id": "Z-C",
+      "nombre": "Acopio y patio de maniobras",
+      "exterior": true,
+      "capacidad_personas": 6
+    }
+  ],
+  "confirmado_por": "oficina_tecnica"
+}

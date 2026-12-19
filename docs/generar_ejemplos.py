@@ -768,6 +768,68 @@ def main():
         "mensaje": "Constructor en Zona B durante el izaje: solo operador, prevencionista y supervisor",
         "destinatarios": ["supervisor", "portador"], "ts": f"{FECHA}T11:49:02.000{TZ}"})
 
+    # ---- v1.4 (propuesta): EPP por rol, vista de arriba, inspección, agentes y planos
+    guardar("observacion_epp.json", {
+        "tipo": "observacion", "ts": f"{FECHA}T11:52:10.300{TZ}", "camara": "cam-01", "fuente": "webcam", "zona": "Z-C", "fps": 7.6,
+        "personas": [
+            {"track": 12, "trabajador": "W-002", "rol": "soldador", "consentimiento": True, "casco": True,
+             "color_casco": None, "chaleco": True, "cerca_de": [],
+             "epp": {"casco": True, "chaleco": True, "guantes": False, "lentes": None, "calzado": True}},
+            {"track": 14, "trabajador": None, "rol": None, "consentimiento": False, "casco": False,
+             "color_casco": None, "chaleco": True, "cerca_de": [],
+             "epp": {"casco": False, "chaleco": True, "guantes": None, "lentes": None, "calzado": None}}],
+        "peligros": [], "ambiente": None})
+    guardar("area.json", {
+        "tipo": "area", "ts": f"{FECHA}T11:50:00.000{TZ}", "camara": "cam-area", "fuente": "area", "fps": 9.5,
+        "zonas": [
+            {"zona": "Z-A", "personas": 3, "maquinaria": {"excavadora": 1}, "peligros": [],
+             "altura_persona_px": 64, "detalle_suficiente": True},
+            {"zona": "Z-C", "personas": 4, "maquinaria": {"montacargas": 1}, "peligros": ["material_desordenado"],
+             "altura_persona_px": 21, "detalle_suficiente": False}]})
+    guardar("ws_instruccion_inspeccionar.json", {
+        "tipo": "instruccion", "id": "I-0003", "recomendacion_id": None, "accion": "inspeccionar", "zona": "Z-C",
+        "motivo": "4 personas y un montacargas en Z-C; desde arriba no se distingue el EPP",
+        "prioridad": "alta", "origen": "agente_area", "destinatarios": ["portador"],
+        "mensaje_voz": "Inspección en zona C: revisar el equipo de protección.",
+        "estado": "enviada", "ts": f"{FECHA}T11:50:40.000{TZ}"})
+    guardar("instruccion_acuse_hallazgos.json", {
+        "estado": "cumplida", "camara": "cam-01", "ts": f"{FECHA}T11:53:05.000{TZ}", "hallazgos": ["A-0004"]})
+    guardar("ws_alerta_epp.json", {
+        "tipo": "alerta", "id": "A-0004", "codigo": "EPP_FALTANTE", "zona": "Z-C", "severidad": "media",
+        "track": 12, "trabajador": "W-002", "rol": "soldador", "faltantes": ["guantes"],
+        "mensaje": "Soldador sin guantes en Acopio y patio de maniobras",
+        "destinatarios": ["supervisor", "prevencionista", "portador"], "ts": f"{FECHA}T11:52:10.600{TZ}"})
+    guardar("ws_agente.json", {
+        "tipo": "agente", "id": "M-0002", "ts": f"{FECHA}T11:50:40.100{TZ}", "de": "area", "para": "terreno",
+        "accion": "pide_inspeccion", "zona": "Z-C",
+        "texto": "Veo 4 personas y un montacargas en Z-C, pero desde arriba no distingo su EPP. Pido inspección en terreno.",
+        "refs": {"instruccion_id": "I-0003", "alerta_id": None, "recomendacion_id": None},
+        "modelo": "plantilla", "es_ejemplo": True})
+    guardar("epp_por_rol.json", {
+        "aviso": "Criterio del equipo: el DS 594 (art. 53) obliga a entregar EPP, pero no lo detalla por rol. Validar con el mentor.",
+        "tipo": "criterio",
+        "base": ["casco", "chaleco", "calzado"],
+        "por_rol": {"constructor": ["casco", "chaleco", "calzado"],
+                    "soldador": ["casco", "chaleco", "calzado", "guantes", "lentes"],
+                    "operador_maquinaria": ["casco", "chaleco", "calzado"],
+                    "ingeniero": ["casco", "chaleco", "calzado"],
+                    "prevencionista": ["casco", "chaleco", "calzado"],
+                    "supervisor": ["casco", "chaleco", "calzado"]},
+        "sin_rol": ["casco", "chaleco", "calzado"]})
+    guardar("plano_respuesta.json", {
+        "id": "PL-0001", "estado": "borrador", "archivo": "plano_demo.pdf", "paginas": 1,
+        "zonas_propuestas": [
+            {"id": "Z-A", "nombre": "Excavación y fundaciones", "piso": 0, "superficie_m2": 420, "exterior": True,
+             "capacidad_sugerida": None, "confianza": "media", "fuente": "plano"},
+            {"id": "Z-C", "nombre": "Acopio y patio de maniobras", "piso": 0, "superficie_m2": 180, "exterior": True,
+             "capacidad_sugerida": None, "confianza": "alta", "fuente": "plano"}],
+        "advertencias": ["La capacidad de personas no sale del plano: la completa la oficina técnica"],
+        "modelo": "claude-sonnet-5-5", "costo_usd": 0.02, "es_ejemplo": True})
+    guardar("plano_confirmar.json", {
+        "zonas": [{"id": "Z-A", "nombre": "Excavación y fundaciones", "exterior": True, "capacidad_personas": 8},
+                  {"id": "Z-C", "nombre": "Acopio y patio de maniobras", "exterior": True, "capacidad_personas": 6}],
+        "confirmado_por": "oficina_tecnica"})
+
     top = sorted(sim["celdas"], key=lambda c: -c["prob"])[:5]
     print("Celdas de mayor riesgo:", [(c["zona"], c["hora"], c["indice"]) for c in top])
     print("Escenarios:", [(e["id"], e["reduccion_pct"], e["atraso_h"], e["no_dominado"]) for e in opt["escenarios"]])

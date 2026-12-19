@@ -1,0 +1,17 @@
+{
+  "tipo": "agente",
+  "id": "M-0002",
+  "ts": "2026-12-19T11:50:40.100-03:00",
+  "de": "area",
+  "para": "terreno",
+  "accion": "pide_inspeccion",
+  "zona": "Z-C",
+  "texto": "Veo 4 personas y un montacargas en Z-C, pero desde arriba no distingo su EPP. Pido inspección en terreno.",
+  "refs": {
+    "instruccion_id": "I-0003",
+    "alerta_id": null,
+    "recomendacion_id": null
+  },
+  "modelo": "plantilla",
+  "es_ejemplo": true
+}
