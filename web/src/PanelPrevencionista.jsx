@@ -80,7 +80,7 @@ function DailyZones({ zones, alerts, fecha, scenes }) {
 }
 
 export default function PanelPrevencionista({ cells, alerts, go, openRisk, recommendation, obra, zoneList = [], connected = false,
-  workers = [], changes = [], backendStatus = '', backendError = '', fecha, reviews, riskExample, planFallback }) {
+  workers = [], changes = [], backendStatus = '', backendError = '', fecha, reviews, riskExample, planFallback, planPending }) {
   const [hour, setHour] = useState(11);
   const [verEscena, setVerEscena] = useState(null);
   const peligros = useEscenas(connected, fecha, alerts);
@@ -109,7 +109,7 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
       <div className="panelheadactions"><StateBadge state={connected ? 'Conectado' : loading ? 'Cargando' : 'Sin conexión'}/>
         <button className="reportbutton" aria-haspopup="dialog" onClick={() => setReportOpen(true)}><FileText size={17}/> Reporte diario</button></div>
     </div>
-    <p className="uisource">{planFallback ? 'Plan de ejemplo local · esperando el plan del backend.' : 'Plan recibido del backend.'} {' '}
+    <p className="uisource">{planPending ? 'Esperando plan de la empresa.' : planFallback ? 'Plan de ejemplo local · esperando el plan del backend.' : 'Plan recibido del backend.'} {' '}
       {riskExample === true ? 'Riesgo calculado con datos de ejemplo.' : riskExample === false ? 'Riesgo recibido del motor Monte Carlo.' : 'El modo del motor aún no está informado.'}</p>
     {backendError && <p className="panelerror" role="alert">No se pudieron cargar todos los datos. {backendError}</p>}
     <section className="taskboard" aria-labelledby="task-title" aria-busy={loading}>

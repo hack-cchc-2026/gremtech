@@ -8,7 +8,7 @@ function localCameraConfig(raw) {
   }
   return url;
 }
-function localCameraOnly() {
+function localCameraOnly(bindings) {
   const install = server => { server.middlewares.use((req, res, next) => {
     const route = req.url?.split('?')[0];
     if (!route?.startsWith('/camera-stream') && !route?.startsWith('/area-camera-stream')) return next();
@@ -22,6 +22,12 @@ function localCameraOnly() {
       res.writeHead(403).end('Acceso local requerido');
       return;
     }
+    const binding = bindings[route] || '';
+    const requested = req.headers['x-empresa'] || '';
+    if (binding !== requested) {
+      res.writeHead(403).end('Fuente de video no asociada a la empresa');
+      return;
+    }
     next();
   }); };
   return { name: 'local-camera-only', configureServer: install, configurePreviewServer: install };
@@ -32,6 +38,14 @@ export default defineConfig(({ mode }) => {
   const backend = process.env.GREMTECH_BACKEND_URL || env.GREMTECH_BACKEND_URL || 'http://127.0.0.1:8080';
   const camera = localCameraConfig(process.env.GREMTECH_CENSORED_STREAM_URL || env.GREMTECH_CENSORED_STREAM_URL);
   const areaCamera = localCameraConfig(process.env.GREMTECH_AREA_CENSORED_STREAM_URL || env.GREMTECH_AREA_CENSORED_STREAM_URL);
+  const bindings = {
+    '/camera-stream': process.env.GREMTECH_CENSORED_EMPRESA || env.GREMTECH_CENSORED_EMPRESA || '',
+    '/area-camera-stream': process.env.GREMTECH_AREA_CENSORED_EMPRESA || env.GREMTECH_AREA_CENSORED_EMPRESA || ''
+  };
+  const streamKind = key => {
+    const value = process.env[key] || env[key];
+    return ['example', 'camera'].includes(value) ? value : 'unknown';
+  };
   const proxyFor = url => ({ target: url.origin, changeOrigin: true,
     rewrite: () => url.pathname + url.search,
     configure: proxy => proxy.on('proxyReq', request => {
@@ -44,9 +58,13 @@ export default defineConfig(({ mode }) => {
     ...(areaCamera ? { '/area-camera-stream': proxyFor(areaCamera) } : {})
   };
   return {
-    plugins: [localCameraOnly()],
+    plugins: [localCameraOnly(bindings)],
     define: { __CENSORED_STREAM_CONFIGURED__: JSON.stringify(Boolean(camera)),
-      __AREA_CENSORED_STREAM_CONFIGURED__: JSON.stringify(Boolean(areaCamera)) },
+      __AREA_CENSORED_STREAM_CONFIGURED__: JSON.stringify(Boolean(areaCamera)),
+      __CENSORED_EMPRESA__: JSON.stringify(bindings['/camera-stream']),
+      __AREA_CENSORED_EMPRESA__: JSON.stringify(bindings['/area-camera-stream']),
+      __CENSORED_STREAM_KIND__: JSON.stringify(streamKind('GREMTECH_CENSORED_STREAM_KIND')),
+      __AREA_CENSORED_STREAM_KIND__: JSON.stringify(streamKind('GREMTECH_AREA_CENSORED_STREAM_KIND')) },
     preview: { proxy: cameraProxy },
     server: {
       port: 5173,

@@ -7,6 +7,6 @@ export function scenarioPoints(recommendations) {
       !Number.isFinite(s.atraso_h) || s.atraso_h < 0) return [];
     return [{ id: rec.id, scenarioId: s.id, name: s.nombre || s.id || rec.id,
       risk: s.riesgo, delay: s.atraso_h, interval: Array.isArray(s.ic95) ? s.ic95 : null,
-      example: rec.es_ejemplo === true, date: rec.creada }];
+      example: typeof rec.es_ejemplo === 'boolean' ? rec.es_ejemplo : null, date: rec.creada }];
   });
 }

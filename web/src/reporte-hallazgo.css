@@ -1,0 +1,6 @@
+.findingfields { display:grid; gap:0; margin:14px 0; }
+.findingfields > div { display:grid; grid-template-columns:minmax(120px, 1fr) minmax(0, 2fr); gap:10px; padding:8px 0; border-bottom:1px solid #d2e0e5; }
+.findingfields dt { color:#496572; font-weight:600; }
+.findingfields dd { margin:0; color:#193746; overflow-wrap:anywhere; }
+.findingwarning { padding:10px; border-radius:6px; background:#fff0c6; color:#624910; }
+@media(max-width:500px) { .findingfields > div { grid-template-columns:1fr; gap:3px; } }

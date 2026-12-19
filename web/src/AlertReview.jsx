@@ -3,6 +3,8 @@ import { api } from './backend';
 import { ChevronDown } from 'lucide-react';
 import { VerSimulacion } from './SimulacionEscena';
 import { escenaDeAlerta, patchEscena } from './escenas';
+import ReporteHallazgo from './ReporteHallazgo';
+import { getEmpresaActual } from './empresaScope.js';
 
 function readReviews(key) {
   try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; }
@@ -10,7 +12,9 @@ function readReviews(key) {
 }
 
 export function useAlertReviews(obra, fecha) {
-  const key = 'gremtech:criterio:' + JSON.stringify([obra, fecha || 'sin-fecha']);
+  const empresa = getEmpresaActual();
+  const key = 'gremtech:criterio:' + JSON.stringify(empresa
+    ? [empresa, obra, fecha || 'sin-fecha'] : [obra, fecha || 'sin-fecha']);
   const [stored, setStored] = useState(() => ({ key, values: readReviews(key) }));
   const [persistent, setPersistent] = useState(true);
   useEffect(() => {
@@ -44,6 +48,7 @@ export function AlertReview({ alert, reviews, escenas = [] }) {
   const [error, setError] = useState('');
   const [viendo, setViendo] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [reporte, setReporte] = useState(false);
   const level = alertLevel(alert, reviews);
   const manual = Boolean(reviews.values[alert.id]);
   function assess(value) {
@@ -75,6 +80,9 @@ export function AlertReview({ alert, reviews, escenas = [] }) {
       <small>{alert.zona} · {manual && level !== 'descartada' ? 'Criterio local · Sistema: ' + (alert.severidad || 'sin dato') : 'Alerta ' + alert.id}</small></div>
       <span className="reviewlevel" title={manual ? 'Evaluación del prevencionista' : 'Severidad del sistema'}>{labels[level]}</span></div>
     {escenaId && <button type="button" className="verSimulacion" onClick={() => setViendo(true)}>Ver simulación</button>}
+    <button type="button" className="verSimulacion" onClick={() => setReporte(true)}>Reporte de hallazgo</button>
+    {reporte && <ReporteHallazgo alert={alert} sceneId={escenaId} linked={Boolean(alert.escena_id)}
+      review={reviews.values[alert.id]} onClose={() => setReporte(false)}/>}
     {viendo && <VerSimulacion escenaId={escenaId} onClose={() => setViendo(false)}
       onEstado={estado => { if (estado === 'falso_positivo' && alert.escena_id) reviews.save(alert.id, 'descartada'); }}/>}
     {level === 'descartada' ? <p className="reviewnote">Alerta descartada como falso positivo.{alert.motivo_falso_positivo ? ' ' + alert.motivo_falso_positivo : ''}</p> :
