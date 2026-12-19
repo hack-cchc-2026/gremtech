@@ -1,10 +1,14 @@
-"""Agente de terreno: cámara -> YOLO-World + ByteTrack + QR -> censura -> evento `observacion`.
+"""Agente de visión.
+
+--modo terreno (por defecto): cámara -> YOLO-World + ByteTrack + QR -> censura -> evento `observacion`.
+--modo area: vista de arriba que cuenta por zona sin identificar a nadie -> evento `area` cada 2 s (area.py).
 
 Uso:
     $env:VISION_MODELO = "C:\\ruta\\a\\yolov8s-worldv2.pt"
     $env:VISION_MODELO_SEG = "C:\\ruta\\a\\yolo11n-seg.pt"
     python vision/main.py --fuente 0 --mostrar
     python vision/main.py --fuente obra.mp4 --modelo C:\\ruta\\modelo.pt --salida eventos.jsonl
+    python vision/main.py --modo area --fuente obra.mp4 --zonas vision/zonas_ejemplo.json
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ import cv2
 
 import censura
 import dispositivo
+import empresa
 import evento
 import qr
 import reglas
@@ -38,8 +43,13 @@ COLOR_PELIGRO = (0, 0, 255)
 
 
 def argumentos(argv=None):
-    p = argparse.ArgumentParser(description="Agente de terreno Gremtech")
-    p.add_argument("--fuente", default="0", help="Índice de webcam (0, 1, ...) o ruta a un video")
+    p = argparse.ArgumentParser(description="Agente de visión Gremtech")
+    p.add_argument("--modo", choices=["terreno", "area"], default="terreno",
+                   help="terreno: personas, QR y censura (evento observacion); area: vista de arriba que solo "
+                        "cuenta por zona (evento area cada 2 s, contrato v1.4)")
+    p.add_argument("--fuente", default="0",
+                   help="Índice de webcam (0, 1, ...), ruta a un video o URL de una cámara por red "
+                        "(p. ej. un celular en altura: http://... o rtsp://...)")
     p.add_argument("--modelo", default=os.environ.get("VISION_MODELO"), help="Pesos .pt de YOLO-World (o VISION_MODELO)")
     p.add_argument("--resolucion", default="1440x1080",
                    help="Resolución pedida a la webcam (ANCHOxALTO); lo que pase de 1280 de ancho se reduce para procesar")
@@ -64,6 +74,14 @@ def argumentos(argv=None):
     p.add_argument("--metricas", metavar="ARCHIVO.csv",
                    help="Escribe una fila por cuadro con fps y ms por etapa; al cerrar imprime promedio y p95")
     p.add_argument("--camara", default=evento.CAMARA, help="Identificador de cámara (o VISION_CAMARA)")
+    p.add_argument("--empresa", default=empresa.desde_entorno(), metavar="EMP-01",
+                   help="Empresa de esta cámara (o VISION_EMPRESA): va como X-Empresa en toda petición al backend "
+                        "(contrato v1.4, sección 0); sin ella el backend usa su empresa por defecto")
+    p.add_argument("--zonas", metavar="ARCHIVO.json",
+                   help="(modo area) Polígonos de zona [{zona, puntos: [[x, y], ...]}] en píxeles del cuadro "
+                        "procesado; ver vision/zonas_ejemplo.json")
+    p.add_argument("--marcar-zonas", action="store_true",
+                   help="(modo area) Abre el primer cuadro para marcar los polígonos con clics y los guarda en --zonas")
     p.add_argument("--duracion", type=float, metavar="SEGUNDOS", help="Termina solo tras estos segundos (para medir)")
     p.add_argument("--sin-backend", action="store_true",
                    help="No enviar eventos al backend: solo imprimirlos o escribirlos en --salida")
@@ -85,6 +103,18 @@ def argumentos(argv=None):
                         f"({video.PUERTO} si no se indica; apagado por defecto). Solo loopback, máx. "
                         f"{video.FPS_MAX} fps y {video.MAX_CLIENTES} clientes")
     args = p.parse_args(argv)
+    try:
+        args.empresa = empresa.normalizar(args.empresa)
+    except ValueError as e:
+        p.error(f"--empresa: {e}")
+    if args.marcar_zonas and args.modo != "area":
+        p.error("--marcar-zonas es del --modo area")
+    if args.modo == "area":
+        if not args.zonas:
+            p.error("--modo area necesita --zonas ARCHIVO.json (o --zonas ARCHIVO.json --marcar-zonas para crearlo)")
+        for opcion, valor in (("--escenas", args.escenas), ("--zona", args.zona), ("--escenas-carpeta", args.escenas_carpeta)):
+            if valor:
+                p.error(f"{opcion} no aplica en --modo area (las zonas salen de --zonas)")
     if args.zona is not None:
         m = qr.ZONA.match(f"ZONA:{args.zona.strip().upper()}")
         if not m:
@@ -96,7 +126,7 @@ def argumentos(argv=None):
         p.error("--seg-cada y --qr-cada deben ser 1 o más")
     if not args.modelo:
         p.error("falta el modelo: usa --modelo C:\\ruta\\yolov8s-worldv2.pt o define la variable VISION_MODELO")
-    if args.censura == "silueta" and not args.modelo_seg:
+    if args.modo == "terreno" and args.censura == "silueta" and not args.modelo_seg:
         p.error("falta el modelo de segmentación: usa --modelo-seg C:\\ruta\\yolo11n-seg.pt, "
                 "define VISION_MODELO_SEG o usa --censura caja")
     return args
@@ -244,6 +274,27 @@ def publicar_video(servidor, proceso: "Proceso", decision, cuadro, lecturas, ts:
     return servidor.publicar(cuadro_para_video(cuadro, lecturas), ts)
 
 
+class Fallas:
+    """Cuadros descartados por una excepción: avisa con el detalle la primera vez y después cada 5 s."""
+
+    AVISO_S = 5.0
+
+    def __init__(self):
+        self.total = 0
+        self._aviso = float("-inf")
+
+    def registrar(self, error: Exception) -> None:
+        self.total += 1
+        ahora = time.monotonic()
+        if self.total == 1:
+            log("falló el proceso de un cuadro; se descarta y el video se suspende:\n"
+                + "".join(traceback.format_exception(error)).rstrip())
+            self._aviso = ahora
+        elif ahora - self._aviso >= self.AVISO_S:
+            log(f"siguen fallando cuadros ({self.total} en total): {type(error).__name__}: {error}")
+            self._aviso = ahora
+
+
 def procesar_cuadro(proceso: "Proceso", cuadro, servidor=None, ts: str | None = None):
     """(resultado de `procesar`, None) o (None, excepción). Si algo falla, el video se suspende (fallo cerrado)."""
     try:
@@ -306,8 +357,17 @@ def dibujar(cuadro, detecciones, personas, decision, zona, fps, backend=None, zo
         cv2.putText(cuadro, linea, (10, 28 + 30 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2, cv2.LINE_AA)
 
 
+def iniciar_empresa(args) -> None:
+    empresa.fijar(args.empresa)
+    log(f"empresa {args.empresa}: X-Empresa en toda petición al backend" if args.empresa
+        else "sin --empresa: el backend usa su empresa por defecto")
+
+
 def main(argv=None) -> int:
     args = argumentos(argv)
+    iniciar_empresa(args)
+    if args.modo == "area":
+        return main_area(args)
     detector = Detector(args.modelo, imgsz=args.imgsz, dispositivo=args.dispositivo)
     log(f"modelo {args.modelo} en {detector.device}, imgsz {args.imgsz}; seg cada {args.seg_cada}, QR cada {args.qr_cada}")
     captura = Captura(args.fuente, parsear_resolucion(args.resolucion))
@@ -361,8 +421,7 @@ def main(argv=None) -> int:
     metricas = Metricas(args.metricas) if args.metricas else None
     fps = 0.0
     cuadros = 0
-    fallas = 0
-    aviso_falla = float("-inf")
+    fallas = Fallas()
     t_inicio = t_prev = time.perf_counter()
     try:
         while True:
@@ -376,14 +435,7 @@ def main(argv=None) -> int:
             if error is not None:
                 # Fallo cerrado: este cuadro no sale (ni evento ni video) y el video queda suspendido
                 # hasta que un cuadro se procese bien.
-                fallas += 1
-                if fallas == 1:
-                    log("falló el proceso de un cuadro; se descarta y el video se suspende:\n"
-                        + "".join(traceback.format_exception(error)).rstrip())
-                    aviso_falla = time.monotonic()
-                elif time.monotonic() - aviso_falla >= 5:
-                    log(f"siguen fallando cuadros ({fallas} en total): {type(error).__name__}: {error}")
-                    aviso_falla = time.monotonic()
+                fallas.registrar(error)
                 if args.duracion and time.perf_counter() - t_inicio >= args.duracion:
                     break
                 continue
@@ -438,8 +490,8 @@ def main(argv=None) -> int:
             if metricas.filas:
                 log("tiempos por etapa:\n" + metricas.texto())
             metricas.cerrar()
-        if fallas:
-            log(f"{fallas} cuadros descartados por fallas en el proceso")
+        if fallas.total:
+            log(f"{fallas.total} cuadros descartados por fallas en el proceso")
         if servidor:
             log(f"video: {servidor.transmision.publicados} cuadros enviados")
             servidor.detener()
@@ -453,6 +505,141 @@ def main(argv=None) -> int:
         if enviador:
             enviador.detener()
         proceso.cerrar()
+        captura.cerrar()
+        emisor.cerrar()
+        if args.mostrar:
+            cv2.destroyAllWindows()
+    return 0
+
+
+
+def procesar_area(detector, zonas, cuadro, censurar: bool, servidor=None, ts: str | None = None):
+    """Como `procesar_cuadro`: (resultado, None) o (None, excepción) con el video suspendido (fallo cerrado)."""
+    import area
+
+    try:
+        return area.procesar(detector, zonas, cuadro, censurar, servidor, ts), None
+    except Exception as e:  # noqa: BLE001 - el cuadro se descarta y el bucle sigue
+        if servidor is not None:
+            servidor.suspender(f"{type(e).__name__}: {e}")
+        return None, e
+
+
+def marcar_zonas_area(args, detector, captura) -> int:
+    import area
+
+    cuadro = captura.leer()
+    if cuadro is None:
+        log("la fuente no entregó ningún cuadro")
+        return 1
+    # La ventana es local, pero igual se muestra con las personas pixeladas.
+    area.pixelar_personas(cuadro, detector.detectar(cuadro))
+    zonas = area.marcar_zonas(cuadro)
+    if not zonas:
+        log("no se marcó ninguna zona; no se guardó nada")
+        return 1
+    area.guardar_zonas(args.zonas, zonas, captura.ancho, captura.alto)
+    log(f"{len(zonas)} zonas ({', '.join(z.nombre for z in zonas)}) guardadas en {args.zonas} "
+        f"para un cuadro de {captura.ancho}x{captura.alto}")
+    return 0
+
+
+def main_area(args) -> int:
+    """Vista de arriba (contrato v1.4, 1c): sin QR, sin tracks, sin consentimientos; cuenta por zona."""
+    import area
+
+    detector = Detector(args.modelo, imgsz=args.imgsz, dispositivo=args.dispositivo, clases=area.CLASES_AREA, seguir=False)
+    log(f"modo area: modelo {args.modelo} en {detector.device}, imgsz {args.imgsz}, sin seguimiento ni QR")
+    captura = Captura(args.fuente, parsear_resolucion(args.resolucion))
+    log(f"fuente {args.fuente} a {captura.ancho_camara}x{captura.alto_camara}; se procesa a {captura.ancho}x{captura.alto}")
+    if args.marcar_zonas:
+        try:
+            return marcar_zonas_area(args, detector, captura)
+        finally:
+            captura.cerrar()
+    try:
+        zonas = area.cargar_zonas(args.zonas, captura.ancho, captura.alto)
+    except ValueError as e:
+        captura.cerrar()
+        raise SystemExit(f"[vision] --zonas: {e}") from e
+    log(f"zonas: {', '.join(z.nombre for z in zonas)}; evento area cada {area.INTERVALO_S:.0f} s; "
+        f"detalle suficiente desde {area.ALTURA_MIN_PX} px de altura")
+
+    emisor = evento.Emisor(args.salida)
+    enviador = None if args.sin_backend else Enviador().iniciar()
+    log("sin envío al backend" if enviador is None else f"eventos a {enviador.url}")
+    servidor = servidor_video(args)
+    if servidor:
+        log(f"video en {servidor.url}: toda persona sale pixelada con su recuadro completo")
+    censurar = args.mostrar or servidor is not None
+    acumulador = area.Acumulador(zonas)
+    metricas = Metricas(args.metricas) if args.metricas else None
+    fallas = Fallas()
+    resumen = None
+    fps = 0.0
+    cuadros = 0
+    t_inicio = t_prev = time.perf_counter()
+    try:
+        while True:
+            tiempos = {}
+            with medir(tiempos, "captura"):
+                cuadro = captura.leer()
+            if cuadro is None:
+                break
+            ts_cuadro = evento.marca_tiempo() if servidor else None
+            with medir(tiempos, "deteccion"):
+                resultado, error = procesar_area(detector, zonas, cuadro, censurar, servidor, ts_cuadro)
+            if error is not None:
+                fallas.registrar(error)
+                if args.duracion and time.perf_counter() - t_inicio >= args.duracion:
+                    break
+                continue
+            detecciones, conteo = resultado
+
+            t = time.perf_counter()
+            instantaneo = 1.0 / max(t - t_prev, 1e-6)
+            fps = instantaneo if cuadros == 0 else 0.9 * fps + 0.1 * instantaneo
+            t_prev = t
+            cuadros += 1
+
+            acumulador.agregar(conteo, time.monotonic())
+            ev = None
+            if acumulador.listo(time.monotonic()):
+                resumen = acumulador.resumir()
+                ev = area.construir_evento(resumen, fps, args.camara)
+                with medir(tiempos, "envio"):
+                    if emisor.quizas_emitir(ev) and enviador:
+                        enviador.enviar(ev)
+
+            salir = False
+            if args.mostrar:
+                with medir(tiempos, "dibujo"):
+                    area.dibujar(cuadro, detecciones, zonas, resumen, fps)
+                    cv2.imshow("Gremtech vision (area)", cuadro)
+                    salir = cv2.waitKey(1) & 0xFF in (ord("q"), 27)
+            if metricas:
+                personas = sum(c.personas for c in conteo.values())
+                metricas.registrar(ev["ts"] if ev else evento.marca_tiempo(), fps, tiempos, personas,
+                                   personas if censurar else 0, 0)
+            if salir or (args.duracion and time.perf_counter() - t_inicio >= args.duracion):
+                break
+    except KeyboardInterrupt:
+        pass
+    finally:
+        total = time.perf_counter() - t_inicio
+        if cuadros:
+            log(f"{cuadros} cuadros en {total:.1f} s: {cuadros / total:.1f} fps promedio")
+        if fallas.total:
+            log(f"{fallas.total} cuadros descartados por fallas en el proceso")
+        if metricas:
+            if metricas.filas:
+                log("tiempos por etapa:\n" + metricas.texto())
+            metricas.cerrar()
+        if servidor:
+            log(f"video: {servidor.transmision.publicados} cuadros enviados")
+            servidor.detener()
+        if enviador:
+            enviador.detener()
         captura.cerrar()
         emisor.cerrar()
         if args.mostrar:

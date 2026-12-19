@@ -1,6 +1,7 @@
-# Visión · agente de terreno
+# Visión · agente de terreno y vista de arriba
 
-Webcam 2K por USB → YOLO-World + ByteTrack + lectura de QR → censura en el notebook → evento JSON al backend.
+Webcam 2K por USB → YOLO-World + ByteTrack + lectura de QR → censura en el notebook → evento JSON al backend (`--modo terreno`, por defecto).
+Con `--modo area`, una cámara alta o un video de la obra solo cuenta personas, maquinaria y peligros por zona, sin identificar a nadie (evento `area`, ver abajo).
 
 - Entrada: webcam a 1280x720, 30 cuadros por segundo, **o un archivo de video** (`--fuente obra.mp4`) con el mismo código; el evento lleva `fuente`.
 - Clases: `person`, `hard hat`, `safety vest`, `ladder`, `chair` (la silla es el "objeto peligroso" de la demo), `wooden planks`, `bricks`, `box` (3 o más en el suelo = `material_desordenado`).
@@ -24,13 +25,15 @@ python vision/main.py --fuente 0 --mostrar               # webcam 0, ventana con
 python vision/main.py --fuente 0 --censura caja          # pixela el recuadro completo, sin modelo de segmentación
 python vision/main.py --fuente 0 --zona Z-B --mostrar           # zona inicial hasta que se lea un QR ZONA:*
 python vision/main.py --fuente 0 --video-puerto                 # video censurado en http://127.0.0.1:8081/video
+python vision/main.py --modo area --fuente obra.mp4 --zonas vision/zonas_ejemplo.json   # vista de arriba
+python vision/main.py --fuente 0 --empresa EMP-01                # X-Empresa en toda petición (también VISION_EMPRESA)
 python vision/main.py --fuente obra.mp4 --salida eventos.jsonl
 python -m unittest discover -s vision/tests              # pruebas, sin modelos ni cámara
 ```
 
 - Los pesos de CLIP se toman de `weights\clip` junto al modelo.
 - Los eventos salen como JSONL por stdout (o a `--salida`); los mensajes de estado van a stderr.
-- Módulos: `captura.py`, `detector.py` (YOLO-World + ByteTrack), `qr.py` (incluye `PELIGRO:*` y `MAQ:*`), `qr_cliente.py` (`ClienteQR` + `EscuchaConsentimientosWS`), `reglas.py` (casco, chaleco, `cerca_de`, QR, `rol` de vigentes), `consentimientos.py` (polling `If-None-Match`/`304`, `incluir_detalle=true`, `X-Camara`, TTL fail-closed y push WS), `enviador.py` (`POST /api/eventos`), `segmentacion.py`, `censura.py`, `evento.py` y `video.py` (MJPEG censurado).
+- Módulos: `captura.py`, `detector.py` (YOLO-World + ByteTrack), `qr.py` (incluye `PELIGRO:*` y `MAQ:*`), `qr_cliente.py` (`ClienteQR` + `EscuchaConsentimientosWS`), `reglas.py` (casco, chaleco, `cerca_de`, QR, `rol` de vigentes), `consentimientos.py` (polling `If-None-Match`/`304`, `incluir_detalle=true`, `X-Camara`, TTL fail-closed y push WS), `enviador.py` (`POST /api/eventos`), `segmentacion.py`, `censura.py`, `evento.py`, `video.py` (MJPEG censurado), `video_falso.py` (video sintético sin modelos), `area.py` (modo área) y `empresa.py` (`X-Empresa`).
 - Flags nuevos: `--camara` (o env `VISION_CAMARA`, default `cam-01`), `--sin-ws` (desactiva push WS y deja solo polling HTTP cada 10 s), `--consentimientos-ejemplo` (solo desarrollo).
 - Env de fail-closed: `VISION_CONSENTIMIENTO_TTL_S` (default `120.0`; `<=0` desactiva expiración local).
 - Con `--mostrar` se dibujan también los QR leídos (amarillo, con su texto). Es solo para depurar: muestra el código del trabajador aunque esté censurado.
@@ -79,9 +82,41 @@ python vision/video_falso.py --puerto 8090    # si 8081 está ocupado
 - Para regenerarlos (este script sí usa OpenCV y numpy): `python docs/generar_video_falso.py`.
 - No correr junto al agente con `--video-puerto` en el mismo puerto.
 
+### Vista de arriba (`--modo area`, contrato v1.4, sección 1c, propuesta)
+
+Una cámara alta (un celular en altura o una cámara IP: `--fuente http://...` o `rtsp://...`, que se lee como la webcam, siempre el cuadro más reciente) o un video de la obra (`--fuente obra.mp4`). Cada 2 s envía `POST /api/eventos` con `tipo: "area"` y exactamente las claves de `docs/ejemplos/area.json`.
+
+```powershell
+python vision/main.py --modo area --fuente obra.mp4 --zonas zonas.json --marcar-zonas   # 1) marcar las zonas
+python vision/main.py --modo area --fuente obra.mp4 --zonas zonas.json --camara cam-area --mostrar
+```
+
+- **Zonas:** polígonos en un JSON (`--zonas`), en píxeles del cuadro procesado (el de la fuente reducido a 1280 de ancho como máximo). Formato: `{"ancho": 1280, "alto": 720, "zonas": [{"zona": "Z-A", "puntos": [[x, y], ...]}]}` (ver `vision/zonas_ejemplo.json`). También sirve una lista suelta de `{zona, puntos}`. Si el archivo dice `ancho` y `alto` y el cuadro es de otro tamaño, los puntos se escalan. Un nombre que no sea `Z-x`, menos de 3 puntos o una zona repetida detienen el programa con el detalle.
+- **`--marcar-zonas`:** abre el primer cuadro (con las personas ya pixeladas) y guarda lo marcado en `--zonas`, reemplazando el archivo si existía.
+  - Clic izquierdo pone un punto. Clic derecho o Retroceso lo quita (sin puntos, reabre la última zona).
+  - Enter cierra el polígono como la siguiente zona libre (Z-A, Z-B, ...). Una letra o un dígito lo cierra como `Z-<letra>`.
+  - Esc guarda y sale. Cerrar la ventana sale sin guardar.
+- **Por zona:** cuenta lo que tiene el pie de su recuadro (centro del borde inferior) dentro del polígono; si dos polígonos se tocan, cuenta en ambos.
+  - `personas`.
+  - `maquinaria` por tipo: YOLO-World con `forklift`→`montacargas`, `excavator`→`excavadora`, `truck`→`camion` y `crane`→`grua`. Solo salen los tipos vistos.
+  - `peligros`: los mismos códigos y la misma regla del modo terreno (`escalera`, `silla`, y `material_desordenado` con 3 o más de `wooden planks`, `bricks` o `box` en la zona).
+  - `altura_persona_px`: mediana del alto de los recuadros de persona.
+  - `detalle_suficiente`: `false` si esa mediana es menor que `ALTURA_MIN_PX` = 40 px (criterio del contrato: desde ahí no se puede juzgar el EPP y el agente de área pide inspección). En una zona sin personas, `altura_persona_px` y `detalle_suficiente` van en `null`.
+- **Los 2 s se resumen así:** mediana baja de los conteos de los cuadros (un cuadro suelto no cuenta), peligros vistos en al menos la mitad de los cuadros y mediana de todas las alturas.
+- **Privacidad:** no identifica a nadie, no lee QR, no usa ByteTrack ni manda tracks, y no consulta consentimientos. Con `--mostrar` o `--video-puerto`, toda persona detectada sale pixelada con su recuadro completo y 15 % de margen, sin excepción (fallo cerrado). Si el proceso de un cuadro falla, se descarta y el video se suspende como en el modo terreno. Una persona que el detector no ve no se pixela: desde muy alto conviene subir `--imgsz`.
+- **Modelo:** `--modelo` necesita las clases de área. Un `.pt` las recibe solo. Un OpenVINO trae fijas las de su exportación: el de terreno no sirve (el programa se detiene diciendo qué clases faltan) y hay que exportar otro con `area.CLASES_AREA` (abajo, en Rendimiento).
+- **Fuera del modo área:** `--escenas`, `--zona` y `--escenas-carpeta` no aplican en este modo (error si se usan). `--modelo-seg`, `--censura` y las opciones de QR se ignoran.
+- Medido con la webcam y el modelo OpenVINO de área en `intel:gpu`: ~28 fps (detección ~35 ms), con el video a 15 fps.
+
+### Multiempresa (`--empresa`, contrato v1.4, sección 0, propuesta)
+
+- `--empresa EMP-01` (o `VISION_EMPRESA`), en los dos modos: va como cabecera `X-Empresa` en toda petición de visión al backend (eventos, consentimientos, consultas QR y escenas). El WS además la lleva en la consulta (`/ws/obra?...&empresa=EMP-01`).
+- Formato `EMP-NN`; se acepta en minúsculas (`emp-01` → `EMP-01`) y cualquier otro valor detiene el programa.
+- Sin empresa no se manda la cabecera y el backend usa su empresa por defecto (transición de v1.3).
+
 ### Backend de prueba y métricas
 
-- `python vision/backend_falso.py` (127.0.0.1:8080, `--puerto`): sirve consentimientos y restricciones de ejemplo, responde `GET /api/qr/consultar?codigo=` y `POST /api/qr/consultar-lote` (consulta fail-closed sobre los ejemplos), valida los `POST /api/eventos` contra `observacion.json` (400 con detalle si faltan claves) e imprime un resumen por evento. Solo para desarrollo. También recibe escenas (contrato v1.3): `POST /api/escenas` (valida contra `escena.json`, exige `zona` y `silla` o `escalera`; `201 {"id": "E-0001"}`), `GET /api/escenas?zona=&estado=` (lista sin imágenes), `GET /api/escenas/{id}` y `PATCH /api/escenas/{id}` (`estado`: `abierta`, `despejada` o `falso_positivo`); las guarda en memoria y su resumen no imprime la imagen. Cuerpo máximo 5 MB. Con `--sin-backend` el agente no envía nada; con `--consentimientos-ejemplo` usa el ejemplo si el backend nunca responde.
+- `python vision/backend_falso.py` (127.0.0.1:8080, `--puerto`): sirve consentimientos y restricciones de ejemplo, responde `GET /api/qr/consultar?codigo=` y `POST /api/qr/consultar-lote` (consulta fail-closed sobre los ejemplos), valida los `POST /api/eventos` contra `observacion.json`, o contra `area.json` si traen `tipo: "area"` (claves exactas, tipos de maquinaria y códigos de peligro; 400 con detalle), e imprime un resumen por evento. Imprime `X-Empresa` cuando cambia y la agrega al final del resumen de cada evento y escena (`empresa=EMP-01`). Solo para desarrollo. También recibe escenas (contrato v1.3): `POST /api/escenas` (valida contra `escena.json`, exige `zona` y `silla` o `escalera`; `201 {"id": "E-0001"}`), `GET /api/escenas?zona=&estado=` (lista sin imágenes), `GET /api/escenas/{id}` y `PATCH /api/escenas/{id}` (`estado`: `abierta`, `despejada` o `falso_positivo`); las guarda en memoria y su resumen no imprime la imagen. Cuerpo máximo 5 MB. Con `--sin-backend` el agente no envía nada; con `--consentimientos-ejemplo` usa el ejemplo si el backend nunca responde.
 - `--metricas archivo.csv`: una fila por cuadro con `ts`, `fps`, ms por etapa (captura, detección, segmentación, QR, censura, video, dibujo, envío), personas, censuradas y liberadas; sin imágenes ni códigos de trabajador. Al cerrar imprime el promedio y el p95 por etapa. Una etapa que no corre en ese cuadro cuenta 0 ms. `--duracion S` termina solo, para medir.
 
 ### Rendimiento: OpenVINO y reutilización entre cuadros
@@ -98,6 +133,11 @@ pesos = Path(r"C:\ruta\a\yolov8s-worldv2.pt")
 detector._pesos_clip_locales(pesos)   # CLIP desde weights\clip, junto al modelo
 m = YOLOWorld(str(pesos)); m.set_classes(detector.CLASES); m.export(format="openvino", imgsz=640)
 YOLO(r"C:\ruta\a\yolo11n-seg.pt").export(format="openvino", imgsz=480)
+# Modo área: desde una COPIA del .pt (p. ej. yolov8s-worldv2-area.pt), para no pisar la carpeta del de terreno.
+import area                           # vision/area.py
+area_pt = Path(r"C:\ruta\a\yolov8s-worldv2-area.pt")
+detector._pesos_clip_locales(area_pt)
+m = YOLOWorld(str(area_pt)); m.set_classes(area.CLASES_AREA); m.export(format="openvino", imgsz=640)
 ```
 
 - `--seg-cada N`: segmenta cada N cuadros. Entre medio se reutilizan las siluetas anteriores solo si su IoU con el recuadro actual de la persona supera 0,3; si no, esa persona sale con el recuadro completo. La censura nunca se salta. Las siluetas viejas sin persona se pixelan igual, pero no suman a "censuradas".
