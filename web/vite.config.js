@@ -11,9 +11,9 @@ function localCameraConfig(raw) {
 function localCameraOnly() {
   const install = server => { server.middlewares.use((req, res, next) => {
     const route = req.url?.split('?')[0];
-    if (!route?.startsWith('/camera-stream')) return next();
+    if (!route?.startsWith('/camera-stream') && !route?.startsWith('/area-camera-stream')) return next();
     const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host || '');
-    if (route !== '/camera-stream' || req.method !== 'GET' || !localHost || req.headers['sec-fetch-site'] === 'cross-site') {
+    if (!['/camera-stream','/area-camera-stream'].includes(route) || req.method !== 'GET' || !localHost || req.headers['sec-fetch-site'] === 'cross-site') {
       res.writeHead(403).end('Acceso local requerido');
       return;
     }
@@ -31,17 +31,22 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const backend = process.env.GREMTECH_BACKEND_URL || env.GREMTECH_BACKEND_URL || 'http://127.0.0.1:8080';
   const camera = localCameraConfig(process.env.GREMTECH_CENSORED_STREAM_URL || env.GREMTECH_CENSORED_STREAM_URL);
-  const cameraProxy = camera ? { '/camera-stream': {
-    target: camera.origin, changeOrigin: true,
-    rewrite: () => camera.pathname + camera.search,
+  const areaCamera = localCameraConfig(process.env.GREMTECH_AREA_CENSORED_STREAM_URL || env.GREMTECH_AREA_CENSORED_STREAM_URL);
+  const proxyFor = url => ({ target: url.origin, changeOrigin: true,
+    rewrite: () => url.pathname + url.search,
     configure: proxy => proxy.on('proxyReq', request => {
       request.removeHeader('cookie');
       request.removeHeader('authorization');
     })
-  } } : {};
+  });
+  const cameraProxy = {
+    ...(camera ? { '/camera-stream': proxyFor(camera) } : {}),
+    ...(areaCamera ? { '/area-camera-stream': proxyFor(areaCamera) } : {})
+  };
   return {
     plugins: [localCameraOnly()],
-    define: { __CENSORED_STREAM_CONFIGURED__: JSON.stringify(Boolean(camera)) },
+    define: { __CENSORED_STREAM_CONFIGURED__: JSON.stringify(Boolean(camera)),
+      __AREA_CENSORED_STREAM_CONFIGURED__: JSON.stringify(Boolean(areaCamera)) },
     preview: { proxy: cameraProxy },
     server: {
       port: 5173,

@@ -11,6 +11,8 @@ import RiskDelayChart from './RiskDelayChart';
 import { api, useBackend } from './backend';
 import { useEscenas } from './escenas';
 import { InfoHelp } from './UiHelp';
+import ObraDesdeArriba from './ObraDesdeArriba';
+import MobileMenu from './MobileMenu';
 import './ux-claridad.css';
 import './style.css';
 import './portada.css';
@@ -18,11 +20,13 @@ import './panel.css';
 import './acceso.css';
 import './obra-ui.css';
 import './panel-prevencionista.css';
+import './mobile-menu.css';
 
-const pages = [['home','Inicio'], ['live','En vivo'], ['risk','Mapa de riesgo'],
+const pages = [['home','Inicio'], ['area','Obra desde arriba'], ['live','En vivo'], ['risk','Mapa de riesgo'],
   ['scenarios','Escenarios'], ['workers','Trabajadores'], ['mobile','Vista del portador']];
-const pageIcons = { home: LayoutDashboard, live: Radio, risk: Map, scenarios: Layers, workers: Users, mobile: Smartphone };
+const pageIcons = { home: LayoutDashboard, area: Map, live: Radio, risk: Map, scenarios: Layers, workers: Users, mobile: Smartphone };
 const entryActions = [
+  ['area', 'Ver obra desde arriba', 'Consulta zonas, personas y solicitudes de inspección.'],
   ['risk', 'Consultar riesgos', 'Revisa el índice y los factores por zona y hora.'],
   ['live', 'Revisar alertas', 'Consulta la cámara censurada disponible y evalúa avisos.'],
   ['scenarios', 'Comparar escenarios', 'Explora el riesgo y atraso antes de decidir.']
@@ -55,6 +59,11 @@ function App() {
   const connected = backend.status === 'WebSocket conectado';
   const escenasVivo = useEscenas(connected && page === 'live', undefined, backend.alerts);
   const go = id => { setPage(id); setNotice(''); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  useEffect(() => {
+    if (backend.instruction?.accion === 'inspeccionar' && backend.instruction?.id) {
+      setPage('live'); setNotice(''); window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [backend.instruction?.id]);
   async function run(action, success) {
     try { await action(); setNotice(success); }
     catch (e) { setNotice(e.message); }
@@ -112,7 +121,7 @@ function App() {
         <header className="topbar"><nav aria-label="Secciones de la aplicación">{pages.map(([id,label]) => {
           const Icon = pageIcons[id];
           return <button key={id} aria-current={page===id?'page':undefined} className={page===id?'current':''} onClick={()=>go(id)}><Icon size={17} aria-hidden="true"/>{label}</button>;
-        })}</nav></header>
+        })}</nav><MobileMenu pages={pages} icons={pageIcons} current={page} onNavigate={go}/></header>
         <div className="connectionbar" role="status" hidden={page==='home' && !backend.error}>{backend.status} · {obra}
           {backend.error && <strong> · {backend.error}</strong>}
         </div>
@@ -123,6 +132,8 @@ function App() {
           changes={backend.riskChanges} backendStatus={backend.status} backendError={backend.error} fecha={plan.obra?.fecha} reviews={reviews}
           openRisk={(z,h)=>{setZone(z);setHour(h);go('risk');}}/>}
         {page !== 'home' && <section className="content">
+          {page === 'area' && <ObraDesdeArriba area={backend.area} receivedAt={backend.areaReceivedAt}
+            cells={backend.cells} zones={zones} connected={connected} instruction={backend.instruction} onLive={() => go('live')}/>}
           {page === 'risk' && <>
             <h1>Mapa de riesgo</h1><p className="intro">Esquema de zonas y riesgo por hora. Selecciona una celda para ver el detalle.</p>
             <p className="uisource">Origen · {backend.riskExample === true ? 'Motor en modo ejemplo' : backend.riskExample === false ? 'Motor Monte Carlo vía backend' : 'Sin datos del motor'}.</p>
@@ -151,6 +162,9 @@ function App() {
           </>}
           {page === 'live' && <>
             <h1>Monitoreo en vivo</h1><p className="intro">Consulta la transmisión censurada disponible y revisa los avisos enviados por el backend.</p>
+            {backend.instruction?.accion === 'inspeccionar' && <aside className="areainspection" role="status">
+              <strong>Inspección solicitada · {backend.instruction.zona}</strong><p>{backend.instruction.motivo || backend.instruction.mensaje_voz}</p>
+            </aside>}
             <div className="grid2"><article><h2><Camera size={20}/> Cámara</h2><CensoredCamera/></article>
               <article><h2><AlertTriangle size={20}/> Alertas</h2>
                 <button className="primary" onClick={sendObservation}>Enviar observación del contrato</button>
