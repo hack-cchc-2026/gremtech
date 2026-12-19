@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 @Service
@@ -68,7 +69,7 @@ public class EventoService {
     public Map<String, Object> procesarEvento(EventoObservacionRequest request) {
         EventoValidado validado = eventoValidator.validar(request);
 
-        List<EventoObservacionRequest.PersonaObservadaDto> personas = resolverRolesDesdeFicha(request.personas());
+        List<EventoObservacionRequest.PersonaObservadaDto> personas = resolverFichaYConsentimientoDesdeBD(request.personas());
         List<EventoObservacionRequest.PeligroObservadoDto> peligros = request.peligros();
 
         int personasCount = personas.size();
@@ -320,7 +321,7 @@ public class EventoService {
         return alertas;
     }
 
-    private List<EventoObservacionRequest.PersonaObservadaDto> resolverRolesDesdeFicha(
+    private List<EventoObservacionRequest.PersonaObservadaDto> resolverFichaYConsentimientoDesdeBD(
             List<EventoObservacionRequest.PersonaObservadaDto> personas
     ) {
         if (personas == null || personas.isEmpty()) {
@@ -328,41 +329,68 @@ public class EventoService {
         }
         Set<String> ids = new LinkedHashSet<>();
         for (EventoObservacionRequest.PersonaObservadaDto p : personas) {
-            if (p.trabajador() != null && !p.trabajador().isBlank()) {
-                ids.add(p.trabajador().trim());
+            String workerId = ContratoConstantes.normalizarTrabajadorId(p.trabajador());
+            if (workerId != null) {
+                ids.add(workerId);
             }
         }
         if (ids.isEmpty()) {
             return personas;
         }
-        Map<String, String> rolesPorTrabajador = new HashMap<>();
+        Map<String, TrabajadorEntity> fichasPorId = new HashMap<>();
         for (TrabajadorEntity entity : trabajadorRepository.findAllById(ids)) {
-            if (entity.getRol() != null && !entity.getRol().isBlank()) {
-                rolesPorTrabajador.put(entity.getId(), entity.getRol());
+            if (entity.getId() != null) {
+                fichasPorId.put(entity.getId(), entity);
             }
-        }
-        if (rolesPorTrabajador.isEmpty()) {
-            return personas;
         }
 
         List<EventoObservacionRequest.PersonaObservadaDto> resueltas = new ArrayList<>(personas.size());
         for (EventoObservacionRequest.PersonaObservadaDto p : personas) {
-            String workerId = (p.trabajador() != null && !p.trabajador().isBlank()) ? p.trabajador().trim() : null;
-            String rolFicha = workerId != null ? rolesPorTrabajador.get(workerId) : null;
-            if (rolFicha != null && !rolFicha.equals(p.rol())) {
-                if (p.rol() != null && !p.rol().isBlank()) {
+            String workerId = ContratoConstantes.normalizarTrabajadorId(p.trabajador());
+            if (workerId == null) {
+                resueltas.add(p);
+                continue;
+            }
+            TrabajadorEntity ficha = fichasPorId.get(workerId);
+
+            String rolEfectivo = p.rol();
+            if (ficha != null && ficha.getRol() != null && !ficha.getRol().isBlank()) {
+                rolEfectivo = ficha.getRol();
+                if (p.rol() != null && !p.rol().isBlank() && !rolEfectivo.equals(p.rol())) {
                     log.debug(
                             "Rol de {} actualizado desde ficha del trabajador: '{}' -> '{}'",
                             workerId,
                             p.rol(),
-                            rolFicha
+                            rolEfectivo
                     );
                 }
+            }
+
+            boolean consentimientoOriginal = Boolean.TRUE.equals(p.consentimiento());
+            boolean consentimientoEfectivo;
+            if (ficha == null || !ficha.isConsentimiento()) {
+                consentimientoEfectivo = false;
+                if (consentimientoOriginal) {
+                    log.info(
+                            "Consentimiento forzado a false (fail-closed) para trabajador '{}' (fichaEncontrada={}, consentimientoBD={})",
+                            workerId,
+                            ficha != null,
+                            ficha != null && ficha.isConsentimiento()
+                    );
+                }
+            } else {
+                consentimientoEfectivo = consentimientoOriginal;
+            }
+
+            boolean trabajadorCambio = !workerId.equals(p.trabajador());
+            boolean rolCambio = !Objects.equals(rolEfectivo, p.rol());
+            boolean consentimientoCambio = !Objects.equals(p.consentimiento(), consentimientoEfectivo);
+            if (trabajadorCambio || rolCambio || consentimientoCambio) {
                 resueltas.add(new EventoObservacionRequest.PersonaObservadaDto(
                         p.track(),
                         workerId,
-                        rolFicha,
-                        p.consentimiento(),
+                        rolEfectivo,
+                        consentimientoEfectivo,
                         p.casco(),
                         p.colorCasco(),
                         p.chaleco(),

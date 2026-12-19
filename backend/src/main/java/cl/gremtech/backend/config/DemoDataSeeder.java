@@ -1,5 +1,6 @@
 package cl.gremtech.backend.config;
 
+import cl.gremtech.backend.common.ContratoConstantes;
 import cl.gremtech.backend.plan.PlanActivoStore;
 import cl.gremtech.backend.trabajador.TrabajadorEntity;
 import cl.gremtech.backend.trabajador.TrabajadorRepository;
@@ -10,6 +11,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -45,6 +47,7 @@ public class DemoDataSeeder implements CommandLineRunner {
             log.warn("No se encontraron trabajadores en plan.json para sembrar");
             return;
         }
+        OffsetDateTime ahora = OffsetDateTime.now(ContratoConstantes.ZONA_CHILE);
         int seeded = 0;
         int conConsentimiento = 0;
         for (Object item : lista) {
@@ -60,6 +63,8 @@ public class DemoDataSeeder implements CommandLineRunner {
             entity.setAlias(asString(map.get("alias")));
             entity.setRol(asString(map.get("rol")));
             entity.setCuadrilla(asString(map.get("cuadrilla")));
+            entity.setCreadoEn(ahora);
+            entity.setActualizadoEn(ahora);
             if (consentimientosDemo) {
                 Object cons = map.get("consentimiento");
                 boolean tieneCons = cons instanceof Boolean b && b;
@@ -68,6 +73,7 @@ public class DemoDataSeeder implements CommandLineRunner {
                     conConsentimiento++;
                     entity.setFirmadoPor("demo_seed");
                     entity.setAlcanceConsentimiento("seguridad_y_asistencia_obra");
+                    entity.setVersionConsentimiento("seed-demo-v1");
                     String fechaStr = asString(map.get("fecha_consentimiento"));
                     if (fechaStr != null && !fechaStr.isBlank()) {
                         entity.setFechaConsentimiento(LocalDate.parse(fechaStr));
