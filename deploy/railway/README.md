@@ -29,6 +29,11 @@ railway up --service app --detach
 - Navegador: `/acceso` pide la clave y deja una cookie (HMAC, no la clave). `/acceso?clave=...` entra directo
   (útil como QR para el público de la demo).
 - Visión y scripts: cabecera `X-Gremtech-Clave`, que `vision/empresa.py` agrega sola si existe la variable.
+- Cambiarla: `railway variables --service app --set "GREMTECH_CLAVE_ACCESO=<nueva>"` (redespliega solo,
+  unos 2 min). Las cookies ya entregadas dejan de valer, así que hay que entrar de nuevo, y un QR con
+  `/acceso?clave=` hay que hacerlo otra vez. La visión usa la variable de su propia terminal: cambiarla también ahí.
+- Clave de Claude: `railway variables --service app --set "ANTHROPIC_API_KEY=<clave>"`. Sin ella las
+  recomendaciones salen con plantilla y lo dicen.
 
 ## Visión hacia la nube
 ```
@@ -40,6 +45,11 @@ python main.py --modo area --fuente altura.mp4 --repetir --tiempo-real ... --emp
 `--video-remoto` sube como máximo 8 cuadros por segundo de 960 px de ancho, ya censurados. El backend
 guarda solo el último cuadro en memoria (nada en disco) y lo reparte a cada espectador
 (`GET /api/video/{casco|altura}`, `/api/video/estado`).
+
+## Trabajadores de la demo
+`python scripts/personajes_demo.py --backend https://<dominio> --empresa EMP-01` (con
+`GREMTECH_CLAVE_ACCESO` en la terminal) pone nombres de personajes de ficción a W-001..W-005, para que
+en pantalla no aparezcan personas reales. Solo cambia el nombre; el rol y los consentimientos siguen igual.
 
 ## Ensayo
 `GREMTECH_CLAVE_ACCESO=<clave> python scripts/ensayo_demo.py --backend https://<dominio> --motor ""`

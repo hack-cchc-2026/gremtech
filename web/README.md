@@ -32,6 +32,14 @@ El backend debe autorizar las empresas de la sesión y aislar consultas, escritu
 - El agente explica cada sección y lleva a «Agentes» (`src/Agente.jsx`).
 - La evaluación manual de una alerta y la marca de leída se guardan solo en el navegador.
 
+## Cámara, alertas y plan (demo)
+
+- **En vivo** (`src/CamaraEnVivo.jsx`, ayudas en `src/camaraVivo.js`): sobre el video, arriba a la izquierda, hasta 5 palabras de lo detectado (peligros primero), y un cartel con la zona actual que se vuelve tenue a los 3 s. Debajo, las 3 últimas alertas y la sección «Detalles» con dos paneles desplegables, «La obra» (zonas, trabajadores, QR) y «Peligros y alertas», con pictogramas animados (`src/Pictogramas.jsx`). En el celular los paneles parten cerrados.
+- **Alertas** (`src/AlertasLista.jsx`, `src/alertasFiltro.js`): búsqueda sin tildes, filtros por nivel, tipo, zona y estado, de 15 en 15 («Ver más»), y exportación de lo filtrado en CSV (`;`, con BOM para Excel), JSON o PDF (impresión del navegador).
+- **Plan recomendado / ajustado** (`src/PlanResumen.jsx`, `src/resumenPlan.js`): resumen a pantalla completa, una sección por pantalla, con cifras del motor y de las alertas del día; exporta PDF, lámina PNG para gerencia, CSV y JSON. Todo se arma en el navegador con los datos ya cargados, sin llamadas nuevas.
+- **Elementos de protección** (`src/PanelEpp.jsx`): tabla persona × elemento (casco, chaleco, guantes, lentes y calzado) con el estado visto por la cámara (sí, falta, no se distingue), los exigidos por el rol marcados y una leyenda. Si no hay observaciones, usa el ejemplo y lo dice.
+- **Trabajadores**: símbolo y pictograma por rol (`src/Roles.jsx`). El formulario de registro propone un personaje de ficción (`src/personajes.js`) y deja que el backend asigne el `W-`.
+
 ## Datos guardados (contrato v1.4)
 
 Al conectar y al reconectar, la app consulta además:

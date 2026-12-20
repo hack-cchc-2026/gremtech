@@ -104,7 +104,7 @@ Cómo se hablan:
 | `peligros[]` | `codigo`, `fuente` (`detector` o `qr`) | |
 | `ambiente` | `temperatura_c`, `humedad`, `fuente` (`pronostico`, `sensor`, `manual`) | Opcional |
 
-Nunca viaja una imagen en el evento. El video censurado va aparte, de visión a la app (formato por definir: MJPEG por HTTP es lo más simple).
+Nunca viaja una imagen en el evento. El video censurado va aparte, de visión a la app: MJPEG por HTTP (`vision/video.py`) en local, o por el backend con `--video-remoto` en la versión publicada (rutas `/api/video/*`, más abajo).
 
 Visión consulta cada 10 s:
 - `GET /api/consentimientos/vigentes` (`consentimientos_vigentes.json`): solo esos `codigos` se muestran sin censura. Soporta `?camara=` o header `X-Camara`, `?incluir_detalle=true` (incluye `rol`, `cuadrilla`, `fecha_consentimiento` y `valido_hasta`) e `If-None-Match` (responde `304 Not Modified` si el `ETag` coincide, registrando igualmente el heartbeat de la cámara); responde siempre con `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`, `Pragma: no-cache`, `ETag` y `X-Consentimiento-Version`.
@@ -333,7 +333,6 @@ Claude con visión lee el plano y **propone**; nada entra al plan sin que una pe
 
 - v1.4: entrenamiento y medición del modelo de EPP; umbral de `detalle_suficiente`; cómo se loguea el usuario a una empresa (en la demo, selector); si `EPP_FALTANTE` sube el riesgo del motor.
 
-- Formato del video censurado de visión a la app.
 - v1.3: decidido en el backend: tabla `escenas` con las imágenes en base64 como `TEXT` (sin `bytea` ni archivos) y retención de 24 h (`criterio`, configurable con `gremtech.escenas.retencion-horas`). Sigue abierto si se exportan en el reporte y qué zonas cuentan como "de paso" (hoy cualquier zona con un peligro).
 - Video de obra real para la segunda demo: solo con permiso de la obra y de quienes aparecen, o con licencia pública que lo permita.
 - Valores de la obra de ejemplo y de los factores: son provisionales hasta la mentoría.
