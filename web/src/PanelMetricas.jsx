@@ -23,7 +23,7 @@ export default function PanelMetricas() {
           <p className="metricavalor">{valorMetrica(m)}</p>
           <p className="metricameta"><strong>Meta</strong> {m.meta}</p>
           <details><summary><ClipboardList size={16} aria-hidden="true"/> Método y fuente</summary>
-            <p>{m.metodo}</p><p><strong>Responsable</strong> · {m.responsable}</p><p><strong>Fuente</strong> · {m.fuente} (Obsidian)</p>
+            <p>{m.metodo}</p><p><strong>Responsable</strong> · {m.responsable}</p><p><strong>Fuente</strong> · {m.fuente}</p>
           </details>
           <p className="metricafecha"><CalendarDays size={15} aria-hidden="true"/> {estado === 'sin-medir' ? 'Sin fecha de medición' : fechaMetrica(m.fecha)}</p>
         </article>;

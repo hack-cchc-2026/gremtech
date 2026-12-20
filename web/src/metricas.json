@@ -20,18 +20,19 @@
     {
       "id": "latencia",
       "categoria": "vision",
-      "nombre": "Latencia cámara → app",
-      "valor": null,
+      "nombre": "Latencia cámara → app (p95)",
+      "valor": 0.085,
       "unidad": "s",
       "meta": "Menos de 1,5 s en el percentil 95",
       "objetivo": {
         "operador": "menor",
         "valor": 1.5
       },
-      "metodo": "Comparar la marca de captura con la llegada al navegador.",
+      "metodo": "Marca X-Ts de captura hasta llegada al cliente. El README informa p95 aproximado de 85 ms con webcam 1280×720 e Intel GPU, directo y por el proxy de Vite. La fecha de esta medición no está indicada.",
       "fecha": null,
       "responsable": "Dacier e Isidora",
-      "fuente": "Métricas"
+      "fuente": "Gremtech · vision/README.md, rama demo",
+      "aproximado": true
     },
     {
       "id": "fps",
@@ -47,7 +48,20 @@
       "metodo": "Contador de visión durante 30 s con OpenVINO, GPU Intel y segmentación y QR cada 2 cuadros. Medición histórica en el equipo de Dacier.",
       "fecha": "2026-12-19",
       "responsable": "Dacier",
-      "fuente": "Métricas"
+      "fuente": "Obsidian · Métricas"
+    },
+    {
+      "id": "fps_video",
+      "categoria": "vision",
+      "nombre": "Video recibido en el cliente",
+      "valor": 15,
+      "unidad": "fps",
+      "meta": "Tope de emisión configurado: 15 fps",
+      "objetivo": null,
+      "metodo": "El README registra 15 fps en el cliente con webcam 1280×720 e Intel GPU, directo y por el proxy Vite. La emisión está limitada a 15 fps. Fecha de medición no indicada.",
+      "fecha": null,
+      "responsable": "Dacier e Isidora",
+      "fuente": "Gremtech · vision/README.md, rama demo"
     },
     {
       "id": "deteccion",
@@ -63,7 +77,7 @@
       "metodo": "Evaluar 100 cuadros etiquetados en el recinto.",
       "fecha": null,
       "responsable": "Dacier",
-      "fuente": "Métricas"
+      "fuente": "Obsidian · Métricas"
     },
     {
       "id": "qr",
@@ -76,7 +90,7 @@
       "metodo": "Medir el porcentaje de lecturas a 1, 2 y 3 metros.",
       "fecha": null,
       "responsable": "Dacier",
-      "fuente": "Métricas"
+      "fuente": "Obsidian · Métricas"
     },
     {
       "id": "censura",
@@ -92,7 +106,7 @@
       "metodo": "Contar cuadros con una persona sin QR visible y sin la censura esperada.",
       "fecha": null,
       "responsable": "Dacier",
-      "fuente": "Métricas"
+      "fuente": "Obsidian · Métricas"
     },
     {
       "id": "conflictos",
@@ -108,7 +122,7 @@
       "metodo": "Comparar los 3 conflictos sembrados con los resultados del motor; los 3 aparecieron en el top 10.",
       "fecha": "2026-12-18",
       "responsable": "Sebastián",
-      "fuente": "Métricas"
+      "fuente": "Obsidian · Métricas"
     },
     {
       "id": "manual",
@@ -124,7 +138,7 @@
       "metodo": "Comparar una obra mínima con una hoja de cálculo.",
       "fecha": null,
       "responsable": "Sebastián",
-      "fuente": "Métricas"
+      "fuente": "Obsidian · Métricas"
     },
     {
       "id": "convergencia",
@@ -137,20 +151,20 @@
       "metodo": "Comparar el orden de escenarios con cinco semillas.",
       "fecha": null,
       "responsable": "Sebastián",
-      "fuente": "Métricas"
+      "fuente": "Obsidian · Métricas"
     },
     {
       "id": "sensibilidad",
       "categoria": "motor",
       "nombre": "Sensibilidad",
-      "valor": null,
-      "unidad": null,
+      "valor": 5,
+      "unidad": "de 5",
       "meta": "Mantener o informar cambios en el orden",
       "objetivo": null,
-      "metodo": "Variar cada factor ±50 % y comparar las celdas de mayor riesgo. El equipo documentó 5 de 5 en una prueba histórica; falta confirmar la versión de demo.",
-      "fecha": null,
+      "metodo": "Variar cada factor ±50 %. En la verificación del simulador v1 se mantuvieron 5 de 5 de las peores celdas.",
+      "fecha": "2026-12-18",
       "responsable": "Sebastián",
-      "fuente": "Métricas"
+      "fuente": "Obsidian · Métricas, verificación del motor"
     },
     {
       "id": "optimizador",
@@ -163,7 +177,7 @@
       "metodo": "Comparar el escenario E-01 con el riesgo inicial. La prueba documentó 0,09 h de atraso y 84 planes evaluados.",
       "fecha": "2026-12-19",
       "responsable": "Sebastián",
-      "fuente": "Métricas"
+      "fuente": "Obsidian · Métricas"
     },
     {
       "id": "agente",
@@ -179,23 +193,23 @@
       "metodo": "Evaluar 10 preguntas con respuestas esperadas.",
       "fecha": null,
       "responsable": "Milla",
-      "fuente": "Métricas"
+      "fuente": "Obsidian · Métricas"
     },
     {
       "id": "costo",
       "categoria": "agente",
-      "nombre": "Costo por recomendación",
-      "valor": null,
+      "nombre": "Costo por recomendación · una muestra",
+      "valor": 0.0075,
       "unidad": "USD",
       "meta": "Menos de USD 0,10",
       "objetivo": {
         "operador": "menor",
         "valor": 0.1
       },
-      "metodo": "Usar el consumo y costo informados por la API para cada recomendación.",
-      "fecha": null,
+      "metodo": "Una recomendación real con Claude Sonnet registró USD 0,0075. Es una muestra individual; falta validar el costo en la serie de 10 preguntas.",
+      "fecha": "2026-12-19",
       "responsable": "Milla",
-      "fuente": "Métricas"
+      "fuente": "Obsidian · Bitácora, prueba de las 16:40"
     }
   ]
 }
