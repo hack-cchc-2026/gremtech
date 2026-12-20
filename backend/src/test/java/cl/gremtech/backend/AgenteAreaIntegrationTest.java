@@ -106,6 +106,8 @@ class AgenteAreaIntegrationTest {
         assertThat(m.path("de").asString()).isEqualTo("area");
         assertThat(m.path("para").asString()).isEqualTo("terreno");
         assertThat(m.path("modelo").asString()).isEqualTo("plantilla");
+        // Es un mensaje real del agente, aunque lo redacte la plantilla: no es un ejemplo.
+        assertThat(m.path("es_ejemplo").asBoolean(true)).isFalse();
         assertThat(m.path("refs").path("instruccion_id").asString()).startsWith("I-");
         assertThat(m.path("texto").asString()).contains("Z-C");
     }
@@ -184,6 +186,56 @@ class AgenteAreaIntegrationTest {
 
         assertThat(acusar("EMP-01", id, "{\"estado\":\"cumplida\",\"camara\":\"cam-01\",\"hallazgos\":[\"A-0004\"]}")).isEqualTo(200);
         assertThat(antes("EMP-01", "Z-C", "recomienda")).isEqualTo(antesRec);
+    }
+
+    private static final java.util.concurrent.atomic.AtomicInteger TRACK = new java.util.concurrent.atomic.AtomicInteger(900);
+
+    /** Observación de terreno con una persona sin casco; devuelve «código=id» de las alertas creadas. */
+    private List<String> observarSinCasco(String empresa, String zona) throws Exception {
+        String cuerpo = """
+                {"tipo":"observacion","ts":"2026-12-19T11:52:10.300-03:00","camara":"cam-01","fuente":"webcam",
+                 "zona":"%s","fps":8,"peligros":[],
+                 "personas":[{"track":%d,"trabajador":null,"rol":null,"consentimiento":false,
+                              "casco":false,"color_casco":null,"chaleco":true,"cerca_de":[]}]}
+                """.formatted(zona, TRACK.incrementAndGet());
+        MvcResult r = mvc.perform(post("/api/eventos").header("X-Empresa", empresa)
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andReturn();
+        assertThat(r.getResponse().getStatus()).as(r.getResponse().getContentAsString()).isEqualTo(201);
+        List<String> ids = new ArrayList<>();
+        objectMapper.readTree(r.getResponse().getContentAsString()).path("alertas")
+                .forEach(a -> ids.add(a.path("codigo").asString() + "=" + a.path("id").asString()));
+        return ids;
+    }
+
+    private String idEppFaltante(String empresa, List<String> codigoEqualsId) {
+        // Sin el objeto `epp` el backend usa SIN_CASCO; con él, EPP_FALTANTE.
+        List<String> epp = codigoEqualsId.stream()
+                .filter(x -> x.startsWith("EPP_FALTANTE=") || x.startsWith("SIN_CASCO="))
+                .map(x -> x.substring(x.indexOf('=') + 1)).toList();
+        assertThat(epp).as("alertas " + codigoEqualsId).isNotEmpty();
+        return epp.getFirst();
+    }
+
+    @Test
+    void cumplidaDesdeElCelularSinHallazgosUsaLasAlertasNuevasDeLaZona() throws Exception {
+        when(recomendacionService.crearRecomendacion(anyString(), anyString())).thenReturn(Map.of("id", "R-0009"));
+        long antesHallazgo = antes("EMP-01", "Z-C", "hallazgo");
+        // La vista de arriba ve material desordenado en Z-C (alerta anterior al pedido: no cuenta) y pide inspección.
+        enviarArea("EMP-01", area("cam-area", "Z-C", 4, "{}", false)
+                .replace("\"peligros\":[]", "\"peligros\":[\"material_desordenado\"]"));
+        String id = instruccionNueva("EMP-01", "Z-C");
+        // Ni una de otra zona.
+        observarSinCasco("EMP-01", "Z-A");
+        String eppZonaC = idEppFaltante("EMP-01", observarSinCasco("EMP-01", "Z-C"));
+
+        // Así responde el botón «Cumplida» de la vista del portador: solo el estado.
+        String json = mvc.perform(post("/api/instrucciones/" + id + "/acuse").header("X-Empresa", "EMP-01")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"cumplida\"}"))
+                .andReturn().getResponse().getContentAsString();
+
+        verify(recomendacionService).crearRecomendacion(eq("agente_area"), eq(eppZonaC));
+        assertThat(antes("EMP-01", "Z-C", "hallazgo")).isEqualTo(antesHallazgo + 1);
+        assertThat(json).contains(eppZonaC);
     }
 
     @Test

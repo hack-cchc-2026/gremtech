@@ -13,6 +13,10 @@ public interface AlertaRepository extends JpaRepository<AlertaEntity, String> {
 
     long countByFalsoPositivoTrue();
 
+    /** Todos los id: sirve para saber cuál fue la última alerta al pedir una inspección. */
+    @Query("select a.id from AlertaEntity a")
+    List<String> findAllIds();
+
     /** Ids de escena que ya usaron alertas: la secuencia de escenas no los repite aunque se hayan borrado. */
     @Query("select a.escenaId from AlertaEntity a where a.escenaId is not null")
     List<String> findEscenaIdsUsados();

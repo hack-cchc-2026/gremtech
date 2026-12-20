@@ -139,10 +139,16 @@ public class RestriccionController {
         InstruccionEntity entity = instruccionRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Instruccion no encontrada: " + id));
 
+        // El portador marca «cumplida» desde el celular sin listar alertas: los hallazgos son las
+        // alertas de esa zona creadas desde que se pidió la inspección.
+        if ("cumplida".equals(estado) && hallazgos.isEmpty() && "inspeccionar".equals(entity.getAccion())) {
+            hallazgos = instruccionInspeccionService.hallazgosDesdeInstruccion(entity);
+        }
+
         entity.setEstado(estado);
         entity.setCamaraAcuse(camara);
         entity.setAcuseTs(acuseTs);
-        if (request.hallazgos() != null) {
+        if (request.hallazgos() != null || !hallazgos.isEmpty()) {
             entity.setHallazgosJson(hallazgos.isEmpty() ? null : toJson(hallazgos));
         }
 

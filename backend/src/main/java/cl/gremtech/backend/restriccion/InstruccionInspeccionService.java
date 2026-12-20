@@ -1,5 +1,7 @@
 package cl.gremtech.backend.restriccion;
 
+import cl.gremtech.backend.alerta.AlertaEntity;
+import cl.gremtech.backend.alerta.AlertaRepository;
 import cl.gremtech.backend.common.ContratoConstantes;
 import cl.gremtech.backend.common.EventoValidacionException;
 import cl.gremtech.backend.common.ValidationFieldError;
@@ -14,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.OffsetDateTime;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -37,6 +40,15 @@ public class InstruccionInspeccionService {
     private final ObjectMapper objectMapper;
 
     private final ConcurrentHashMap<String, Object> locksPorEmpresa = new ConcurrentHashMap<>();
+    private final AlertaRepository alertaRepository;
+    /**
+     * Última alerta que existía al pedir cada inspección (empresa:instrucción → número de alerta).
+     * Las alertas se numeran en orden por empresa; con la hora simulada su `ts` no sirve para ordenar.
+     */
+    private final ConcurrentHashMap<String, Long> marcaAlertas = new ConcurrentHashMap<>();
+    static final int MAX_HALLAZGOS_DEDUCIDOS = 10;
+    /** La inspección se pide porque desde arriba no se ve el EPP: esas alertas van primero. */
+    private static final Set<String> CODIGOS_EPP = Set.of("EPP_FALTANTE", "SIN_CASCO", "SIN_CHALECO");
 
     public InstruccionInspeccionService(
             InstruccionRepository instruccionRepository,
@@ -44,8 +56,10 @@ public class InstruccionInspeccionService {
             ObraWebSocketHandler webSocketHandler,
             MensajeAgenteService mensajeAgenteService,
             SanitizadorTextoExterno sanitizadorTextoExterno,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            AlertaRepository alertaRepository
     ) {
+        this.alertaRepository = alertaRepository;
         this.instruccionRepository = instruccionRepository;
         this.planActivoStore = planActivoStore;
         this.webSocketHandler = webSocketHandler;
@@ -152,6 +166,7 @@ public class InstruccionInspeccionService {
             entity.setEnviadaTs(ahora);
 
             saved = instruccionRepository.save(entity);
+            marcaAlertas.put(empresaKey + ":" + saved.getId(), ultimoNumeroAlerta());
         }
 
         Map<String, Object> wsPayload = new LinkedHashMap<>();
@@ -192,7 +207,7 @@ public class InstruccionInspeccionService {
                 null,
                 null,
                 modeloEfectivo,
-                "plantilla".equals(modeloEfectivo)
+                false
         );
 
         return wsPayload;
@@ -228,6 +243,62 @@ public class InstruccionInspeccionService {
             return objectMapper.writeValueAsString(value);
         } catch (Exception ex) {
             return "[]";
+        }
+    }
+
+    /**
+     * Hallazgos de una inspección cuando el terreno marca «cumplida» sin decir cuáles: las alertas de
+     * esa zona creadas después de pedirla (no marcadas como falso positivo). Primero el EPP faltante (también sin casco o chaleco),
+     * luego las de severidad alta. Si no se conoce la marca (el backend se reinició), solo la alerta
+     * más reciente de la zona.
+     */
+    public List<String> hallazgosDesdeInstruccion(InstruccionEntity instruccion) {
+        if (instruccion == null || !"inspeccionar".equals(instruccion.getAccion()) || instruccion.getZona() == null) {
+            return List.of();
+        }
+        String empresaKey = TenantContext.getEmpresaIdOrDefault("default");
+        Long marca = marcaAlertas.get(empresaKey + ":" + instruccion.getId());
+        List<AlertaEntity> candidatas = alertaRepository.findTop50ByZonaOrderByTsDesc(instruccion.getZona()).stream()
+                .filter(a -> !a.isFalsoPositivo())
+                .filter(a -> numeroAlerta(a.getId()) > 0)
+                .toList();
+        if (marca == null) {
+            return candidatas.stream()
+                    .max(Comparator.comparingLong(a -> numeroAlerta(a.getId())))
+                    .map(a -> List.of(a.getId()))
+                    .orElse(List.of());
+        }
+        return candidatas.stream()
+                .filter(a -> numeroAlerta(a.getId()) > marca)
+                .sorted(Comparator.comparingInt(InstruccionInspeccionService::prioridadHallazgo)
+                        .thenComparingLong(a -> numeroAlerta(a.getId())))
+                .limit(MAX_HALLAZGOS_DEDUCIDOS)
+                .map(AlertaEntity::getId)
+                .toList();
+    }
+
+    private long ultimoNumeroAlerta() {
+        return alertaRepository.findAllIds().stream()
+                .mapToLong(InstruccionInspeccionService::numeroAlerta)
+                .max()
+                .orElse(0L);
+    }
+
+    private static int prioridadHallazgo(AlertaEntity alerta) {
+        if (CODIGOS_EPP.contains(alerta.getCodigo())) {
+            return 0;
+        }
+        return "alta".equals(alerta.getSeveridad()) ? 1 : 2;
+    }
+
+    static long numeroAlerta(String id) {
+        if (id == null || !id.startsWith("A-")) {
+            return -1L;
+        }
+        try {
+            return Long.parseLong(id.substring(2));
+        } catch (NumberFormatException ex) {
+            return -1L;
         }
     }
 }
