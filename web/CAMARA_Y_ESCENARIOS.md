@@ -10,7 +10,7 @@ En PowerShell, con la URL confirmada por Dacier:
 
 ```powershell
 $env:GREMTECH_CENSORED_STREAM_URL = '<URL HTTP local confirmada por Dacier>'
-cd C:\Users\Isi\OneDrive\Documentos\Progra\gremtech\web
+cd web
 npm.cmd run dev -- --host 127.0.0.1 --port 5175 --strictPort
 ```
 
