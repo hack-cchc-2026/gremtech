@@ -235,6 +235,7 @@ Sobre la misma búsqueda del RAG, las medidas que la normativa exige para un rie
 | `GET /api/recomendaciones/{id}` | App | — | `recomendacion.json` |
 | `POST /api/recomendaciones/{id}/decision` | Jefe de obra | `decision_peticion.json` | Recomendación con estado `aprobada` o `rechazada`; si se aprueba, envía sus instrucciones |
 | `GET /api/restricciones/vigentes` | Visión | — | `restricciones_vigentes.json` |
+| `GET /api/instrucciones/pendientes` | Celular, al conectarse | — | Lista (máx. 10, la más nueva primero) de instrucciones `enviada` o `recibida`, con la forma del mensaje WS `instruccion` |
 | `POST /api/instrucciones/{id}/acuse` | Visión o celular | `instruccion_acuse.json`; `estado`: `recibida`, `cumplida`, `no_aplica` | Instrucción actualizada |
 | `POST /api/alertas/{id}/falso-positivo` | Supervisor | `{motivo}` | Alerta marcada |
 | `GET /api/trabajadores` | App / Prevencionista | Query opcionales: `consentimiento`, `rol`, `cuadrilla`, `q` | Lista de trabajadores |

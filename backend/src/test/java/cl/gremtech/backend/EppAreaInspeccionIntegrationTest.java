@@ -440,6 +440,19 @@ class EppAreaInspeccionIntegrationTest {
 
             JsonNode creada = objectMapper.readTree(createRes.getResponse().getContentAsString());
             String instId = creada.path("id").asString();
+
+            // El celular que abre la página después del pedido la recupera.
+            mockMvc.perform(get("/api/instrucciones/pendientes")
+                            .header(ContratoConstantes.HEADER_EMPRESA, "EMP-01"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].id", is(instId)))
+                    .andExpect(jsonPath("$[0].tipo", is("instruccion")))
+                    .andExpect(jsonPath("$[0].accion", is("inspeccionar")))
+                    .andExpect(jsonPath("$[0].mensaje_voz").isNotEmpty());
+            mockMvc.perform(get("/api/instrucciones/pendientes")
+                            .header(ContratoConstantes.HEADER_EMPRESA, "EMP-02"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.id == '" + instId + "')]").isEmpty());
             assertThat(creada.path("mensaje_voz").asString()).isNotBlank();
 
             // WS recibe instruccion (inspeccionar) y agente (pide_inspeccion)

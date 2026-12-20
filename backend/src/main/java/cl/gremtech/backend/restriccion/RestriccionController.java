@@ -74,6 +74,19 @@ public class RestriccionController {
         return response;
     }
 
+    /**
+     * Instrucciones que el terreno todavía no termina (enviada o recibida), de la más nueva a la más antigua.
+     * El celular las pide al conectarse: una instrucción enviada antes de abrir la página no se pierde.
+     */
+    @GetMapping("/instrucciones/pendientes")
+    public List<Map<String, Object>> instruccionesPendientes() {
+        return instruccionRepository.findAllByOrderByEnviadaTsDesc().stream()
+                .filter(i -> "enviada".equals(i.getEstado()) || "recibida".equals(i.getEstado()))
+                .limit(10)
+                .map(this::toInstruccionPendienteMap)
+                .toList();
+    }
+
     @PostMapping("/instrucciones/inspeccionar")
     public ResponseEntity<Map<String, Object>> crearInspeccion(
             @RequestBody InstruccionInspeccionRequest request
@@ -231,6 +244,26 @@ public class RestriccionController {
         }
         String sufijoCamara = camara != null ? " (" + camara + ")" : "";
         return "Acuse de instrucción " + instruccionId + ": " + estado + sufijoCamara + ".";
+    }
+
+    private Map<String, Object> toInstruccionPendienteMap(InstruccionEntity i) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("tipo", "instruccion");
+        map.put("id", i.getId());
+        map.put("recomendacion_id", i.getRecomendacionId());
+        map.put("accion", i.getAccion());
+        map.put("zona", i.getZona());
+        map.put("desde", i.getDesde());
+        map.put("hasta", i.getHasta());
+        map.put("roles_permitidos", parseStringList(i.getRolesPermitidosJson()));
+        map.put("motivo", i.getMotivo());
+        map.put("prioridad", i.getPrioridad());
+        map.put("origen", i.getOrigen());
+        map.put("destinatarios", parseStringList(i.getDestinatariosJson()));
+        map.put("mensaje_voz", i.getMensajeVoz());
+        map.put("estado", i.getEstado());
+        map.put("ts", i.getEnviadaTs() == null ? null : ContratoConstantes.formatIso(i.getEnviadaTs()));
+        return map;
     }
 
     private Map<String, Object> toRestriccionMap(RestriccionEntity r) {

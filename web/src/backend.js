@@ -49,7 +49,9 @@ export function useBackend(active) {
       const opcionales = [
         ['/agentes/conversacion?limit=100', r => old => ({ agentMessages: unirMensajes(old.agentMessages, r), agentHistory: Array.isArray(r) })],
         ['/eventos/area', r => old => ({ area: unirArea(old.area, areaGuardada(r)) })],
-        ['/epp/por-rol', r => () => ({ eppCriteria: criteriosEpp(r) })]
+        ['/epp/por-rol', r => () => ({ eppCriteria: criteriosEpp(r) })],
+        // Una instrucción enviada antes de abrir la página (o durante un corte) no se pierde.
+        ['/instrucciones/pendientes', r => old => ({ instruction: old.instruction || (Array.isArray(r) && r[0]) || null })]
       ];
       const extras = await Promise.allSettled(opcionales.map(async ([path, cambio]) => {
         const aplicar = cambio(await api(path));
