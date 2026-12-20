@@ -1,0 +1,33 @@
+/* «Videos de obra»: reutiliza la barra, el panel y la lista de alertas de obra-3d.css. */
+.vobra { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:14px; align-items:start; color:#193746; }
+.vobra .obra3dbarra { grid-column:1 / -1; }
+.vobra .obra3dacciones { display:flex; gap:8px; flex-wrap:wrap; }
+.vobraboton { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border:1px solid #b6cdd7; border-radius:8px; background:#fff; color:#18536a; font-size:14px; font-weight:600; }
+.vobraboton[aria-pressed=true] { background:#eef5f8; border-color:#0c4a7a; }
+.vobraboton:hover:not(:disabled) { background:#eef5f8; }
+.vobraboton:focus-visible { outline:3px solid #d59611; outline-offset:2px; }
+.vobraescenario { min-width:0; }
+.vobramarco { position:relative; aspect-ratio:16 / 9; border:1px solid #26363f; border-radius:10px; overflow:hidden; background:#0b141a; }
+.vobramarco > .estado { height:100%; display:grid; place-content:center; justify-items:center; text-align:center; padding:24px; background:#f4f7f8; }
+.vobramarco video, .vobracapa { position:absolute; inset:0; width:100%; height:100%; display:block; }
+.vobramarco video { object-fit:fill; }
+.vobracapa { pointer-events:none; }
+.vobrahud { position:absolute; z-index:3; top:10px; left:10px; display:inline-flex; align-items:center; gap:7px; padding:4px 9px; border-radius:4px; background:#0b141acc; color:#e9f1f4; font:700 12px/1.3 ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing:.03em; pointer-events:none; }
+.vobrahud i { width:8px; height:8px; border-radius:50%; background:#e5483b; animation:obra3drec 1.2s steps(2, jump-none) infinite; }
+.vobrahud time { font-weight:500; color:#b9c8d0; }
+.vobraorigen { position:absolute; z-index:3; right:10px; bottom:10px; display:inline-flex; align-items:center; gap:6px; padding:4px 9px; border-radius:6px; background:#ffffffe6; color:#18536a; font-size:12px; font-weight:700; pointer-events:none; }
+.vobraaviso { position:absolute; z-index:3; top:10px; right:10px; display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:6px; background:#c23a2e; color:#fff; font-size:13px; font-weight:700; }
+.vobrapanel h3 small { color:#126782; font-size:14px; }
+.vobramal { color:#a3271f; }
+.vobraagente { font-style:italic; }
+.vobranota { display:flex; gap:6px; align-items:flex-start; margin-top:14px; font-size:12px; }
+.vobranota svg { flex:none; margin-top:2px; }
+.vobramarco code { font-size:12px; }
+@media (max-width: 900px) {
+  .vobra { grid-template-columns:minmax(0,1fr); }
+  .vobrahud { font-size:11px; gap:5px; }
+  .vobrahud time { display:none; }
+  .vobraorigen { left:10px; right:auto; font-size:11px; }
+  .vobraaviso { top:auto; bottom:40px; left:10px; right:auto; }
+}
+@media (prefers-reduced-motion:reduce) { .vobrahud i { animation:none; } }

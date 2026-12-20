@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, ChevronRight, EyeOff, Radio, TriangleAlert, Video } from 'lucide-react';
+import { Box, ChevronRight, EyeOff, Film, Radio, TriangleAlert, Video } from 'lucide-react';
 import { Estado, Nivel } from '../Guia';
 import { factores, factoresDe, nivelRiesgo } from '../mensajes.js';
 import { areaHazardName } from '../areaData';
@@ -21,7 +21,7 @@ const fechaHora = ts => typeof ts === 'string' && ts.length >= 16 ? ts.slice(0, 
 // (o el ejemplo, cuando así se indica); el terreno, las máquinas y las personas son solo una representación.
 // `ejemplo`: el riesgo viene del ejemplo del motor. `observacionEjemplo`: lo observado desde arriba es de ejemplo.
 // `trabajadores`: los del backend (con `consentimiento`); solo se usa si cada uno tiene o no consentimiento vigente.
-export default function Obra3D({ zonas, celdas, hora, alertas, ejemplo, observacionEjemplo = ejemplo, trabajadores, elegida, onElegir, onDetalle, onLive }) {
+export default function Obra3D({ zonas, celdas, hora, alertas, ejemplo, observacionEjemplo = ejemplo, trabajadores, elegida, onElegir, onDetalle, onLive, onVideos }) {
   const caja = useRef(null), api = useRef(null), etiquetas = useRef(new Map()), etiquetasPeligro = useRef(new Map()), elegir = useRef(onElegir);
   elegir.current = id => elegirZona(id);
   // Abre en la cámara fija del acceso, como un monitor de vigilancia.
@@ -94,6 +94,7 @@ export default function Obra3D({ zonas, celdas, hora, alertas, ejemplo, observac
       <div className="obra3dacciones">
       <button type="button" className="obra3dverpeligros" aria-pressed={verPeligros} onClick={() => setVerPeligros(v => !v)}>
         <TriangleAlert size={15} aria-hidden="true"/>Factores de riesgo<small>{activos} activo{activos === 1 ? '' : 's'}</small></button>
+      {onVideos && <button type="button" className="obra3dverpeligros obra3dvideos" onClick={onVideos}><Film size={15} aria-hidden="true"/>Videos de obra<small>video real</small></button>}
       <button type="button" className="obra3dvivo" onClick={onLive}><span className="obra3dpunto" aria-hidden="true"/><Radio size={17} aria-hidden="true"/>Abrir En vivo<small>cámara real</small></button>
       </div>
     </div>
