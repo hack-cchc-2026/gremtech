@@ -42,11 +42,19 @@ export default function EmpresaGate({ children }) {
     setEmpresaActual(id);
     setEmpresa(id);
   }
-  if (state.status === 'loading') return <p className="empresagate" role="status">Consultando empresas…</p>;
-  if (state.status === 'error') return <div className="empresagate" role="alert"><p>{state.error}</p>
-    <button type="button" onClick={() => retry(n => n + 1)}>Reintentar</button></div>;
-  if (state.status === 'ready' && !empresa) return <div className="empresagate">
-    <h1>Selecciona la empresa</h1><p>Elige la empresa cuya obra quieres consultar.</p>
+  const marca = <p className="empresamarca"><img src="/helmet.svg" alt=""/> gremtech</p>;
+  if (state.status === 'loading') return <div className="empresagate" role="status">{marca}<h1>Preparando tu obra</h1><p>Estamos consultando las empresas disponibles.</p></div>;
+  if (state.status === 'error') {
+    const sinEmpresas = state.error === 'No hay empresas disponibles para esta sesión.';
+    return <div className="empresagate" role="alert">{marca}
+      <h1>{sinEmpresas ? 'No tienes empresas disponibles' : 'No pudimos conectar con la obra'}</h1>
+      <p>{sinEmpresas ? 'Pide a la persona que administra Gremtech que te asigne una empresa.'
+        : 'El sistema de la obra no respondió como esperábamos. Revisa que esté encendido y que tengas conexión. Luego pulsa «Reintentar».'}</p>
+      <button type="button" className="botonprincipal" onClick={() => retry(n => n + 1)}>Reintentar</button>
+      <details><summary>Detalle técnico</summary><code>{state.error}</code></details></div>;
+  }
+  if (state.status === 'ready' && !empresa) return <div className="empresagate">{marca}
+    <h1>¿Qué empresa quieres revisar?</h1><p>Verás solo la obra, las alertas y los trabajadores de la empresa que elijas. Podrás cambiarla más adelante.</p>
     <EmpresaSelector empresas={state.empresas} empresa={empresa} onChange={change}/>
   </div>;
   return children({ empresa, empresas: state.empresas, onChangeEmpresa: change, legacy: state.status === 'legacy' });

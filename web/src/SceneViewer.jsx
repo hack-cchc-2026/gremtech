@@ -76,7 +76,7 @@ export function RiskComparison({ before, after, label = 'Último cambio registra
     <div className="riskvalues"><div><span>{labels[0]}</span><strong>{format(before.indice)}</strong></div>
       <div><span>{labels[1]}</span><strong>{format(after.indice)}</strong></div>
       <div><span>Cambio del índice</span><strong>{delta > 0 ? '+' : ''}{format(delta)}</strong></div></div>
-    <p>Índice relativo del motor · {after.zona || before.zona} {Number.isFinite(after.hora) ? '· ' + after.hora + ':00' : ''}</p>
+    <p>Índice de riesgo · {after.zona || before.zona} {Number.isFinite(after.hora) ? '· ' + after.hora + ':00' : ''}</p>
   </section>;
 }
 
@@ -119,7 +119,7 @@ function SceneContent({ id, change, close }) {
       <button type="button" className="sceneclose" onClick={close} aria-label="Cerrar simulación" autoFocus><X size={20}/></button></header>
     {state.status === 'loading' && <p role="status">Cargando escena…</p>}
     {state.status === 'unavailable' && <div className="sceneempty" role="status">
-      <strong>Escena no disponible</strong><p>La simulación requiere una escena censurada del servicio de escenas. Puedes seguir revisando la alerta.</p>
+      <strong>La simulación no está disponible</strong><p>No recibimos la imagen censurada de este peligro. Puedes seguir revisando la alerta.</p>
     </div>}
     {scene && <>
       <div className="sceneviewport" style={{ aspectRatio: scene.ancho + ' / ' + scene.alto }}>

@@ -2,6 +2,8 @@ import React, { Component, Suspense, lazy, useEffect, useRef, useState } from 'r
 import { X } from 'lucide-react';
 import { originLabel } from './dataOrigin.js';
 import { ESTADOS, OBJETOS, getEscena, getImpacto, nombrePeligros, patchEscena } from './escenas';
+import { errorAmable, factores } from './mensajes.js';
+import { InfoHelp } from './UiHelp';
 import './simulacion-escena.css';
 
 // El componente 3D es de otra pista (SimulacionPeligro.jsx). Si el archivo no está, se usa la foto con las cajas.
@@ -38,19 +40,19 @@ function FotoConCajas({ escena, aviso }) {
 
 function errorImpacto(e) {
   const m = e.message || '';
-  if (m.includes('502')) return 'El motor de riesgo no responde. No se muestran cifras: nunca se usan cifras de ejemplo.';
-  if (m.includes('409')) return 'La escena es de fuera de la jornada (08:00 a 17:59): el motor no tiene cifras para esa hora.';
-  if (m.includes('404')) return 'La escena ya no existe (se borra pasadas 24 h).';
-  return 'No se pudo calcular el impacto. ' + m;
+  if (m.includes('502')) return 'El cálculo de riesgo no está disponible ahora. Puedes ver la simulación y volver a intentarlo más tarde.';
+  if (m.includes('409')) return 'El peligro se registró fuera de la jornada (08:00 a 17:59), por lo que no hay un riesgo calculado para esa hora.';
+  if (m.includes('404')) return 'Este registro ya no existe. Se borra después de 24 horas.';
+  return 'No pudimos calcular el efecto en el riesgo. ' + errorAmable(m);
 }
 
 function Impacto({ impacto, error }) {
-  if (error) return <div className="escenaimpacto"><h3>Riesgo de la celda</h3><p className="escenaerror" role="alert">{error}</p></div>;
-  if (!impacto) return <div className="escenaimpacto"><h3>Riesgo de la celda</h3><p>Calculando con el motor…</p></div>;
+  if (error) return <div className="escenaimpacto"><h3>Efecto en el riesgo</h3><p className="escenaerror" role="alert">{error}</p></div>;
+  if (!impacto) return <div className="escenaimpacto"><h3>Efecto en el riesgo</h3><p>Calculando…</p></div>;
   const hora = String(impacto.hora).padStart(2, '0') + ':00';
   return <div className="escenaimpacto">
     <h3>Riesgo de {impacto.zona} a las {hora}</h3>
-    <p style={{ margin: 0, fontSize: 13 }}>Índice del motor de riesgo, con y sin {impacto.peligros.map(c => (OBJETOS[c] || c).toLowerCase()).join(' y ')}.</p>
+    <p style={{ margin: 0, fontSize: 13 }}>Compara el índice de riesgo de la zona con y sin {impacto.peligros.map(c => (OBJETOS[c] || c).toLowerCase()).join(' y ')}.</p>
     <div className="escenacifras">
       <div><span>Con peligro</span><strong>{indice(impacto.con.indice)}</strong></div>
       <div><span>Sin peligro</span><strong>{indice(impacto.sin.indice)}</strong></div>
@@ -58,7 +60,7 @@ function Impacto({ impacto, error }) {
     </div>
     <p style={{ margin: '6px 0 0', fontSize: 14 }}>{impacto.lectura}</p>
     {impacto.factores_criterio.map(f => <p key={f.codigo} className="escenacriterio">
-      {OBJETOS[f.codigo] || f.codigo} cuenta como «{f.factor}» (×{numero(f.multiplicador)}):{' '}
+      {OBJETOS[f.codigo] || f.codigo} cuenta como «{factores[f.factor]?.[0] || f.factor}» (×{numero(f.multiplicador)}):{' '}
       <b>{f.tipo === 'criterio' ? 'criterio, sin fuente' : f.fuente}</b>.
       {f.tipo === 'criterio' && ' Falta validarlo con el mentor sectorial.'}
     </p>)}
@@ -82,7 +84,7 @@ export function VerSimulacion({ escenaId, onClose, onEstado }) {
     let disposed = false;
     setEscena(null); setImpacto(null); setErrorEscena(''); setErrorImpacto('');
     getEscena(escenaId).then(e => { if (!disposed) setEscena(e); })
-      .catch(e => { if (!disposed) setErrorEscena(e.message.includes('404') ? 'La escena ya no existe (se borra pasadas 24 h).' : 'No se pudo cargar la escena. ' + e.message); });
+      .catch(e => { if (!disposed) setErrorEscena(e.message.includes('404') ? 'Este registro ya no existe. Se borra después de 24 horas.' : 'No pudimos cargar la simulación. ' + errorAmable(e.message)); });
     getImpacto(escenaId).then(i => { if (!disposed) setImpacto(i); })
       .catch(e => { if (!disposed) setErrorImpacto(errorImpacto(e)); });
     return () => { disposed = true; };
@@ -102,7 +104,7 @@ export function VerSimulacion({ escenaId, onClose, onEstado }) {
       setEscena(old => ({ ...old, estado: nueva.estado, motivo: nueva.motivo }));
       setPidiendoMotivo(false); setMotivo('');
       onEstado?.(estado, texto);
-    } catch (e) { setErrorEstado('No se pudo guardar el estado. ' + e.message); }
+    } catch (e) { setErrorEstado('El cambio no se guardó. ' + errorAmable(e.message)); }
     finally { setOcupado(false); }
   }
 
@@ -111,7 +113,7 @@ export function VerSimulacion({ escenaId, onClose, onEstado }) {
     <div className="escenadialog" role="dialog" aria-modal="true" aria-labelledby="escena-titulo">
       <div className="escenahead">
         <div>
-          <h2 id="escena-titulo">{escena ? nombrePeligros(escena) + ' en zona de paso · ' + escena.zona : 'Escena ' + escenaId}</h2>
+          <h2 id="escena-titulo">{escena ? nombrePeligros(escena) + ' en zona de paso · ' + escena.zona : 'Simulación del peligro'}</h2>
           {escena && <small>{escena.id} · {escena.ts?.replace('T', ' ').slice(0, 16)} · {ESTADOS[escena.estado] || escena.estado}
             <span className="escenaetiqueta ejemplo">{originLabel(escena.es_ejemplo)}</span>
             {escena.ilustrativa && <span className="escenaetiqueta ejemplo">Ilustrativa</span>}</small>}
@@ -126,11 +128,12 @@ export function VerSimulacion({ escenaId, onClose, onEstado }) {
               : <FotoConCajas escena={escena} aviso={aviso3d}/>}
           </Contenedor>}
           <p className="escenapie">{Simulacion3D
-            ? 'Ilustración con un maniquí virtual sobre la foto censurada; no predice lesiones ni es una medición.'
+            ? 'Para qué sirve: ayuda a entender y explicar el peligro al equipo. Muestra un maniquí virtual sobre la foto censurada. Es una ilustración: no predice lesiones ni es una medición.'
             : 'Foto censurada con el peligro marcado. La simulación es ilustrativa: no predice lesiones ni es una medición.'}</p>
         </div>
         <div>
           <Impacto impacto={impacto} error={errorImpacto_}/>
+          {escena && <h3 className="escenapregunta">¿Qué pasó con este peligro? <InfoHelp label="Estado del peligro">«Despejado»: ya se retiró. «Falso positivo»: no era un peligro y también se descarta su alerta. «Reabrir»: vuelve a quedar sin resolver.</InfoHelp></h3>}
           {escena && <div className="escenaacciones">
             <button type="button" disabled={ocupado || escena.estado === 'despejada'} onClick={() => cambiar('despejada')}>Despejado</button>
             <button type="button" disabled={ocupado || escena.estado === 'falso_positivo'} aria-expanded={pidiendoMotivo}
