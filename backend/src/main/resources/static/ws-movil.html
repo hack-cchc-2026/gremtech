@@ -528,6 +528,39 @@
     .tag-observacion { background: rgba(167, 139, 250, 0.2); color: #ddd6fe; }
     .tag-sistema { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
 
+    .alert-card.bloqueante {
+      border-width: 3px;
+      border-color: #f87171;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.32);
+    }
+
+    .alert-action-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .alert-input {
+      width: 100%;
+      min-height: 44px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid #354c73;
+      background: #09101d;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+    }
+
+    .btn-resolve {
+      background: #15803d;
+      border-color: #86efac;
+      color: #f0fdf4;
+      min-height: 48px;
+      font-size: 15px;
+    }
+
     .history-body {
       flex: 1;
       min-width: 0;
@@ -599,6 +632,14 @@
       <div class="hero-meta">
         <span id="alertHora">Hora: —</span>
         <span id="alertDest">Dest: —</span>
+        <span id="alertAtencionEstado">Estado: —</span>
+        <span id="alertRecordatorios">Recordatorios: 0</span>
+      </div>
+      <div class="alert-action-box" id="alertActionBox" style="display:none;">
+        <input type="text" class="alert-input" id="inputAlertaNota" placeholder="Nota o acción correctiva tomada (mín. 5 caracteres)">
+        <button type="button" class="btn-acuse" id="btnAcuseAlerta">Confirmar Atención (Acuse)</button>
+        <button type="button" class="btn-resolve" id="btnResolverAlerta">Marcar Resuelta</button>
+        <div class="feedback" id="alertaFeedback" style="display:none;"></div>
       </div>
     </section>
 
@@ -677,6 +718,7 @@
       var soloDestinatario = false;
       var hasCustomSubParams = false;
       var currentInstruccion = null;
+      var currentAlerta = null;
       var confirmedInstruccionIds = Object.create(null);
       var history = [];
 
@@ -698,6 +740,13 @@
         alertMensaje: document.getElementById('alertMensaje'),
         alertHora: document.getElementById('alertHora'),
         alertDest: document.getElementById('alertDest'),
+        alertAtencionEstado: document.getElementById('alertAtencionEstado'),
+        alertRecordatorios: document.getElementById('alertRecordatorios'),
+        alertActionBox: document.getElementById('alertActionBox'),
+        inputAlertaNota: document.getElementById('inputAlertaNota'),
+        btnAcuseAlerta: document.getElementById('btnAcuseAlerta'),
+        btnResolverAlerta: document.getElementById('btnResolverAlerta'),
+        alertaFeedback: document.getElementById('alertaFeedback'),
         instCard: document.getElementById('instCard'),
         instEstadoBadge: document.getElementById('instEstadoBadge'),
         instZonaBadge: document.getElementById('instZonaBadge'),
@@ -921,14 +970,39 @@
       }
 
       /* ---------------- Render Alerta / Instrucción / Resúmenes ---------------- */
-      function showAlerta(msg, isLocal) {
-        var sev = String(msg.severidad || 'media').toLowerCase();
-        var cardCls = 'alert-card ' + (sev === 'alta' ? 'sev-alta' : (sev === 'baja' ? 'sev-baja' : 'sev-media'));
+      function showAlerta(msg, isLocal, customVibPattern, customVoz) {
+        var sev = String(msg.severidad_efectiva || msg.severidad || 'media').toLowerCase();
+        var bloqueante = Boolean(msg.bloqueante);
+        var cardCls = 'alert-card ' + (sev === 'alta' ? 'sev-alta' : (sev === 'baja' ? 'sev-baja' : 'sev-media')) + (bloqueante ? ' bloqueante' : '');
         var badgeCls = 'big-badge ' + (sev === 'alta' ? 'badge-alta' : (sev === 'baja' ? 'badge-baja' : 'badge-media'));
+
+        var alertaId = msg.alerta_id || msg.id || '';
+        var estado = String(msg.estado_atencion || 'pendiente').toLowerCase();
+        var nivel = Number(msg.nivel_escalamiento || 0);
+        var recordatorios = Number(msg.recordatorios_enviados || 0);
+
+        if (!isLocal && alertaId) {
+          currentAlerta = {
+            id: alertaId,
+            codigo: msg.codigo || 'ALERTA',
+            zona: msg.zona || '',
+            severidad: sev,
+            nivel_escalamiento: nivel,
+            estado_atencion: estado,
+            recordatorios_enviados: recordatorios,
+            bloqueante: bloqueante,
+            mensaje: msg.mensaje || '',
+            destinatarios: Array.isArray(msg.destinatarios) ? msg.destinatarios : [],
+            ts: msg.ts || nowIsoChile()
+          };
+        } else if (isLocal) {
+          currentAlerta = null;
+        }
 
         el.alertCard.className = cardCls;
         el.alertSevBadge.className = badgeCls;
-        el.alertSevBadge.textContent = isLocal ? (sev + ' · LOCAL') : sev;
+        var estadoBadge = nivel > 0 ? ' · ESCALADA N' + nivel : (estado === 'en_atencion' ? ' · EN ATENCIÓN' : (estado === 'atendida' ? ' · ATENDIDA' : (estado === 'pendiente' ? ' · PENDIENTE' : '')));
+        el.alertSevBadge.textContent = (isLocal ? (sev + ' · LOCAL') : (sev + estadoBadge));
         el.alertCodigo.textContent = msg.codigo || 'ALERTA';
         if (msg.zona) {
           el.alertZonaBadge.style.display = 'inline-flex';
@@ -941,14 +1015,49 @@
         el.alertHora.textContent = 'Hora: ' + shortTime(msg.ts);
         var dest = Array.isArray(msg.destinatarios) && msg.destinatarios.length ? msg.destinatarios.join(', ') : '—';
         el.alertDest.textContent = 'Dest: ' + dest;
+        var etiquetaEstado = estado === 'en_atencion' ? 'EN ATENCIÓN' : (estado === 'atendida' ? 'ATENDIDA' : (estado === 'descartada' ? 'DESCARTADA' : 'PENDIENTE DE ACUSE'));
+        el.alertAtencionEstado.textContent = 'Estado: ' + etiquetaEstado + (nivel > 0 ? ' (Escalada N' + nivel + ')' : '');
+        el.alertRecordatorios.textContent = 'Recordatorios: ' + recordatorios;
 
-        if (sev === 'alta') {
+        if (!isLocal && alertaId && (estado === 'pendiente' || estado === 'en_atencion')) {
+          el.alertActionBox.style.display = 'flex';
+          el.btnAcuseAlerta.disabled = estado !== 'pendiente';
+          el.btnAcuseAlerta.className = estado === 'pendiente' ? 'btn-acuse' : 'btn-acuse confirmed';
+          el.btnAcuseAlerta.textContent = estado === 'pendiente' ? 'Confirmar Atención (Acuse)' : 'Atención Confirmada ✓';
+          el.btnResolverAlerta.disabled = false;
+        } else {
+          el.alertActionBox.style.display = 'none';
+        }
+
+        if (Array.isArray(customVibPattern) && customVibPattern.length) {
+          vibrar(customVibPattern);
+        } else if (sev === 'alta' || bloqueante) {
           vibrar([250, 100, 250]);
         } else {
           vibrar([150]);
         }
-        if (msg.mensaje) {
-          hablar(msg.mensaje, true);
+        var textoVoz = customVoz || msg.mensaje_voz || msg.mensaje;
+        if (textoVoz) {
+          hablar(textoVoz, true);
+        }
+      }
+
+      function updateAlertaAtencionUI(msg) {
+        if (!currentAlerta || currentAlerta.id !== msg.alerta_id) return;
+        currentAlerta.estado_atencion = msg.estado_atencion || currentAlerta.estado_atencion;
+        currentAlerta.bloqueante = Boolean(msg.bloqueante);
+        currentAlerta.nivel_escalamiento = Number(msg.nivel_escalamiento || currentAlerta.nivel_escalamiento || 0);
+        var estado = currentAlerta.estado_atencion;
+        var etiqueta = estado === 'en_atencion' ? 'EN ATENCIÓN' : (estado === 'atendida' ? 'ATENDIDA' : (estado === 'descartada' ? 'DESCARTADA' : 'PENDIENTE DE ACUSE'));
+        el.alertAtencionEstado.textContent = 'Estado: ' + etiqueta + (currentAlerta.nivel_escalamiento > 0 ? ' (Escalada N' + currentAlerta.nivel_escalamiento + ')' : '');
+        if (estado === 'atendida' || estado === 'descartada') {
+          el.alertCard.classList.remove('bloqueante');
+          el.alertActionBox.style.display = 'none';
+        } else if (estado === 'en_atencion') {
+          el.btnAcuseAlerta.disabled = true;
+          el.btnAcuseAlerta.className = 'btn-acuse confirmed';
+          el.btnAcuseAlerta.textContent = 'Atención Confirmada ✓';
+          el.btnResolverAlerta.disabled = false;
         }
       }
 
@@ -1135,7 +1244,34 @@
 
         if (msg.tipo === 'alerta') {
           showAlerta(msg, false);
+          el.alertaFeedback.style.display = 'none';
           addHistory('alerta', (msg.zona ? msg.zona + ' · ' : '') + (msg.codigo || 'ALERTA') + ': ' + (msg.mensaje || ''), msg.ts);
+          return;
+        }
+
+        if (msg.tipo === 'alerta_recordatorio') {
+          showAlerta(msg, false, msg.patron_vibracion, msg.mensaje_voz);
+          addHistory('alerta', '[REC #' + (msg.recordatorios_enviados || 1) + '] ' + (msg.zona || '') + ' · ' + (msg.mensaje || ''), msg.ts);
+          return;
+        }
+
+        if (msg.tipo === 'alerta_escalamiento') {
+          showAlerta(msg, false, msg.patron_vibracion, msg.mensaje_voz);
+          addHistory('alerta', '[ESC N' + (msg.nivel_escalamiento || 1) + '] ' + (msg.zona || '') + ' · ' + (msg.mensaje || ''), msg.ts);
+          return;
+        }
+
+        if (msg.tipo === 'alertas_pendientes') {
+          if (msg.alerta_prioritaria) {
+            showAlerta(msg.alerta_prioritaria, false);
+            addHistory('alerta', '[PENDIENTES] ' + (msg.total || 1) + ' alerta(s) sin cerrar', msg.ts);
+          }
+          return;
+        }
+
+        if (msg.tipo === 'alerta_atencion') {
+          updateAlertaAtencionUI(msg);
+          addHistory('alerta', '[' + String(msg.accion || 'atencion').toUpperCase() + '] ' + (msg.alerta_id || '') + ' → ' + (msg.estado_atencion || ''), msg.ts);
           return;
         }
 
@@ -1220,6 +1356,90 @@
           el.acuseFeedback.textContent = 'Error enviando acuse: ' + e.message;
           el.acuseFeedback.className = 'feedback err';
           el.acuseFeedback.style.display = 'block';
+        }
+      });
+
+      el.btnAcuseAlerta.addEventListener('click', async function () {
+        if (!currentAlerta || !currentAlerta.id) return;
+        var id = currentAlerta.id;
+        var nota = (el.inputAlertaNota.value || '').trim();
+        el.btnAcuseAlerta.disabled = true;
+        el.alertaFeedback.style.display = 'none';
+        try {
+          var body = { rol: selectedRole, usuario: selectedRole, ts: nowIsoChile() };
+          if (nota) body.nota = nota;
+          var res = await fetch(apiUrl('/api/alertas/' + encodeURIComponent(id) + '/acuse'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+          if (!res.ok) {
+            var errText = await res.text();
+            throw new Error('HTTP ' + res.status + (errText ? ' — ' + errText.slice(0, 140) : ''));
+          }
+          var updated = await res.json();
+          updateAlertaAtencionUI({
+            alerta_id: id,
+            estado_atencion: updated.estado_atencion,
+            bloqueante: updated.bloqueante,
+            nivel_escalamiento: updated.nivel_escalamiento
+          });
+          el.alertaFeedback.textContent = 'Atención confirmada para alerta ' + id + '.';
+          el.alertaFeedback.className = 'feedback ok';
+          el.alertaFeedback.style.display = 'block';
+          vibrar([100, 50, 100]);
+        } catch (e) {
+          el.btnAcuseAlerta.disabled = false;
+          el.alertaFeedback.textContent = 'Error confirmando atención: ' + e.message;
+          el.alertaFeedback.className = 'feedback err';
+          el.alertaFeedback.style.display = 'block';
+        }
+      });
+
+      el.btnResolverAlerta.addEventListener('click', async function () {
+        if (!currentAlerta || !currentAlerta.id) return;
+        var id = currentAlerta.id;
+        var accionTomada = (el.inputAlertaNota.value || '').trim();
+        if (accionTomada.length < 5) {
+          el.alertaFeedback.textContent = 'Describe la acción correctiva tomada (mín. 5 caracteres).';
+          el.alertaFeedback.className = 'feedback err';
+          el.alertaFeedback.style.display = 'block';
+          return;
+        }
+        el.btnResolverAlerta.disabled = true;
+        el.alertaFeedback.style.display = 'none';
+        try {
+          var res = await fetch(apiUrl('/api/alertas/' + encodeURIComponent(id) + '/atender'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              rol: selectedRole,
+              usuario: selectedRole,
+              accion_tomada: accionTomada,
+              ts: nowIsoChile()
+            })
+          });
+          if (!res.ok) {
+            var errText = await res.text();
+            throw new Error('HTTP ' + res.status + (errText ? ' — ' + errText.slice(0, 140) : ''));
+          }
+          var updated = await res.json();
+          el.inputAlertaNota.value = '';
+          updateAlertaAtencionUI({
+            alerta_id: id,
+            estado_atencion: updated.estado_atencion,
+            bloqueante: false,
+            nivel_escalamiento: updated.nivel_escalamiento
+          });
+          el.alertaFeedback.textContent = 'Alerta ' + id + ' resuelta y registrada.';
+          el.alertaFeedback.className = 'feedback ok';
+          el.alertaFeedback.style.display = 'block';
+          vibrar([80, 40, 80]);
+        } catch (e) {
+          el.btnResolverAlerta.disabled = false;
+          el.alertaFeedback.textContent = 'Error resolviendo alerta: ' + e.message;
+          el.alertaFeedback.className = 'feedback err';
+          el.alertaFeedback.style.display = 'block';
         }
       });
 

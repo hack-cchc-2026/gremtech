@@ -98,6 +98,11 @@ public class HerramientasBackendService {
         map.put("trabajador", a.getTrabajador());
         map.put("rol", a.getRol());
         map.put("mensaje", a.getMensaje());
+        map.put("estado_atencion", a.getEstadoAtencionEfectivo());
+        map.put("severidad_efectiva", a.getSeveridadEfectivaOrBase());
+        map.put("nivel_escalamiento", a.getNivelEscalamientoEfectivo());
+        map.put("bloqueante", a.isBloqueanteEfectivo());
+        map.put("detecciones_recurrentes", a.getDeteccionesRecurrentesEfectivas());
         map.put("ts", ContratoConstantes.formatIso(a.getTs()));
         return map;
     }

@@ -1,5 +1,6 @@
 package cl.gremtech.backend.reporte;
 
+import cl.gremtech.backend.alerta.AlertaAtencionService;
 import cl.gremtech.backend.alerta.AlertaRepository;
 import cl.gremtech.backend.common.ContratoConstantes;
 import cl.gremtech.backend.evento.ObservacionEntity;
@@ -31,6 +32,7 @@ public class ReporteController {
     private final PlanActivoStore planActivoStore;
     private final ObservacionRepository observacionRepository;
     private final AlertaRepository alertaRepository;
+    private final AlertaAtencionService alertaAtencionService;
     private final RecomendacionRepository recomendacionRepository;
     private final RestriccionRepository restriccionRepository;
     private final TrabajadorRepository trabajadorRepository;
@@ -39,6 +41,7 @@ public class ReporteController {
             PlanActivoStore planActivoStore,
             ObservacionRepository observacionRepository,
             AlertaRepository alertaRepository,
+            AlertaAtencionService alertaAtencionService,
             RecomendacionRepository recomendacionRepository,
             RestriccionRepository restriccionRepository,
             TrabajadorRepository trabajadorRepository
@@ -46,6 +49,7 @@ public class ReporteController {
         this.planActivoStore = planActivoStore;
         this.observacionRepository = observacionRepository;
         this.alertaRepository = alertaRepository;
+        this.alertaAtencionService = alertaAtencionService;
         this.recomendacionRepository = recomendacionRepository;
         this.restriccionRepository = restriccionRepository;
         this.trabajadorRepository = trabajadorRepository;
@@ -91,11 +95,21 @@ public class ReporteController {
             }
         }
 
+        Map<String, Object> bandejaAlertas = alertaAtencionService.obtenerBandejaPendientes(null, null, null, ahora);
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("ts", ContratoConstantes.formatIso(ahora));
         response.put("umbral_horas", UMBRAL_SIN_OBSERVACION_HORAS);
         response.put("pendientes", pendientes);
         response.put("zonas", zonasEstado);
+        response.put("alertas_sin_atender", bandejaAlertas.get("alertas"));
+        response.put("resumen_alertas_pendientes", Map.of(
+                "total", bandejaAlertas.get("total"),
+                "pendientes_acuse", bandejaAlertas.get("pendientes_acuse"),
+                "en_atencion", bandejaAlertas.get("en_atencion"),
+                "bloqueantes", bandejaAlertas.get("bloqueantes"),
+                "escaladas", bandejaAlertas.get("escaladas"),
+                "zonas_con_bloqueo", bandejaAlertas.get("zonas_con_bloqueo")
+        ));
         return response;
     }
 
@@ -117,11 +131,19 @@ public class ReporteController {
         long consentimientosRevocados = trabajadorRepository.countByConsentimientoFalseAndRevocadoEnIsNotNull();
         long trabajadoresPendientes = Math.max(0L, totalTrabajadores - consentimientosVigentes - consentimientosRevocados);
 
+        Map<String, Object> metricasAlertas = alertaAtencionService.obtenerMetricasAtencion(OffsetDateTime.now(ContratoConstantes.ZONA_CHILE));
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("ts", ContratoConstantes.nowIso());
         response.put("total_observaciones", observacionRepository.count());
         response.put("total_alertas", alertaRepository.count());
         response.put("falsos_positivos", alertaRepository.countByFalsoPositivoTrue());
+        response.put("alertas_pendientes", metricasAlertas.get("pendientes"));
+        response.put("alertas_en_atencion", metricasAlertas.get("en_atencion"));
+        response.put("alertas_atendidas", metricasAlertas.get("atendidas"));
+        response.put("alertas_escaladas", metricasAlertas.get("escaladas"));
+        response.put("recordatorios_alertas_emitidos", metricasAlertas.get("recordatorios_emitidos"));
+        response.put("tasa_atencion_alertas_pct", metricasAlertas.get("tasa_atencion_pct"));
+        response.put("tiempo_promedio_acuse_seg", metricasAlertas.get("tiempo_promedio_acuse_seg"));
         response.put("recomendaciones_total", recomendaciones.size());
         response.put("recomendaciones_aprobadas", aprobadas);
         response.put("recomendaciones_rechazadas", rechazadas);

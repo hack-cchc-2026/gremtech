@@ -31,4 +31,24 @@ Rutas, mensajes y ejemplos: `docs/contrato.md` y `docs/ejemplos/`.
 - **Validación exhaustiva (`ExcelPlanParser`):** valida firma mágica OOXML (`PK\x03\x04`), tamaño/filas máximas, hojas y encabezados (tolerando mayúsculas y tildes, ignorando `Instrucciones`), celdas nativas de fecha/hora/booleano/fórmula (solo valor cacheado), obligatoriedad alineada 100% con `motor/app/modelos.py` (`min_length >= 1`, `personas >= 1`, `capacidad_personas >= 1`, `dur_* > 0`, `material` nunca `null`, `peso_kg >= 0`, `desde < hasta`), IDs duplicados, dependencias circulares DFS (`DEPENDENCIA_CIRCULAR`), y trabajadores según Ley 19.628 (ID `W-XXX`, sin RUT exacto ni embebido en `alias`/`alias_alternativos`). Reporta `errores_detalle[]` (`hoja`, `fila`, `columna`, `codigo`, `severidad`, `valor`, `mensaje`), `errores_por_hoja{}`, `advertencias[]` (ej. `TAREA_EN_COLACION`, promovibles a error con `?estricto=true`) y `resumen{}`.
 - **Persistencia, historial y salud (`PlanPersistenceService` / `PlanActivoStore`):** almacena cada plan válido en tabla `planes_obra` (versión correlativa, SHA-256, `activo`, `advertencias_json`), restaura automáticamente el plan activo desde BD al arrancar (con fallback a `docs/ejemplos/plan.json`), expone `POST /api/plan/validar` (dry-run), `GET /api/plan/estado`, `GET /api/plan/historial`, `GET /api/plan/historial/{id}` y `POST /api/plan/historial/{id}/activar`, registra contadores Micrometer (`gremtech.plan.*`) y reporta salud en `/actuator/health` (`components.planObra`, siempre `UP`).
 
+## Sistema de atención, insistencia y escalamiento de alertas
+
+Para evitar que las alertas de seguridad se ignoren, el backend implementa un ciclo auditable con recordatorios, escalamiento progresivo por SLA, bloqueo operativo y trazabilidad en `alerta_atencion_historial` (todos los campos nuevos son aditivos respecto del contrato v1.3/v1.4):
+
+- **Estados (`estado_atencion`):** `pendiente` → `en_atencion` (acuse confirmado, corre SLA de resolución) → `atendida` (acción correctiva registrada) o `descartada` (`falso_positivo: true` con motivo obligatorio).
+- **Validaciones anti-ignorado y privacidad (Ley 19.628):**
+  - `POST /api/alertas/{id}/falso-positivo` exige `motivo` (`3..500` caracteres, sin RUT).
+  - `POST /api/alertas/{id}/atender` exige `rol` válido y `accion_tomada` (`5..500` caracteres, sin RUT). Al atender, limpia el cooldown para detectar reincidencias inmediatas.
+  - `POST /api/alertas/{id}/acuse` exige `rol` válido; si la alerta alcanzó `nivel_escalamiento >= 2`, exige además `nota` consciente (`5..500` caracteres, sin RUT).
+  - `POST /api/alertas/{id}/evaluar` persiste el criterio de riesgo del prevencionista (`alto`, `medio`, `bajo`); evaluar `alto` promueve `severidad_efectiva = "alta"` y `bloqueante = true`.
+- **Insistencia y escalamiento progresivo (`gremtech.alertas.atencion.*`):**
+  - Verificador periódico (`scheduler-enabled`, `check-interval-ms: 15000`; desactivado en `application-test.yml`).
+  - Recordatorios periódicos por WS `tipo: "alerta_recordatorio"` con `mensaje_voz`, `patron_vibracion`, `recordatorios_enviados` y `detecciones_recurrentes` (incrementadas en cámara durante el cooldown sin duplicar alertas).
+  - Nivel 1 (1× SLA de acuse): `bloqueante = true`, sube severidad (`baja -> media -> alta`), agrega `supervisor` y `prevencionista`, emite WS `tipo: "alerta_escalamiento"`.
+  - Nivel 2 (2× SLA de acuse o SLA de resolución vencido en `en_atencion`): fija `severidad_efectiva = "alta"`, agrega `jefe_obra`, y escala al Agente General (`RecomendacionService.crearRecomendacion("escalamiento", alertaId)` + mensaje `agente` `accion: "escalamiento_alerta"`).
+- **Endpoints REST y WebSocket:**
+  - `GET /api/alertas` (filtros opcionales: `zona`, `estado_atencion`, `rol`, `solo_pendientes`), `GET /api/alertas/pendientes` (`rol`, `zona`, `trabajador`), `GET /api/alertas/metricas-atencion`, `POST /api/alertas/verificar-atencion`, `GET /api/alertas/{id}`, `GET /api/alertas/{id}/historial`.
+  - En `/ws/obra`: `sync` y `sync_alertas` entregan `tipo: "alertas_pendientes"`; soporta acuse directo con `{"tipo": "acuse_alerta", "alerta_id": "A-0001", "rol": "portador", "usuario": "...", "nota": "..."}`.
+  - Integrado con `PATCH /api/escenas/{id}` (`despejada` cierra la alerta vinculada como `atendida` manteniendo `falso_positivo: false`), `GET /api/recordatorios`, `GET /api/reportes/diario`, `HerramientasBackendService` y `static/ws-movil.html`.
+
 Pruebas automatizadas: `./mvnw test`.

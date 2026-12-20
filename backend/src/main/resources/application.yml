@@ -36,6 +36,21 @@ gremtech:
     cooldown-segundos: 30
     # Sin casco, sin chaleco, sin QR, sin consentimiento y cerca de peligro: por trabajador (o zona), no por track.
     cooldown-persona-segundos: ${ALERTAS_COOLDOWN_PERSONA_SEGUNDOS:300}
+    atencion:
+      scheduler-enabled: ${ALERTAS_ATENCION_SCHEDULER_ENABLED:true}
+      check-interval-ms: ${ALERTAS_ATENCION_CHECK_INTERVAL_MS:15000}
+      recordatorio-alta-segundos: ${ALERTAS_RECORDATORIO_ALTA_SEGUNDOS:30}
+      recordatorio-media-segundos: ${ALERTAS_RECORDATORIO_MEDIA_SEGUNDOS:60}
+      recordatorio-baja-segundos: ${ALERTAS_RECORDATORIO_BAJA_SEGUNDOS:120}
+      sla-acuse-alta-segundos: ${ALERTAS_SLA_ACUSE_ALTA_SEGUNDOS:60}
+      sla-acuse-media-segundos: ${ALERTAS_SLA_ACUSE_MEDIA_SEGUNDOS:180}
+      sla-acuse-baja-segundos: ${ALERTAS_SLA_ACUSE_BAJA_SEGUNDOS:300}
+      sla-resolucion-alta-segundos: ${ALERTAS_SLA_RESOLUCION_ALTA_SEGUNDOS:300}
+      sla-resolucion-media-segundos: ${ALERTAS_SLA_RESOLUCION_MEDIA_SEGUNDOS:600}
+      sla-resolucion-baja-segundos: ${ALERTAS_SLA_RESOLUCION_BAJA_SEGUNDOS:900}
+      max-recordatorios: ${ALERTAS_MAX_RECORDATORIOS:10}
+      accion-min-caracteres: ${ALERTAS_ACCION_MIN_CARACTERES:5}
+      texto-max-caracteres: ${ALERTAS_TEXTO_MAX_CARACTERES:500}
   eventos:
     solo-horario-jornada: false
     hora-simulada: ${EVENTOS_HORA_SIMULADA:}

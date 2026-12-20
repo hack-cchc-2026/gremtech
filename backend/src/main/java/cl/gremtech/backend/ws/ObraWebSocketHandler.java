@@ -29,8 +29,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 @Component
@@ -47,6 +50,9 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
 
     private volatile String ultimoRiesgoTs;
     private volatile Consumer<String> syncCallback;
+    private final CopyOnWriteArrayList<Consumer<String>> syncListeners = new CopyOnWriteArrayList<>();
+    private volatile Consumer<String> syncAlertasCallback;
+    private volatile BiConsumer<String, JsonNode> alertaAcuseCallback;
 
     public ObraWebSocketHandler(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
@@ -125,12 +131,36 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
             }
             case "suscribir" -> actualizarSuscripcion(session.getId(), root);
             case "sync" -> invocarSyncCallback(session.getId());
+            case "sync_alertas" -> invocarSyncAlertasCallback(session.getId());
+            case "acuse_alerta" -> invocarAlertaAcuseCallback(session.getId(), root);
             default -> log.debug("Tipo de mensaje WS no manejado '{}' desde {}", tipo, session.getId());
         }
     }
 
     public void setSyncCallback(Consumer<String> callback) {
         this.syncCallback = callback;
+    }
+
+    public void addSyncListener(Consumer<String> listener) {
+        if (listener != null) {
+            this.syncListeners.add(listener);
+        }
+    }
+
+    public void setSyncAlertasCallback(Consumer<String> callback) {
+        this.syncAlertasCallback = callback;
+    }
+
+    public void setAlertaAcuseCallback(BiConsumer<String, JsonNode> callback) {
+        this.alertaAcuseCallback = callback;
+    }
+
+    public Optional<SesionFiltro> obtenerFiltroSesion(String sessionId) {
+        SessionContext ctx = sessions.get(sessionId);
+        if (ctx == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new SesionFiltro(ctx.cliente, ctx.rol, ctx.zona, ctx.soloDestinatario));
     }
 
     public void marcarUltimoRiesgoTs(String ts) {
@@ -315,13 +345,43 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
 
     private void invocarSyncCallback(String sessionId) {
         Consumer<String> cb = this.syncCallback;
+        if (cb != null) {
+            try {
+                cb.accept(sessionId);
+            } catch (Exception e) {
+                log.warn("Error ejecutando callback sync WS para {}: {}", sessionId, e.getMessage());
+            }
+        }
+        for (Consumer<String> listener : syncListeners) {
+            try {
+                listener.accept(sessionId);
+            } catch (Exception e) {
+                log.warn("Error ejecutando listener sync WS para {}: {}", sessionId, e.getMessage());
+            }
+        }
+    }
+
+    private void invocarSyncAlertasCallback(String sessionId) {
+        Consumer<String> cb = this.syncAlertasCallback;
         if (cb == null) {
             return;
         }
         try {
             cb.accept(sessionId);
         } catch (Exception e) {
-            log.warn("Error ejecutando callback sync WS para {}: {}", sessionId, e.getMessage());
+            log.warn("Error ejecutando callback sync_alertas WS para {}: {}", sessionId, e.getMessage());
+        }
+    }
+
+    private void invocarAlertaAcuseCallback(String sessionId, JsonNode payload) {
+        BiConsumer<String, JsonNode> cb = this.alertaAcuseCallback;
+        if (cb == null) {
+            return;
+        }
+        try {
+            cb.accept(sessionId, payload);
+        } catch (Exception e) {
+            log.warn("Error ejecutando callback acuse_alerta WS para {}: {}", sessionId, e.getMessage());
         }
     }
 
@@ -439,6 +499,9 @@ public class ObraWebSocketHandler extends TextWebSocketHandler {
             return false;
         }
         return defaultValue;
+    }
+
+    public record SesionFiltro(String cliente, String rol, String zona, boolean soloDestinatario) {
     }
 
     private record PayloadMeta(String tipo, Set<String> destinatarios) {

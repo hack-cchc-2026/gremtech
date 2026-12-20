@@ -1,5 +1,6 @@
 package cl.gremtech.backend.escena;
 
+import cl.gremtech.backend.alerta.AlertaAtencionService;
 import cl.gremtech.backend.alerta.AlertaDispatchService;
 import cl.gremtech.backend.alerta.AlertaRepository;
 import cl.gremtech.backend.common.ConflictoRecursoException;
@@ -55,6 +56,7 @@ public class EscenaService {
     private final EscenaRepository escenaRepository;
     private final AlertaRepository alertaRepository;
     private final AlertaDispatchService alertaDispatchService;
+    private final AlertaAtencionService alertaAtencionService;
     private final EscenaValidator escenaValidator;
     private final MotorClient motorClient;
     private final PlanActivoStore planActivoStore;
@@ -68,6 +70,7 @@ public class EscenaService {
             EscenaRepository escenaRepository,
             AlertaRepository alertaRepository,
             AlertaDispatchService alertaDispatchService,
+            AlertaAtencionService alertaAtencionService,
             EscenaValidator escenaValidator,
             MotorClient motorClient,
             PlanActivoStore planActivoStore,
@@ -78,6 +81,7 @@ public class EscenaService {
         this.escenaRepository = escenaRepository;
         this.alertaRepository = alertaRepository;
         this.alertaDispatchService = alertaDispatchService;
+        this.alertaAtencionService = alertaAtencionService;
         this.escenaValidator = escenaValidator;
         this.motorClient = motorClient;
         this.planActivoStore = planActivoStore;
@@ -217,6 +221,9 @@ public class EscenaService {
         if ("falso_positivo".equals(estado) && guardada.getAlertaId() != null
                 && alertaRepository.existsById(guardada.getAlertaId())) {
             alertaDispatchService.marcarFalsoPositivo(guardada.getAlertaId(), motivo);
+        } else if ("despejada".equals(estado) && guardada.getAlertaId() != null
+                && alertaRepository.existsById(guardada.getAlertaId())) {
+            alertaAtencionService.atenderPorEscenaDespejada(guardada.getAlertaId(), motivo);
         }
         return aRespuesta(guardada);
     }

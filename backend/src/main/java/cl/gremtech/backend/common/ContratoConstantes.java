@@ -52,6 +52,19 @@ public final class ContratoConstantes {
     public static final Set<String> ORIGENES_RECOMENDACION =
             Set.of("boton", "horaria", "escalamiento", "agente_area");
     public static final Set<String> ESTADOS_ACUSE = Set.of("recibida", "cumplida", "no_aplica");
+    public static final Set<String> ESTADOS_ATENCION_ALERTA =
+            Set.of("pendiente", "en_atencion", "atendida", "descartada");
+    public static final Set<String> CRITERIOS_RIESGO_ALERTA = Set.of("alto", "medio", "bajo");
+    public static final Set<String> ROLES_ATENCION_ALERTA = Set.of(
+            "portador",
+            "supervisor",
+            "prevencionista",
+            "jefe_obra",
+            "ingeniero",
+            "operador_maquinaria",
+            "constructor",
+            "soldador"
+    );
 
     public static final String QR_PREFIJO_TRABAJADOR = "TRAB:";
     public static final String QR_PREFIJO_ZONA = "ZONA:";
