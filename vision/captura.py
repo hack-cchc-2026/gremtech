@@ -34,10 +34,13 @@ class Captura:
 
     Webcam: un hilo lee sin parar y `leer()` devuelve siempre el cuadro más
     reciente, para no acumular retraso cuando la detección va más lenta que
-    la cámara. Video: se leen todos los cuadros en orden.
+    la cámara. Video: se leen todos los cuadros en orden; con `tiempo_real` se saltan los cuadros
+    atrasados (y se espera si la detección va más rápido), para que un video de obra se vea a su
+    velocidad y no en cámara lenta; con `repetir` vuelve al inicio al terminar (demo en bucle).
     """
 
-    def __init__(self, fuente: str, resolucion: tuple[int, int] = (ANCHO, ALTO), ancho_max: int = ANCHO_MAX):
+    def __init__(self, fuente: str, resolucion: tuple[int, int] = (ANCHO, ALTO), ancho_max: int = ANCHO_MAX,
+                 repetir: bool = False, tiempo_real: bool = False, reloj=time.monotonic):
         # Una URL es en vivo como la webcam: se entrega siempre el cuadro más reciente.
         self.tipo = "webcam" if es_webcam(fuente) or es_url(fuente) else "video"
         if es_url(fuente):
@@ -65,6 +68,13 @@ class Captura:
         self.ancho = round(self.ancho_camara * self._escala)
         self.alto = round(self.alto_camara * self._escala)
 
+        self._repetir = repetir
+        self._tiempo_real = tiempo_real and self.fps_fuente > 0
+        self._reloj = reloj
+        self._inicio = None  # reloj del cuadro 0 de la vuelta actual
+        self._pos = 0  # siguiente cuadro que entrega cap.read()
+        self.vueltas = 0
+
         self._cuadro = None
         self._lock = threading.Lock()
         self._nuevo = threading.Event()
@@ -88,8 +98,10 @@ class Captura:
     def leer(self):
         """Devuelve el siguiente cuadro, o None si la fuente terminó."""
         if self.tipo == "video":
-            ok, cuadro = self.cap.read()
-            return self._reducir(cuadro) if ok else None
+            cuadro = self._leer_video()
+            if cuadro is None and self._repetir and self._volver_al_inicio():
+                cuadro = self._leer_video()
+            return self._reducir(cuadro) if cuadro is not None else None
         fin = time.monotonic() + 5
         while True:
             # Se entrega y se suelta: la captura no se queda con una copia sin censurar.
@@ -101,6 +113,35 @@ class Captura:
             if restante <= 0 or not self._nuevo.wait(restante):
                 return None
             self._nuevo.clear()
+
+    def _leer_video(self):
+        if self._tiempo_real:
+            ahora = self._reloj()
+            if self._inicio is None:
+                self._inicio = ahora
+            objetivo = int((ahora - self._inicio) * self.fps_fuente)
+            # Atrasados: se descartan sin decodificar (grab) para alcanzar el reloj.
+            while self._pos < objetivo:
+                if not self.cap.grab():
+                    return None
+                self._pos += 1
+            # Adelantados: se espera a que toque el cuadro.
+            espera = self._inicio + self._pos / self.fps_fuente - ahora
+            if espera > 0:
+                time.sleep(min(espera, 1.0))
+        ok, cuadro = self.cap.read()
+        if not ok:
+            return None
+        self._pos += 1
+        return cuadro
+
+    def _volver_al_inicio(self) -> bool:
+        if not self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0):
+            return False
+        self._pos = 0
+        self._inicio = None
+        self.vueltas += 1
+        return True
 
     def _reducir(self, cuadro):
         if self._escala >= 1.0:

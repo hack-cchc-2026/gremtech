@@ -50,6 +50,10 @@ def argumentos(argv=None):
     p.add_argument("--fuente", default="0",
                    help="Índice de webcam (0, 1, ...), ruta a un video o URL de una cámara por red "
                         "(p. ej. un celular en altura: http://... o rtsp://...)")
+    p.add_argument("--repetir", action="store_true",
+                   help="Con un archivo de video: vuelve al inicio al terminar (demo en bucle)")
+    p.add_argument("--tiempo-real", action="store_true",
+                   help="Con un archivo de video: lo reproduce a su velocidad saltando cuadros si la detección no alcanza")
     p.add_argument("--modelo", default=os.environ.get("VISION_MODELO"), help="Pesos .pt de YOLO-World (o VISION_MODELO)")
     p.add_argument("--resolucion", default="1440x1080",
                    help="Resolución pedida a la webcam (ANCHOxALTO); lo que pase de 1280 de ancho se reduce para procesar")
@@ -166,6 +170,10 @@ class Proceso:
         self.seg_nueva = True  # ¿la segmentación de este cuadro es de este mismo cuadro?
         self._mascaras_previas = []  # último resultado de la segmentación (None si falló)
         self._lecturas_previas = []  # solo para dibujar: nunca renuevan un QR visto
+        # Dónde quedó el QR dentro del recuadro de cada persona (relativo), para taparlo en el video
+        # también en los cuadros donde no se leyó mientras siga liberada (si no, sale nítido).
+        self._qr_relativo: dict = {}
+        self.cajas_qr_liberados: list = []
 
     def _leer_qr(self, cuadro):
         t0 = time.perf_counter()
@@ -203,6 +211,7 @@ class Proceso:
             if lecturas:
                 self.ultimo_qr = (lecturas[0].texto, t)
             self.estado.aplicar_qr(lecturas, personas_det, evento.ahora().hour, qr.clasificar, t)
+            recordar_qr_en_personas(self._qr_relativo, lecturas, personas_det)
         else:
             # Los QR del cuadro anterior no se vuelven a aplicar: así `qr_visto` no se renueva
             # sin leer y una persona liberada sigue venciendo a los 3 s sin QR.
@@ -223,6 +232,7 @@ class Proceso:
         # (ultralytics y la captura apuntan a este mismo arreglo, no a una copia).
         with medir(tiempos, "censura"):
             censura.aplicar(cuadro, decision)
+        self.cajas_qr_liberados = cajas_qr_de_liberados(self._qr_relativo, personas_det, decision.liberados)
         personas, peligros = reglas.evaluar_personas(
             detecciones, self.estado, decision.liberados, t, roles=self.consentimientos.roles(),
             detecciones_epp=detecciones_epp, alto_cuadro=cuadro.shape[0],
@@ -274,13 +284,45 @@ def servidor_video(args):
                          "usa otro --video-puerto") from e
 
 
-def cuadro_para_video(cuadro, lecturas):
-    """Copia del cuadro ya censurado, con los QR leídos también pixelados (no deben verse en la app).
+def caja_relativa(caja, persona):
+    """Caja en fracciones del recuadro de la persona (0 a 1), para seguirla aunque la persona se mueva."""
+    px1, py1, px2, py2 = persona
+    ancho, alto = max(px2 - px1, 1e-6), max(py2 - py1, 1e-6)
+    x1, y1, x2, y2 = caja
+    return ((x1 - px1) / ancho, (y1 - py1) / alto, (x2 - px1) / ancho, (y2 - py1) / alto)
 
+
+def proyectar(relativa, persona):
+    px1, py1, px2, py2 = persona
+    ancho, alto = px2 - px1, py2 - py1
+    rx1, ry1, rx2, ry2 = relativa
+    return (px1 + rx1 * ancho, py1 + ry1 * alto, px1 + rx2 * ancho, py1 + ry2 * alto)
+
+
+def recordar_qr_en_personas(memoria: dict, lecturas, personas) -> None:
+    """Guarda, por track, dónde se leyó su QR dentro de su recuadro (el último leído)."""
+    for lectura in lecturas:
+        p = reglas.persona_del_qr(lectura.centro, personas)
+        if p is not None and p.track is not None:
+            memoria[p.track] = caja_relativa(lectura.caja, p.caja)
+
+
+def cajas_qr_de_liberados(memoria: dict, personas, liberados) -> list:
+    """Cajas del QR de cada persona liberada en este cuadro; se olvida el de quien ya no está liberado."""
+    for track in [k for k in memoria if k not in liberados]:
+        del memoria[track]
+    return [proyectar(memoria[p.track], p.caja) for p in personas if p.track in liberados and p.track in memoria]
+
+
+def cuadro_para_video(cuadro, lecturas, cajas_qr=()):
+    """Copia del cuadro ya censurado, con los QR también pixelados (no deben verse en la app).
+
+    `cajas_qr`: dónde está el QR de cada persona liberada aunque en este cuadro no se haya leído.
     Se saca antes de `dibujar`: la copia nunca tiene recuadros, textos de QR, códigos ni tracks.
     """
     copia = cuadro.copy()
-    censura.pixelar(copia, [censura.con_margen(lectura.caja, MARGEN_QR_VIDEO) for lectura in lecturas])
+    cajas = [lectura.caja for lectura in lecturas] + list(cajas_qr)
+    censura.pixelar(copia, [censura.con_margen(caja, MARGEN_QR_VIDEO) for caja in cajas])
     return copia
 
 
@@ -288,7 +330,7 @@ def publicar_video(servidor, proceso: "Proceso", decision, cuadro, lecturas, ts:
     """Publica el cuadro censurado. Con silueta vieja (--seg-cada > 1) no sale: queda el último con silueta nueva."""
     if not escena_permitida(proceso, decision) or not servidor.quiere_cuadro():
         return False
-    return servidor.publicar(cuadro_para_video(cuadro, lecturas), ts)
+    return servidor.publicar(cuadro_para_video(cuadro, lecturas, getattr(proceso, "cajas_qr_liberados", ())), ts)
 
 
 class Fallas:
@@ -387,7 +429,7 @@ def main(argv=None) -> int:
         return main_area(args)
     detector = Detector(args.modelo, imgsz=args.imgsz, dispositivo=args.dispositivo)
     log(f"modelo {args.modelo} en {detector.device}, imgsz {args.imgsz}; seg cada {args.seg_cada}, QR cada {args.qr_cada}")
-    captura = Captura(args.fuente, parsear_resolucion(args.resolucion))
+    captura = Captura(args.fuente, parsear_resolucion(args.resolucion), repetir=args.repetir, tiempo_real=args.tiempo_real)
     log(f"fuente {args.fuente} ({captura.tipo}) a {captura.ancho_camara}x{captura.alto_camara}, {captura.fps_fuente:.0f} fps"
         + (f"; se procesa a {captura.ancho}x{captura.alto}" if captura.ancho != captura.ancho_camara else ""))
     segmentador = None
@@ -573,7 +615,7 @@ def main_area(args) -> int:
 
     detector = Detector(args.modelo, imgsz=args.imgsz, dispositivo=args.dispositivo, clases=area.CLASES_AREA, seguir=False)
     log(f"modo area: modelo {args.modelo} en {detector.device}, imgsz {args.imgsz}, sin seguimiento ni QR")
-    captura = Captura(args.fuente, parsear_resolucion(args.resolucion))
+    captura = Captura(args.fuente, parsear_resolucion(args.resolucion), repetir=args.repetir, tiempo_real=args.tiempo_real)
     log(f"fuente {args.fuente} a {captura.ancho_camara}x{captura.alto_camara}; se procesa a {captura.ancho}x{captura.alto}")
     if args.marcar_zonas:
         try:
