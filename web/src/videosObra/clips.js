@@ -4,8 +4,7 @@ import excavacion from './detecciones/excavacion.json';
 import estructura from './detecciones/estructura.json';
 import cenital from './detecciones/cenital.json';
 
-// Los MP4 no van al repo (licencia de Mixkit y personas en imagen): se copian a web/public/videos-obra/
-// o se sirven desde VITE_VIDEOS_OBRA_URL.
+// Los MP4 (Mixkit, ya censurados) están en web/public/videos-obra/; también se pueden servir desde VITE_VIDEOS_OBRA_URL.
 export const clips = [
   { id: 'acceso', etiqueta: 'CAM 01 · Acceso', archivo: 'obreros-conversacion-23224.mp4', zona: null, zonaNombre: 'Acceso a la faena',
     descripcion: 'Dos personas recorren la faena. Se revisa casco y chaleco de cada una.', datos: acceso },
