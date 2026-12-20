@@ -177,3 +177,12 @@ python vision/main.py --fuente 1 --escenas --escenas-carpeta C:\ruta\privada\esc
 - `--zona Z-B` fija la zona inicial (se valida con el mismo formato de los QR `ZONA:*`) y las escenas pueden usarla; en cuanto se lee un QR `ZONA:*`, ese manda. Con `--mostrar` la ventana dice "zona Z-B (inicial)" hasta entonces.
 - Con `--seg-cada` mayor que 1, la escena solo se captura en un cuadro con silueta nueva o con recuadros completos (no con siluetas de cuadros anteriores); si no, espera al cuadro siguiente.
 - Módulo `escena.py`; pruebas en `tests/test_escena.py`. Los tiempos (3 s, 2 min) son `criterio`: ajústalos con datos de la prueba.
+
+## Vista de altura precalculada (demo)
+Analizar un video en bucle en vivo ocupa la GPU y el procesador que necesita la cámara del casco. Con `altura_precalculada.py` el clip se analiza **una vez** y luego solo se reproduce:
+```
+python vision/altura_precalculada.py generar --fuente clip.mp4 --zonas zonas.json --modelo yolov8s-worldv2-area.pt --salida carpeta
+python vision/altura_precalculada.py reproducir --carpeta carpeta --empresa EMP-01      # BACKEND_URL y GREMTECH_CLAVE_ACCESO como siempre
+```
+`generar` corre el detector del modo área, pixela a toda persona con su recuadro completo (fallo cerrado) y guarda los cuadros ya censurados a 10 fps más un resumen por zona cada `area.INTERVALO_S`. `reproducir` no carga modelos: sube esos cuadros (`--video-remoto altura`) y manda los mismos eventos `area` al ritmo del video, en bucle; el agente de área del backend los lee igual que en vivo. Es un video grabado y la web lo declara así.
+
