@@ -1,0 +1,71 @@
+/* Página de alertas: barra de búsqueda, filtros, resultado con exportar y lista desplegable. */
+.alertaslista { display:grid; gap:12px; }
+.alis-buscar { display:flex; align-items:center; gap:8px; padding:0 6px 0 12px; border:1px solid #bcc9d0; border-radius:12px; background:#fff; color:#576a76; }
+.alis-buscar:focus-within { border-color:#2f6f8f; box-shadow:0 0 0 3px rgba(47,111,143,.15); }
+.alis-buscar input { flex:1; min-width:0; margin:0; border:0; padding:12px 2px; background:transparent; outline:none; font-size:15px; }
+.alis-buscar input:focus-visible { outline:none; }
+.alis-limpiartexto { display:grid; place-items:center; width:30px; height:30px; border:0; border-radius:50%; background:#eef2f4; color:#40596a; }
+.alis-botonfiltros { position:relative; display:inline-flex; align-items:center; gap:6px; height:38px; padding:0 12px; border:1px solid #d5dee3; border-radius:9px; background:#f5f8f9;
+  color:#26475a; font-size:13.5px; font-weight:600; }
+.alis-botonfiltros.activo { background:#e3eff5; border-color:#bcd6e3; }
+.alis-botonfiltros b { min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:#f5b942; color:#172731; font-size:11px; line-height:18px; }
+.alis-filtros { display:grid; gap:10px; padding:12px; border:1px solid #dce2e5; border-radius:12px; background:#f7f9fa; animation:alisAparece .25s ease-out both; }
+.alis-niveles { display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; scrollbar-width:thin; }
+.alis-chip { display:inline-flex; align-items:center; gap:6px; flex:none; height:34px; padding:0 12px; border:1px solid #cfd9de; border-radius:17px; background:#fff;
+  color:#33505f; font-size:13px; font-weight:600; }
+.alis-chip small { font-size:11.5px; color:#7a8b95; font-weight:700; }
+.alis-chip[aria-pressed="true"] { background:#172731; border-color:#172731; color:#fff; }
+.alis-chip[aria-pressed="true"] small { color:#f5d68f; }
+.alis-chip.alis-n-alto::before, .alis-chip.alis-n-medio::before, .alis-chip.alis-n-bajo::before, .alis-chip.alis-n-descartada::before { content:''; width:8px; height:8px; border-radius:50%; }
+.alis-chip.alis-n-alto::before { background:#d9534a; } .alis-chip.alis-n-medio::before { background:#e4ad3a; } .alis-chip.alis-n-bajo::before { background:#54bd91; }
+.alis-chip.alis-n-descartada::before { background:#9fb1bb; }
+.alis-selects { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
+.alis-selects label { margin:0; font-size:12px; color:#576a76; }
+.alis-selects select { margin-top:3px; padding:8px; font-size:13.5px; }
+.alis-resultado { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.alis-resultado p { margin:0; font-size:13.5px; color:#40596a; }
+.alis-resultado p b { font-size:16px; color:#172731; }
+.alis-resultado p span { color:#657985; }
+.alis-limpiar { margin-left:8px; padding:0; border:0; background:none; color:#1f5f9e; font-size:13px; font-weight:600; text-decoration:underline; }
+.alis-exportar { position:relative; }
+.alis-exportar > summary { display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 12px; border:1px solid #bcc9d0; border-radius:9px; background:#fff;
+  color:#243746; font-size:13.5px; font-weight:600; cursor:pointer; list-style:none; }
+.alis-exportar > summary::-webkit-details-marker { display:none; }
+.alis-exportarmenu { position:absolute; right:0; top:calc(100% + 6px); z-index:20; width:240px; display:grid; gap:2px; padding:8px; border:1px solid #dce2e5; border-radius:12px;
+  background:#fff; box-shadow:0 10px 28px rgba(23,39,49,.16); animation:alisAparece .2s ease-out both; }
+.alis-exportarmenu small { padding:2px 8px 6px; color:#7a8b95; font-size:11.5px; }
+.alis-exportarmenu button { display:flex; align-items:center; gap:10px; padding:10px; border:0; border-radius:8px; background:none; color:#182632; font-size:14px; text-align:left; }
+.alis-exportarmenu button:hover:not(:disabled) { background:#f2f5f6; }
+.alis-exportarmenu svg { color:#2f6f8f; }
+
+.alis-items { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.alis-item { border:1px solid #dce2e5; border-radius:12px; background:#fff; overflow:hidden; scroll-margin-top:90px; animation:alisAparece .3s ease-out both; }
+.alis-item.abierta { border-color:#9fb1bb; box-shadow:0 4px 16px rgba(23,39,49,.08); }
+.alis-fila { width:100%; display:grid; grid-template-columns:5px minmax(0,1fr) auto auto 18px; align-items:center; gap:12px; padding:10px 12px 10px 0; border:0; background:none;
+  text-align:left; color:#182632; }
+.alis-fila:hover { background:#fafbfc; }
+.alis-barra { align-self:stretch; border-radius:0 3px 3px 0; background:#9fb1bb; }
+.alis-n-alto .alis-barra { background:#d9534a; } .alis-n-medio .alis-barra { background:#e4ad3a; } .alis-n-bajo .alis-barra { background:#54bd91; }
+.alis-texto { min-width:0; }
+.alis-texto strong { display:flex; align-items:center; gap:8px; font-size:14.5px; }
+.alis-texto small { display:block; color:#657985; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.alis-nueva { font-style:normal; padding:1px 7px; border-radius:9px; background:#fff1cb; color:#7a5608; font-size:10.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+.alis-meta { display:grid; justify-items:end; gap:2px; }
+.alis-zona { padding:2px 8px; border-radius:6px; background:#eef2f4; color:#33505f; font-size:12px; font-weight:700; }
+.alis-meta small { color:#7a8b95; font-size:11.5px; }
+.alis-nivel { min-width:66px; padding:4px 8px; border-radius:7px; background:#eef2f4; color:#576a76; font-size:12px; font-weight:700; text-align:center; }
+.alis-nivel.alis-n-alto { background:#fbe7e4; color:#9e3029; } .alis-nivel.alis-n-medio { background:#fff1cb; color:#7a5608; } .alis-nivel.alis-n-bajo { background:#e3f2ea; color:#1f6e4a; }
+.alis-flecha { color:#7a8b95; transition:transform .25s ease; }
+.alis-item.abierta .alis-flecha { transform:rotate(180deg); }
+.alis-detalle { padding:4px 16px 16px; border-top:1px solid #eef2f4; animation:alisAparece .3s ease-out both; }
+.alis-vacio { display:grid; justify-items:center; gap:8px; padding:28px 12px; border:1px dashed #cfd8dd; border-radius:12px; color:#657985; text-align:center; }
+.alis-mas { display:flex; justify-content:center; }
+@keyframes alisAparece { from { opacity:0; transform:translateY(-4px); } }
+@media (max-width:640px) {
+  .alis-selects { grid-template-columns:1fr 1fr; } .alis-selects label:last-child { grid-column:1 / -1; }
+  .alis-fila { grid-template-columns:5px minmax(0,1fr) auto 16px; gap:10px; }
+  .alis-nivel { display:none; }
+  .alis-botonfiltros span { display:none; }
+  .alis-detalle { padding:4px 10px 12px; }
+}
+.alis-buscar input::-webkit-search-cancel-button { display:none; -webkit-appearance:none; }

@@ -8,4 +8,7 @@ public record InstruccionAcuseRequest(
         String ts,
         List<String> hallazgos
 ) {
+    public InstruccionAcuseRequest(String estado, String camara, String ts) {
+        this(estado, camara, ts, null);
+    }
 }

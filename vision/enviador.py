@@ -12,6 +12,8 @@ import threading
 
 import requests
 
+import empresa
+
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8080")
 RUTA = "/api/eventos"
 TIMEOUT_S = 2.0
@@ -21,7 +23,9 @@ REINTENTO_S = 1.0
 class Enviador:
     def __init__(self, backend_url: str | None = None, post=None, reintento_s: float = REINTENTO_S):
         self.url = (backend_url or BACKEND_URL).rstrip("/") + RUTA
-        self._post = post or (lambda url, evento: requests.post(url, json=evento, timeout=TIMEOUT_S))
+        # Una sesión reutiliza la conexión: contra el backend publicado (HTTPS) no se negocia TLS por evento.
+        self._sesion = None if post else requests.Session()
+        self._post = post or (lambda url, evento: self._sesion.post(url, json=evento, headers=empresa.cabeceras(), timeout=TIMEOUT_S))
         self.reintento_s = reintento_s
         self._pendiente = None  # solo el más reciente
         self._cond = threading.Condition()

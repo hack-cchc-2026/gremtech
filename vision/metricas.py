@@ -8,7 +8,7 @@ from contextlib import contextmanager
 
 import numpy as np
 
-ETAPAS = ["captura", "deteccion", "segmentacion", "qr", "censura", "dibujo", "envio"]
+ETAPAS = ["captura", "deteccion", "segmentacion", "qr", "censura", "video", "dibujo", "envio"]
 COLUMNAS = ["ts", "fps"] + [f"{e}_ms" for e in ETAPAS] + ["personas", "censuradas", "liberadas"]
 
 

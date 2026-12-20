@@ -10,9 +10,11 @@ from datetime import datetime, timedelta, timezone
 
 ZONA_CHILE = timezone(timedelta(hours=-3))
 CAMARA = os.environ.get("VISION_CAMARA", "cam-01")
-INTERVALO_S = 1.0
-# Anti-rebote: un cambio se emite al tiro, pero no más de 5 eventos por segundo.
-MIN_ENTRE_CAMBIOS_S = 0.2
+# Sin cambios se manda un evento cada 3 s, para que el backend sepa que la cámara sigue mirando.
+INTERVALO_S = 3.0
+# Un cambio se emite al tiro, pero no más de un evento por segundo: el EPP o el QR pueden
+# parpadear entre cuadros y cada parpadeo no debe convertirse en un evento.
+MIN_ENTRE_CAMBIOS_S = 1.0
 
 
 def ahora() -> datetime:
@@ -47,8 +49,17 @@ def construir(
 
 
 def firma(evento: dict) -> str:
-    """Lo que cuenta como 'algo cambió': todo menos ts y fps."""
-    return json.dumps({k: v for k, v in evento.items() if k not in ("ts", "fps")}, sort_keys=True)
+    """Lo que cuenta como 'algo cambió': todo menos ts, fps y el número de seguimiento.
+
+    El seguimiento le cambia el `track` a la misma persona cada pocos segundos y el orden de la
+    lista no importa: ninguna de las dos cosas es una situación nueva en la obra.
+    """
+    personas = sorted(
+        json.dumps({k: v for k, v in p.items() if k != "track"}, sort_keys=True)
+        for p in (evento.get("personas") or []) if isinstance(p, dict)
+    )
+    resto = {k: v for k, v in evento.items() if k not in ("ts", "fps", "personas")}
+    return json.dumps({**resto, "personas": personas}, sort_keys=True)
 
 
 class Emisor:

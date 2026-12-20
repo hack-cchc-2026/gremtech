@@ -1,9 +1,13 @@
 package cl.gremtech.backend.trabajador;
 
 import cl.gremtech.backend.common.ContratoConstantes;
+import cl.gremtech.backend.multiempresa.EmpresaRegistryService;
+import cl.gremtech.backend.multiempresa.TenantContext;
+import cl.gremtech.backend.multiempresa.TenantInfo;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -16,6 +20,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,29 +31,29 @@ import java.util.stream.Collectors;
 public class ConsentimientoVisionSyncService {
 
     private static final String CAMARA_DESCONOCIDA = "desconocida";
+    private static final String DEFAULT_EMPRESA_ID = "EMP-01";
 
-    private final AtomicLong versionActual = new AtomicLong(1);
-    private final AtomicLong ultimaVersionServida = new AtomicLong(0);
-    private final AtomicLong totalPolls = new AtomicLong(0);
-    private final AtomicLong totalNotModified = new AtomicLong(0);
-    private final AtomicLong totalConsultasQr = new AtomicLong(0);
-    private final ConcurrentHashMap<String, CamaraSyncState> camaras = new ConcurrentHashMap<>();
+    private final ObjectProvider<EmpresaRegistryService> empresaRegistryServiceProvider;
+    private final ConcurrentHashMap<String, TenantVisionSyncState> estadosPorEmpresa = new ConcurrentHashMap<>();
 
     private final Counter cambiosCounter;
     private final Counter pollsCounter;
     private final Counter notModifiedCounter;
     private final Counter consultasQrCounter;
 
-    private volatile OffsetDateTime ultimoPollTs;
-    private volatile String ultimaCamaraPoll;
-    private volatile OffsetDateTime ultimoCambioTs;
-    private volatile String ultimoCambioAccion;
-    private volatile String ultimoCambioTrabajador;
-
     @Value("${gremtech.vision.poll-timeout-segundos:25}")
     private long pollTimeoutSegundos = 25;
 
     public ConsentimientoVisionSyncService(ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        this(meterRegistryProvider, null);
+    }
+
+    @Autowired
+    public ConsentimientoVisionSyncService(
+            ObjectProvider<MeterRegistry> meterRegistryProvider,
+            ObjectProvider<EmpresaRegistryService> empresaRegistryServiceProvider
+    ) {
+        this.empresaRegistryServiceProvider = empresaRegistryServiceProvider;
         MeterRegistry registry = meterRegistryProvider == null ? null : meterRegistryProvider.getIfAvailable();
         if (registry != null) {
             this.cambiosCounter = Counter.builder("gremtech.consentimientos.cambios")
@@ -72,10 +77,11 @@ public class ConsentimientoVisionSyncService {
     }
 
     public long registrarCambio(String accion, String trabajadorId) {
-        long nuevaVersion = versionActual.incrementAndGet();
-        ultimoCambioTs = OffsetDateTime.now(ContratoConstantes.ZONA_CHILE);
-        ultimoCambioAccion = accion;
-        ultimoCambioTrabajador = trabajadorId;
+        TenantVisionSyncState tenantState = estadoActual();
+        long nuevaVersion = tenantState.versionActual.incrementAndGet();
+        tenantState.ultimoCambioTs = OffsetDateTime.now(ContratoConstantes.ZONA_CHILE);
+        tenantState.ultimoCambioAccion = accion;
+        tenantState.ultimoCambioTrabajador = trabajadorId;
         incrementar(cambiosCounter);
         return nuevaVersion;
     }
@@ -89,21 +95,22 @@ public class ConsentimientoVisionSyncService {
     }
 
     public void registrarConsultaQr(String camara) {
+        TenantVisionSyncState tenantState = estadoActual();
         OffsetDateTime ahora = OffsetDateTime.now(ContratoConstantes.ZONA_CHILE);
-        totalConsultasQr.incrementAndGet();
-        CamaraSyncState state = camaras.computeIfAbsent(normalizarCamara(camara), CamaraSyncState::new);
+        tenantState.totalConsultasQr.incrementAndGet();
+        CamaraSyncState state = tenantState.camaras.computeIfAbsent(normalizarCamara(camara), CamaraSyncState::new);
         state.totalConsultasQr.incrementAndGet();
         state.ultimaConsultaQrTs = ahora;
         incrementar(consultasQrCounter);
     }
 
     public long getVersionActual() {
-        return versionActual.get();
+        return estadoActual().versionActual.get();
     }
 
     public int getCamarasActivas() {
         OffsetDateTime ahora = OffsetDateTime.now(ContratoConstantes.ZONA_CHILE);
-        return contarCamarasActivas(ahora);
+        return contarCamarasActivas(estadoActual(), ahora);
     }
 
     public String generarEtag(long version, List<String> codigos) {
@@ -157,21 +164,22 @@ public class ConsentimientoVisionSyncService {
             long totalRevocados,
             long totalExpirados
     ) {
+        TenantVisionSyncState tenantState = estadoActual();
         OffsetDateTime ahora = OffsetDateTime.now(ContratoConstantes.ZONA_CHILE);
-        OffsetDateTime pollTs = ultimoPollTs;
-        long version = versionActual.get();
-        long servida = ultimaVersionServida.get();
+        OffsetDateTime pollTs = tenantState.ultimoPollTs;
+        long version = tenantState.versionActual.get();
+        long servida = tenantState.ultimaVersionServida.get();
         Long segundosDesdeUltimoPoll = pollTs == null
                 ? null
                 : Math.max(0L, Duration.between(pollTs, ahora).getSeconds());
         boolean sincronizado = pollTs != null && servida >= version;
         boolean visionActiva = segundosDesdeUltimoPoll != null && segundosDesdeUltimoPoll <= pollTimeoutSegundos;
 
-        List<Map<String, Object>> camarasLista = camaras.values().stream()
+        List<Map<String, Object>> camarasLista = tenantState.camaras.values().stream()
                 .sorted(Comparator.comparing(state -> state.camara))
                 .map(state -> toCamaraMap(state, ahora, version))
                 .toList();
-        int camarasActivas = contarCamarasActivas(ahora);
+        int camarasActivas = contarCamarasActivas(tenantState, ahora);
 
         Map<String, Object> estado = new LinkedHashMap<>();
         estado.put("ts", ContratoConstantes.formatIso(ahora));
@@ -181,15 +189,15 @@ public class ConsentimientoVisionSyncService {
         estado.put("vision_activa", visionActiva);
         estado.put("ultimo_poll_ts", ContratoConstantes.formatIso(pollTs));
         estado.put("segundos_desde_ultimo_poll", segundosDesdeUltimoPoll);
-        estado.put("ultima_camara_poll", ultimaCamaraPoll);
-        estado.put("total_polls", totalPolls.get());
-        estado.put("total_not_modified", totalNotModified.get());
-        estado.put("total_consultas_qr", totalConsultasQr.get());
+        estado.put("ultima_camara_poll", tenantState.ultimaCamaraPoll);
+        estado.put("total_polls", tenantState.totalPolls.get());
+        estado.put("total_not_modified", tenantState.totalNotModified.get());
+        estado.put("total_consultas_qr", tenantState.totalConsultasQr.get());
         estado.put("camaras_activas", camarasActivas);
         estado.put("camaras", camarasLista);
-        estado.put("ultimo_cambio_ts", ContratoConstantes.formatIso(ultimoCambioTs));
-        estado.put("ultimo_cambio_accion", ultimoCambioAccion);
-        estado.put("ultimo_cambio_trabajador", ultimoCambioTrabajador);
+        estado.put("ultimo_cambio_ts", ContratoConstantes.formatIso(tenantState.ultimoCambioTs));
+        estado.put("ultimo_cambio_accion", tenantState.ultimoCambioAccion);
+        estado.put("ultimo_cambio_trabajador", tenantState.ultimoCambioTrabajador);
         estado.put("total_trabajadores", totalRegistrados);
         estado.put("consentimientos_vigentes", totalVigentes);
         estado.put("consentimientos_revocados", totalRevocados);
@@ -200,19 +208,20 @@ public class ConsentimientoVisionSyncService {
     }
 
     private long registrarPollInterno(String camara, boolean notModified) {
+        TenantVisionSyncState tenantState = estadoActual();
         OffsetDateTime ahora = OffsetDateTime.now(ContratoConstantes.ZONA_CHILE);
-        totalPolls.incrementAndGet();
+        tenantState.totalPolls.incrementAndGet();
         if (notModified) {
-            totalNotModified.incrementAndGet();
+            tenantState.totalNotModified.incrementAndGet();
         }
-        long version = versionActual.get();
-        ultimaVersionServida.accumulateAndGet(version, Math::max);
-        ultimoPollTs = ahora;
+        long version = tenantState.versionActual.get();
+        tenantState.ultimaVersionServida.accumulateAndGet(version, Math::max);
+        tenantState.ultimoPollTs = ahora;
         if (camara != null && !camara.isBlank()) {
-            ultimaCamaraPoll = camara.trim();
+            tenantState.ultimaCamaraPoll = camara.trim();
         }
 
-        CamaraSyncState state = camaras.computeIfAbsent(normalizarCamara(camara), CamaraSyncState::new);
+        CamaraSyncState state = tenantState.camaras.computeIfAbsent(normalizarCamara(camara), CamaraSyncState::new);
         state.totalPolls.incrementAndGet();
         if (notModified) {
             state.totalNotModified.incrementAndGet();
@@ -227,14 +236,33 @@ public class ConsentimientoVisionSyncService {
         return version;
     }
 
-    private int contarCamarasActivas(OffsetDateTime ahora) {
+    private int contarCamarasActivas(TenantVisionSyncState tenantState, OffsetDateTime ahora) {
         int activas = 0;
-        for (CamaraSyncState state : camaras.values()) {
+        for (CamaraSyncState state : tenantState.camaras.values()) {
             if (esCamaraActiva(state, ahora)) {
                 activas++;
             }
         }
         return activas;
+    }
+
+    private TenantVisionSyncState estadoActual() {
+        String empresaId = resolverEmpresaIdActual();
+        return estadosPorEmpresa.computeIfAbsent(empresaId, k -> new TenantVisionSyncState());
+    }
+
+    private String resolverEmpresaIdActual() {
+        TenantInfo actual = TenantContext.get();
+        if (actual != null && actual.empresaId() != null && !actual.empresaId().isBlank()) {
+            return actual.empresaId().trim().toUpperCase(Locale.ROOT);
+        }
+        EmpresaRegistryService registry = empresaRegistryServiceProvider == null
+                ? null
+                : empresaRegistryServiceProvider.getIfAvailable();
+        if (registry != null) {
+            return registry.obtenerTenantActual().empresaId();
+        }
+        return DEFAULT_EMPRESA_ID;
     }
 
     private boolean esCamaraActiva(CamaraSyncState state, OffsetDateTime ahora) {
@@ -303,6 +331,21 @@ public class ConsentimientoVisionSyncService {
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("Algoritmo SHA-256 no disponible", ex);
         }
+    }
+
+    private static final class TenantVisionSyncState {
+        private final AtomicLong versionActual = new AtomicLong(1);
+        private final AtomicLong ultimaVersionServida = new AtomicLong(0);
+        private final AtomicLong totalPolls = new AtomicLong(0);
+        private final AtomicLong totalNotModified = new AtomicLong(0);
+        private final AtomicLong totalConsultasQr = new AtomicLong(0);
+        private final ConcurrentHashMap<String, CamaraSyncState> camaras = new ConcurrentHashMap<>();
+
+        private volatile OffsetDateTime ultimoPollTs;
+        private volatile String ultimaCamaraPoll;
+        private volatile OffsetDateTime ultimoCambioTs;
+        private volatile String ultimoCambioAccion;
+        private volatile String ultimoCambioTrabajador;
     }
 
     private static final class CamaraSyncState {

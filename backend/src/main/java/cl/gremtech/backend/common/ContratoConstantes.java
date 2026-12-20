@@ -49,9 +49,25 @@ public final class ContratoConstantes {
     public static final Set<String> FUENTES_EVENTO = Set.of("webcam", "video", "fija", "area");
     public static final Set<String> FUENTES_PELIGRO = Set.of("detector", "qr");
     public static final Set<String> FUENTES_AMBIENTE = Set.of("pronostico", "sensor", "manual");
-    public static final Set<String> ORIGENES_RECOMENDACION =
-            Set.of("boton", "horaria", "escalamiento", "agente_area");
+    public static final Set<String> ORIGENES_RECOMENDACION = Set.of("boton", "horaria", "escalamiento", "agente_area");
     public static final Set<String> ESTADOS_ACUSE = Set.of("recibida", "cumplida", "no_aplica");
+
+    public static final Set<String> PRENDAS_EPP = Set.of("casco", "chaleco", "guantes", "lentes", "calzado");
+    public static final Set<String> PRIORIDADES_INSPECCION = Set.of("alta", "media", "baja");
+    public static final Set<String> ACTORES_AGENTE = Set.of("area", "terreno", "persona");
+    public static final Set<String> ACCIONES_AGENTE = Set.of(
+            "observa",
+            "pide_inspeccion",
+            "acusa",
+            "hallazgo",
+            "recomienda",
+            "aprobada",
+            "rechazada"
+    );
+
+    public static final String HEADER_EMPRESA = "X-Empresa";
+    public static final Pattern SCHEMA_NAME_PATTERN = Pattern.compile("^[a-z][a-z0-9_]{1,40}$");
+    public static final Pattern EMPRESA_ID_PATTERN = Pattern.compile("^EMP-\\d{2,}$");
 
     public static final String QR_PREFIJO_TRABAJADOR = "TRAB:";
     public static final String QR_PREFIJO_ZONA = "ZONA:";

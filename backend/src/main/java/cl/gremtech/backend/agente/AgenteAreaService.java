@@ -1,244 +1,170 @@
 package cl.gremtech.backend.agente;
 
-import cl.gremtech.backend.common.ContratoConstantes;
-import cl.gremtech.backend.evento.EventoObservacionRequest;
-import cl.gremtech.backend.evento.EventoValidado;
+import cl.gremtech.backend.coordinacion.MensajeAgenteService;
+import cl.gremtech.backend.herramienta.HerramientasBackendService;
+import cl.gremtech.backend.multiempresa.TenantContext;
 import cl.gremtech.backend.recomendacion.RecomendacionService;
 import cl.gremtech.backend.restriccion.InstruccionEntity;
-import cl.gremtech.backend.restriccion.InstruccionRepository;
-import cl.gremtech.backend.ws.ObraWebSocketHandler;
+import cl.gremtech.backend.restriccion.InstruccionInspeccionRequest;
+import cl.gremtech.backend.restriccion.InstruccionInspeccionService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
 
-import java.time.OffsetDateTime;
-import java.util.LinkedHashMap;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
+/**
+ * Agente de área (versión por reglas, sin Claude todavía): mira lo que llega de la vista de arriba y decide
+ * cuándo pedir una inspección al agente de terreno; cuando el terreno vuelve con hallazgos, deja un borrador
+ * de recomendación para el prevencionista. Los mensajes salen marcados con `modelo: "plantilla"`.
+ *
+ * <p>Usa los servicios multiempresa: cada empresa tiene su propio enfriamiento y sus propios mensajes.
+ * Un fallo del agente nunca debe rechazar el evento ni el acuse que lo disparó.
+ */
 @Service
 public class AgenteAreaService {
-    private final AgenteMensajeRepository mensajeRepository;
-    private final InstruccionRepository instruccionRepository;
+
+    private static final Logger log = LoggerFactory.getLogger(AgenteAreaService.class);
+
+    /** Criterio (sin fuente): no repetir la petición de inspección para la misma zona antes de este tiempo. */
+    static final Duration ENFRIAMIENTO = Duration.ofMinutes(2);
+    /** Criterio (sin fuente): desde cuántas personas en una zona se considera aglomeración. */
+    static final int PERSONAS_AGLOMERACION = 5;
+    private static final String ORIGEN = "agente_area";
+    private static final String MODELO = "plantilla";
+    /** Largo máximo del texto de un mensaje de agente (el backend rechaza más). */
+    private static final int MAX_TEXTO_MENSAJE = 500;
+
+    private final InstruccionInspeccionService inspeccionService;
+    private final MensajeAgenteService mensajeService;
     private final RecomendacionService recomendacionService;
-    private final ObraWebSocketHandler webSocketHandler;
-    private final ObjectMapper objectMapper;
-    private final AtomicLong mensajeSecuencia = new AtomicLong(0);
-    private final ConcurrentHashMap<String, OffsetDateTime> ultimaInspeccion = new ConcurrentHashMap<>();
+    private final HerramientasBackendService herramientas;
+
+    private final Map<String, Instant> ultimaPeticion = new ConcurrentHashMap<>();
+    private final Set<String> acusesProcesados = ConcurrentHashMap.newKeySet();
 
     public AgenteAreaService(
-            AgenteMensajeRepository mensajeRepository,
-            InstruccionRepository instruccionRepository,
+            InstruccionInspeccionService inspeccionService,
+            MensajeAgenteService mensajeService,
             RecomendacionService recomendacionService,
-            ObraWebSocketHandler webSocketHandler,
-            ObjectMapper objectMapper
+            HerramientasBackendService herramientas
     ) {
-        this.mensajeRepository = mensajeRepository;
-        this.instruccionRepository = instruccionRepository;
+        this.inspeccionService = inspeccionService;
+        this.mensajeService = mensajeService;
         this.recomendacionService = recomendacionService;
-        this.webSocketHandler = webSocketHandler;
-        this.objectMapper = objectMapper;
+        this.herramientas = herramientas;
     }
 
-    public void evaluar(EventoObservacionRequest request, EventoValidado validado) {
-        for (EventoObservacionRequest.ZonaVistaDto zona : request.zonas()) {
-            boolean detalleInsuficiente = Boolean.FALSE.equals(zona.detalleSuficiente());
-            boolean aglomeracion = zona.personas() != null && zona.personas() >= 5;
-            boolean maquinariaCercana = zona.personas() != null && zona.personas() > 0
-                    && zona.maquinaria() != null && !zona.maquinaria().isEmpty();
-            if (!detalleInsuficiente && !aglomeracion && !maquinariaCercana) {
-                continue;
-            }
+    /** Motivo por el que una zona pide inspección, o null si no hace falta. */
+    static String motivo(String zona, int personas, Map<String, Integer> maquinaria, boolean detalleSuficiente) {
+        boolean hayMaquinaria = maquinaria != null && maquinaria.values().stream().anyMatch(n -> n != null && n > 0);
+        if (personas > 0 && !detalleSuficiente) {
+            return personas + " personas en " + zona + "; desde arriba no se distingue el EPP";
+        }
+        if (personas >= PERSONAS_AGLOMERACION) {
+            return "Aglomeración en " + zona + ": " + personas + " personas";
+        }
+        if (personas > 0 && hayMaquinaria) {
+            return "Maquinaria cerca de personas en " + zona;
+        }
+        return null;
+    }
 
-            OffsetDateTime anterior = ultimaInspeccion.get(zona.zona());
-            if (anterior != null && anterior.plusMinutes(2).isAfter(validado.ts())) {
-                continue;
+    /** Evalúa una zona de la vista de arriba. Devuelve el id de la instrucción si pidió inspección. */
+    public String evaluarZona(String zona, Integer personas, Map<String, Integer> maquinaria, boolean detalleSuficiente) {
+        try {
+            String motivo = motivo(zona, personas == null ? 0 : personas, maquinaria, detalleSuficiente);
+            if (motivo == null || !reservarTurno(zona)) {
+                return null;
             }
-            ultimaInspeccion.put(zona.zona(), validado.ts());
-
-            String motivo = construirMotivo(zona);
-            InstruccionEntity instruccion = crearInspeccion(zona.zona(), motivo);
-            publicarInstruccion(instruccion);
-            publicarMensaje(
-                    "pide_inspeccion",
-                    "area",
-                    "terreno",
-                    zona.zona(),
-                    "Desde arriba no se alcanza a verificar el riesgo con detalle. Pido inspeccion en terreno.",
-                    instruccion.getId(),
-                    null,
-                    null
-            );
+            Map<String, Object> instruccion = inspeccionService.crearInspeccion(new InstruccionInspeccionRequest(
+                    zona, motivo, "alta", null, ORIGEN, MODELO));
+            return instruccion.get("id") instanceof String id ? id : null;
+        } catch (RuntimeException ex) {
+            log.warn("El agente de área no pudo pedir inspección en {}: {}", zona, ex.getMessage());
+            ultimaPeticion.remove(clave(zona));
+            return null;
         }
     }
 
-    public void procesarAcuse(InstruccionEntity instruccion, String estado, OffsetDateTime ts) {
-        if (!"inspeccionar".equals(instruccion.getAccion()) || !"cumplida".equals(estado)) {
-            publicarMensaje(
-                    "acusa",
-                    "terreno",
-                    "area",
-                    instruccion.getZona(),
-                    "Inspeccion recibida en zona " + instruccion.getZona() + ".",
-                    instruccion.getId(),
-                    null,
-                    null
-            );
+    /**
+     * Cuando el terreno cumple una inspección con hallazgos, el agente de área deja un borrador de recomendación.
+     * Una sola vez por instrucción.
+     */
+    public void procesarAcuse(InstruccionEntity instruccion, String estado, List<String> hallazgos) {
+        if (instruccion == null || !"inspeccionar".equals(instruccion.getAccion())
+                || !"cumplida".equals(estado) || hallazgos == null || hallazgos.isEmpty()) {
             return;
         }
-
-        List<String> hallazgos = parseHallazgos(instruccion.getHallazgosJson());
-        publicarMensaje(
-                "acusa",
-                "terreno",
-                "area",
-                instruccion.getZona(),
-                "Inspeccion cumplida. Se registraron " + hallazgos.size() + " hallazgo(s).",
-                instruccion.getId(),
-                firstHallazgo(hallazgos),
-                null
-        );
-
-        Map<String, Object> recomendacion = recomendacionService.crearRecomendacion(
-                "agente_area",
-                firstHallazgo(hallazgos)
-        );
-        String recomendacionId = recomendacion.get("id") instanceof String s ? s : null;
-        publicarMensaje(
-                "recomienda",
-                "area",
-                "persona",
-                instruccion.getZona(),
-                "El hallazgo se incorporo a un borrador de recomendacion para revision del prevencionista.",
-                instruccion.getId(),
-                firstHallazgo(hallazgos),
-                recomendacionId
-        );
-    }
-
-    private InstruccionEntity crearInspeccion(String zona, String motivo) {
-        int numero = siguienteNumero();
-        InstruccionEntity entidad = new InstruccionEntity();
-        entidad.setId(String.format("I-%04d", numero));
-        entidad.setAccion("inspeccionar");
-        entidad.setZona(zona);
-        entidad.setMotivo(motivo);
-        entidad.setOrigen("agente_area");
-        entidad.setDestinatariosJson(toJson(List.of("portador")));
-        entidad.setMensajeVoz("Inspeccion en zona " + zona + ": revisar el equipo de proteccion.");
-        entidad.setEstado("enviada");
-        entidad.setEnviadaTs(OffsetDateTime.now(ContratoConstantes.ZONA_CHILE));
-        return instruccionRepository.save(entidad);
-    }
-
-    private void publicarInstruccion(InstruccionEntity instruccion) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("tipo", "instruccion");
-        payload.put("id", instruccion.getId());
-        payload.put("recomendacion_id", null);
-        payload.put("accion", "inspeccionar");
-        payload.put("zona", instruccion.getZona());
-        payload.put("motivo", instruccion.getMotivo());
-        payload.put("prioridad", "alta");
-        payload.put("origen", "agente_area");
-        payload.put("destinatarios", List.of("portador"));
-        payload.put("mensaje_voz", instruccion.getMensajeVoz());
-        payload.put("estado", "enviada");
-        payload.put("ts", ContratoConstantes.formatIso(instruccion.getEnviadaTs()));
-        webSocketHandler.broadcast(payload);
-    }
-
-    private void publicarMensaje(
-            String accion,
-            String de,
-            String para,
-            String zona,
-            String texto,
-            String instruccionId,
-            String alertaId,
-            String recomendacionId
-    ) {
-        OffsetDateTime ts = OffsetDateTime.now(ContratoConstantes.ZONA_CHILE);
-        String id = "M-" + String.format("%04d", mensajeSecuencia.incrementAndGet());
-        Map<String, Object> refs = new LinkedHashMap<>();
-        refs.put("instruccion_id", instruccionId);
-        refs.put("alerta_id", alertaId);
-        refs.put("recomendacion_id", recomendacionId);
-
-        AgenteMensajeEntity entity = new AgenteMensajeEntity();
-        entity.setId(id);
-        entity.setTs(ts);
-        entity.setDe(de);
-        entity.setPara(para);
-        entity.setAccion(accion);
-        entity.setZona(zona);
-        entity.setTexto(texto);
-        entity.setRefsJson(toJson(refs));
-        entity.setModelo("plantilla");
-        entity.setEsEjemplo(true);
-        mensajeRepository.save(entity);
-
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("tipo", "agente");
-        payload.put("id", id);
-        payload.put("ts", ContratoConstantes.formatIso(ts));
-        payload.put("de", de);
-        payload.put("para", para);
-        payload.put("accion", accion);
-        payload.put("zona", zona);
-        payload.put("texto", texto);
-        payload.put("refs", refs);
-        payload.put("modelo", "plantilla");
-        payload.put("es_ejemplo", true);
-        webSocketHandler.broadcast(payload);
-    }
-
-    private String construirMotivo(EventoObservacionRequest.ZonaVistaDto zona) {
-        if (Boolean.FALSE.equals(zona.detalleSuficiente())) {
-            return zona.personas() + " personas en " + zona.zona()
-                    + "; desde arriba no se distingue el detalle ni el EPP";
+        if (!acusesProcesados.add(empresa() + ":" + instruccion.getId())) {
+            return;
         }
-        if (zona.personas() != null && zona.personas() >= 5) {
-            return "Aglomeracion detectada en " + zona.zona() + ": " + zona.personas() + " personas";
-        }
-        return "Maquinaria cerca de personas en " + zona.zona();
-    }
-
-    private int siguienteNumero() {
-        int max = 0;
-        for (InstruccionEntity item : instruccionRepository.findAll()) {
-            if (item.getId() != null && item.getId().startsWith("I-")) {
-                try {
-                    max = Math.max(max, Integer.parseInt(item.getId().substring(2)));
-                } catch (NumberFormatException ignored) {
+        try {
+            String alertaId = hallazgos.getFirst();
+            Map<String, Object> recomendacion = recomendacionService.crearRecomendacion(ORIGEN, alertaId);
+            String recomendacionId = recomendacion.get("id") instanceof String s ? s : null;
+            String texto = "Con el hallazgo de terreno dejé un borrador de recomendación para que el prevencionista lo revise.";
+            String modelo = MODELO;
+            try {
+                // Paso 4 del ciclo: el reporte (Claude lo redacta si hay saldo; si no, plantilla).
+                Map<String, Object> reporte = herramientas.redactarReporte(
+                        instruccion.getZona(), alertaId, null, "Revisar el borrador de recomendación " + recomendacionId);
+                if (reporte.get("resumen") instanceof String resumen && !resumen.isBlank()
+                        && (texto + " " + resumen).length() <= MAX_TEXTO_MENSAJE) {
+                    texto = texto + " " + resumen;
+                    modelo = reporte.get("modelo") instanceof String m ? m : MODELO;
                 }
+            } catch (RuntimeException ex) {
+                log.warn("El agente de área no pudo armar el reporte de {}: {}", instruccion.getId(), ex.getMessage());
             }
+            mensajeService.publicar(
+                    "area",
+                    "persona",
+                    "recomienda",
+                    instruccion.getZona(),
+                    texto,
+                    instruccion.getId(),
+                    alertaId,
+                    recomendacionId,
+                    modelo,
+                    false
+            );
+        } catch (RuntimeException ex) {
+            acusesProcesados.remove(empresa() + ":" + instruccion.getId());
+            log.warn("El agente de área no pudo preparar la recomendación de {}: {}", instruccion.getId(), ex.getMessage());
         }
-        return max + 1;
     }
 
-    private List<String> parseHallazgos(String json) {
-        if (json == null || json.isBlank()) {
-            return List.of();
-        }
-        try {
-            return objectMapper.readValue(json, new TypeReference<List<String>>() {});
-        } catch (Exception ex) {
-            return List.of();
-        }
+    /** Para pruebas: borra el enfriamiento y los acuses ya procesados. */
+    public void reiniciar() {
+        ultimaPeticion.clear();
+        acusesProcesados.clear();
     }
 
-    private String firstHallazgo(List<String> hallazgos) {
-        return hallazgos.isEmpty() ? null : hallazgos.getFirst();
+    private boolean reservarTurno(String zona) {
+        Instant ahora = Instant.now();
+        Instant limite = ahora.minus(ENFRIAMIENTO);
+        boolean[] reservado = {false};
+        ultimaPeticion.compute(clave(zona), (k, anterior) -> {
+            if (anterior == null || anterior.isBefore(limite)) {
+                reservado[0] = true;
+                return ahora;
+            }
+            return anterior;
+        });
+        return reservado[0];
     }
 
-    private String toJson(Object value) {
-        try {
-            return objectMapper.writeValueAsString(value);
-        } catch (Exception ex) {
-            throw new IllegalStateException("No se pudo serializar el dato del agente", ex);
-        }
+    private String clave(String zona) {
+        return empresa() + ":" + zona;
+    }
+
+    private static String empresa() {
+        return TenantContext.getEmpresaIdOrDefault("default");
     }
 }

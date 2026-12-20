@@ -7,7 +7,8 @@ Escucha solo en 127.0.0.1 y responde:
   GET  /api/restricciones/vigentes    -> docs/ejemplos/restricciones_vigentes.json
   GET  /api/qr/consultar?codigo=...   -> consulta fail-closed sobre consentimientos + plan.json
   POST /api/qr/consultar-lote         -> consulta por lote {"codigos": [...]}
-  POST /api/eventos                   -> valida las claves contra docs/ejemplos/observacion.json
+  POST /api/eventos                   -> valida las claves contra docs/ejemplos/observacion.json,
+                                         o contra area.json si trae tipo "area" (contrato v1.4)
                                          (`ambiente` es opcional); 200, o 400 con el detalle
   POST /api/escenas                   -> contrato v1.3 (1b y 4b): valida contra docs/ejemplos/escena.json
                                          (`es_ejemplo` es opcional, `zona` obligatoria); 201 {"id": "E-0001"}
@@ -34,6 +35,7 @@ MAX_CUERPO = 5_000_000  # una escena pesa unos 250 KB; el margen es amplio
 ZONA_CHILE = timezone(timedelta(hours=-3))
 ESTADOS = ("abierta", "despejada", "falso_positivo")
 CODIGOS_PELIGRO = ("silla", "escalera")
+MAQUINARIA_AREA = ("montacargas", "excavadora", "camion", "grua")
 CAMPOS_LISTA = ("id", "ts", "zona", "peligros", "estado")
 GET = {
     "/api/consentimientos/vigentes": "consentimientos_vigentes.json",
@@ -196,6 +198,63 @@ def validar_evento(evento) -> list[str]:
     return errores
 
 
+def _entero(valor) -> bool:
+    return isinstance(valor, int) and not isinstance(valor, bool) and valor >= 0
+
+
+def validar_area(evento) -> list[str]:
+    """Lista de errores; vacía si el evento `area` tiene exactamente las claves de area.json.
+
+    `altura_persona_px` y `detalle_suficiente` pueden ir en null en una zona sin personas.
+    """
+    ejemplo = _ejemplo("area.json")
+    if not isinstance(evento, dict):
+        return ["el cuerpo debe ser un objeto JSON"]
+    errores: list[str] = []
+    _claves(evento, ejemplo, "evento", errores)
+    if evento.get("fuente") != "area":
+        errores.append(f"fuente: debe ser 'area', no {evento.get('fuente')!r}")
+    zonas = evento.get("zonas")
+    if not isinstance(zonas, list):
+        return errores + ["zonas: debe ser una lista"]
+    for i, z in enumerate(zonas):
+        donde = f"zonas[{i}]"
+        _claves(z, ejemplo["zonas"][0], donde, errores)
+        if not isinstance(z, dict):
+            continue
+        if not isinstance(z.get("zona"), str) or not ZONA_QR_RE.match(f"ZONA:{z.get('zona')}"):
+            errores.append(f"{donde}.zona: {z.get('zona')!r} no vale; usa Z-A")
+        if "personas" in z and not _entero(z["personas"]):
+            errores.append(f"{donde}.personas: entero de 0 o más")
+        maq = z.get("maquinaria")
+        if "maquinaria" in z and (not isinstance(maq, dict) or any(
+                k not in MAQUINARIA_AREA or not _entero(v) for k, v in maq.items())):
+            errores.append(f"{donde}.maquinaria: conteo por tipo ({', '.join(MAQUINARIA_AREA)})")
+        pel = z.get("peligros")
+        if "peligros" in z and (not isinstance(pel, list) or any(p not in PELIGROS_VALIDOS for p in pel)):
+            errores.append(f"{donde}.peligros: lista de códigos de la tabla de objetos")
+        if "altura_persona_px" in z and z["altura_persona_px"] is not None and not _entero(z["altura_persona_px"]):
+            errores.append(f"{donde}.altura_persona_px: entero o null")
+        if "detalle_suficiente" in z and z["detalle_suficiente"] not in (True, False, None):
+            errores.append(f"{donde}.detalle_suficiente: true, false o null")
+    return errores
+
+
+def resumen_area(evento: dict) -> str:
+    """Una línea por evento `area`: cámara y, por zona, personas, máquinas, peligros y detalle."""
+    hora = str(evento.get("ts", "?"))[11:19]
+    partes = []
+    for z in evento.get("zonas", []):
+        maq = ", ".join(f"{k} {v}" for k, v in z.get("maquinaria", {}).items())
+        detalle = {True: "ok", False: "POCO DETALLE", None: "-"}[z.get("detalle_suficiente")]
+        partes.append(f"{z.get('zona')}: {z.get('personas')} pers"
+                      + (f", {maq}" if maq else "")
+                      + (f", peligros [{', '.join(z.get('peligros', []))}]" if z.get("peligros") else "")
+                      + f", altura {z.get('altura_persona_px') if z.get('altura_persona_px') is not None else '-'} px"
+                      + f", detalle {detalle}")
+    return f"{hora} AREA {evento.get('camara')} | " + " | ".join(partes)
+
+
 def validar_escena(escena) -> list[str]:
     """Lista de errores; vacía si la escena tiene las claves de escena.json (`es_ejemplo` es opcional)."""
     ejemplo = _ejemplo("escena.json")
@@ -241,8 +300,31 @@ def resumen(evento: dict) -> str:
 def crear_servidor(puerto: int = 8080, salida=print) -> ThreadingHTTPServer:
     escenas: dict[str, dict] = {}  # id -> escena completa (con estado y motivo)
     candado = threading.Lock()
+    # X-Empresa (contrato v1.4, sección 0): la última vista por "METODO /ruta", para las pruebas.
+    empresas: dict[str, str | None] = {}
+    ultima_empresa = [None]  # se imprime solo cuando cambia (sin cabecera no dice nada)
 
     class Manejador(BaseHTTPRequestHandler):
+        def parse_request(self):  # cada petición pasa por aquí: se anota su X-Empresa
+            ok = super().parse_request()
+            if ok:
+                self._anotar_empresa()
+            return ok
+
+        def _anotar_empresa(self) -> None:
+            valor = self.headers.get("X-Empresa")
+            clave = f"{self.command} {urlsplit(self.path).path}"
+            with candado:
+                empresas[clave] = valor
+                cambio = valor != ultima_empresa[0]
+                ultima_empresa[0] = valor
+            if cambio:
+                salida(f"[backend_falso] X-Empresa: {valor or '(sin cabecera: empresa por defecto)'} desde {clave}")
+
+        def _con_empresa(self, linea: str) -> str:
+            valor = self.headers.get("X-Empresa")
+            return f"{linea} empresa={valor}" if valor else linea
+
         def _responder(self, codigo: int, cuerpo, extra_headers: dict[str, str] | None = None) -> None:
             datos = json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
             self.send_response(codigo)
@@ -337,11 +419,13 @@ def crear_servidor(puerto: int = 8080, salida=print) -> ThreadingHTTPServer:
             cuerpo, tamano = leido
             if ruta == "/api/escenas":
                 return self._crear_escena(cuerpo, tamano)
-            errores = validar_evento(cuerpo)
+            area = isinstance(cuerpo, dict) and cuerpo.get("tipo") == "area"
+            errores = validar_area(cuerpo) if area else validar_evento(cuerpo)
             if errores:
                 salida(f"[backend_falso] evento RECHAZADO: {'; '.join(errores)}")
-                return self._responder(400, {"error": "el evento no cumple observacion.json", "detalle": errores})
-            salida(resumen(cuerpo))
+                ejemplo = "area.json" if area else "observacion.json"
+                return self._responder(400, {"error": f"el evento no cumple {ejemplo}", "detalle": errores})
+            salida(self._con_empresa(resumen_area(cuerpo) if area else resumen(cuerpo)))
             self._responder(200, {"ok": True})
 
         def _crear_escena(self, escena, tamano: int) -> None:
@@ -352,7 +436,7 @@ def crear_servidor(puerto: int = 8080, salida=print) -> ThreadingHTTPServer:
             with candado:
                 id_ = f"E-{len(escenas) + 1:04d}"
                 escenas[id_] = {"id": id_, **escena, "estado": "abierta", "motivo": None}
-            salida(resumen_escena(id_, escena, tamano))
+            salida(self._con_empresa(resumen_escena(id_, escena, tamano)))
             self._responder(201, {"id": id_})
 
         def do_PATCH(self):
@@ -383,7 +467,9 @@ def crear_servidor(puerto: int = 8080, salida=print) -> ThreadingHTTPServer:
         def log_message(self, *args):  # sin el log por defecto de http.server
             pass
 
-    return ThreadingHTTPServer(("127.0.0.1", puerto), Manejador)
+    servidor = ThreadingHTTPServer(("127.0.0.1", puerto), Manejador)
+    servidor.empresas = empresas
+    return servidor
 
 
 def main(argv=None) -> int:

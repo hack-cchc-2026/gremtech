@@ -1,0 +1,26 @@
+/* Ventana pequeña del análisis en vivo: abajo a la izquierda, sobre la barra inferior (el agente está a la derecha). */
+.ventanacamara { position:fixed; left:16px; bottom:calc(var(--barra, 64px) + 14px + env(safe-area-inset-bottom,0px)); z-index:24;
+  width:min(280px, 40vw); border-radius:.8rem; background:#102d3b; box-shadow:0 12px 30px -10px #062d41aa; overflow:hidden; }
+.ventanacamara.grande { width:min(680px, calc(100vw - 32px)); }
+.ventanacamara-barra { display:flex; align-items:center; gap:6px; padding:6px; background:#0b2431; }
+.ventanacamara-fuentes { display:flex; gap:4px; flex:1; }
+.ventanacamara-fuentes button { flex:1; padding:5px 8px; border:1px solid #3d6273; border-radius:.45rem; background:transparent; color:#cfe2e8; font:inherit; font-size:.8rem; font-weight:650; cursor:pointer; }
+.ventanacamara-fuentes button[aria-pressed="true"] { background:#ffd75a; border-color:#ffd75a; color:#0b2431; }
+.ventanacamara-icono { display:grid; place-items:center; width:30px; height:30px; border:0; border-radius:.45rem; background:#173b4a; color:#eff7f8; cursor:pointer; }
+.ventanacamara :is(button):focus-visible { outline:3px solid #ffb703; outline-offset:2px; }
+.ventanacamara-detalle { margin:0; padding:4px 10px; color:#a9c5d0; font-size:.75rem; }
+.ventanacamara .censoredcamera { border-radius:0; }
+.ventanacamara .camerastatus { padding:.35rem .6rem; }
+.appframe .ventanacamara .censoredcamera .datasourcelabel { margin:0; padding:0 .6rem .3rem; border:0; border-radius:0; background:transparent; color:#a9c5d0; font-size:.7rem; font-weight:500; }
+.ventanacamara .cameraempty { min-height:120px; padding:.6rem; }
+.ventanacamara .cameraempty p { font-size:.75rem; }
+.ventanacamara .cameraframe { max-height:none; }
+.ventanacamara-abrir { position:fixed; left:16px; bottom:calc(var(--barra, 64px) + 14px + env(safe-area-inset-bottom,0px)); z-index:24;
+  display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border:0; border-radius:999px; background:#102d3b; color:#eff7f8; font:inherit; font-weight:650; cursor:pointer; box-shadow:0 8px 20px -8px #062d41aa; }
+@media (max-width: 767px) { .ventanacamara:not(.grande) { width:min(260px, calc(100vw - 110px)); } .ventanacamara-detalle { display:none; } .ventanacamara-abrir { padding:10px; } .ventanacamara-abrir span { display:none; } }
+/* En pantallas anchas el contenido se corre para que la ventana no tape gráficos ni escenas. */
+@media (min-width: 1024px) {
+  /* Solo el área de contenido (no la barra superior); a la derecha queda el botón del asistente. */
+  body.con-ventanacamara .shell.appframe:not(.welcomeview) > main > div:last-child { padding-left:calc(min(280px, 40vw) + 24px); padding-right:88px; }
+  body.con-ventanacamara-grande .shell.appframe:not(.welcomeview) > main > div:last-child { padding-left:0; padding-right:0; }
+}

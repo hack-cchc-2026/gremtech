@@ -20,10 +20,23 @@ services:
     build:
       context: .
       dockerfile: motor/Dockerfile
+      args:
+        RAG_EMBEDDINGS: ${RAG_EMBEDDINGS:-false}
     ports:
       - "${MOTOR_PORT:-8000}:8000"
     environment:
       MOTOR_MODO: ${MOTOR_MODO:-ejemplo}
+      # RAG documental: apagado por defecto. Los PDF no se montan; la ingesta se corre aparte
+      # (motor/README.md) y deja los fragmentos en la base.
+      RAG_DB_HOST: db
+      RAG_DB_PORT: 5432
+      RAG_DB_NAME: ${POSTGRES_DB:-gremtech}
+      RAG_DB_USER: ${POSTGRES_USER:-gremtech}
+      RAG_DB_PASSWORD: ${POSTGRES_PASSWORD:-cambiar-en-local}
+      RAG_EMBEDDING_PROVIDER: ${RAG_EMBEDDING_PROVIDER:-desactivado}
+      RAG_EMBEDDING_MODEL: ${RAG_EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
+      RAG_EMBEDDING_DIMENSION: ${RAG_EMBEDDING_DIMENSION:-384}
+      RAG_DISTANCE_THRESHOLD: ${RAG_DISTANCE_THRESHOLD:-0.45}
 
   backend:
     build:
@@ -39,7 +52,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-gremtech}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cambiar-en-local}
       MOTOR_URL: http://motor:8000
+      NORMATIVA_RAG_MOTOR: ${NORMATIVA_RAG_MOTOR:-true}
+      NORMATIVA_RAG_TIMEOUT_MS: ${NORMATIVA_RAG_TIMEOUT_MS:-3000}
       DOCS_DIR: /app/docs
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_MODELO_RECOMENDACION: ${CLAUDE_MODELO_RECOMENDACION:-claude-sonnet-5-5}
+      CLAUDE_MODELO_DESARROLLO: ${CLAUDE_MODELO_DESARROLLO:-claude-haiku-5-5}
       OPEN_METEO_ENABLED: ${OPEN_METEO_ENABLED:-true}
       OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-https://api.open-meteo.com}
       OPEN_METEO_LATITUD: "${OPEN_METEO_LATITUD:--33.4086}"
@@ -50,6 +68,9 @@ services:
       RIESGO_UMBRAL_INDICE_ALTO: ${RIESGO_UMBRAL_INDICE_ALTO:-3.0}
       SEED_CONSENTIMIENTOS_DEMO: ${SEED_CONSENTIMIENTOS_DEMO:-false}
       EVENTOS_HORA_SIMULADA: ${EVENTOS_HORA_SIMULADA:-}
+      ALERTAS_COOLDOWN_PERSONA_SEGUNDOS: ${ALERTAS_COOLDOWN_PERSONA_SEGUNDOS:-300}
+      GREMTECH_EMPRESA_DEFECTO: ${GREMTECH_EMPRESA_DEFECTO:-EMP-01}
+      MULTIEMPRESA_ESTRICTO: ${MULTIEMPRESA_ESTRICTO:-false}
     depends_on:
       db:
         condition: service_healthy

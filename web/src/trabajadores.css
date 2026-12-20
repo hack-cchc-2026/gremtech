@@ -1,0 +1,31 @@
+/* Trabajadores: símbolo del rol en la lista, pictogramas de señalética al registrar y el botón amarillo centrado. */
+.trabajador > .simbolorol { width:38px; height:38px; border-radius:10px; }
+.trabajador > .simbolorol + div { flex:1 1 170px; }
+.simbolorol { display:inline-grid; place-items:center; width:30px; height:30px; border-radius:8px; background:#e8eef1; color:#26475a; flex-shrink:0; }
+.simbolorol.rol-soldador { background:#fdeadf; color:#a2481c; } .simbolorol.rol-operador_maquinaria { background:#fff1cb; color:#7a5608; }
+.simbolorol.rol-ingeniero { background:#e3eff5; color:#1f5a76; } .simbolorol.rol-prevencionista { background:#e3f2ea; color:#1f6e4a; }
+.simbolorol.rol-supervisor { background:#ece7f6; color:#4d3b80; }
+.registrarcentro { display:flex; justify-content:center; margin-top:22px; }
+.botonregistrar { display:inline-flex; align-items:center; gap:8px; padding:12px 26px; border:1px solid #d49a25; border-radius:12px; background:#f5b942;
+  color:#172731; font-weight:800; font-size:16px; box-shadow:0 3px 0 #c98f1c; transition:transform .15s, box-shadow .15s; }
+.botonregistrar:hover { transform:translateY(-1px); box-shadow:0 4px 0 #c98f1c; }
+.botonregistrar:active { transform:translateY(2px); box-shadow:0 1px 0 #c98f1c; }
+.slideform:has(.rolesgrid) { max-width:680px; }
+.aliasfila { display:flex; gap:8px; align-items:stretch; margin-top:5px; }
+.aliasfila input { margin-top:0; flex:1; }
+.aliasfila .secondary { white-space:nowrap; }
+.rolesgrid { border:0; padding:0; margin:14px 0 0; display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
+.rolesgrid legend { font-size:14px; font-weight:600; margin-bottom:8px; padding:0; }
+.rolopcion { position:relative; margin:0; padding:14px 10px 12px; border:2px solid #dce2e5; border-radius:12px; background:#fff; cursor:pointer;
+  transition:border-color .2s, transform .2s, box-shadow .2s; }
+.rolopcion:hover { transform:translateY(-2px); box-shadow:0 4px 12px rgba(23,39,49,.08); }
+.rolopcion.elegido { border-color:#1f5f9e; box-shadow:0 0 0 3px rgba(31,95,158,.15); }
+.rolopcion input { position:absolute; opacity:0; pointer-events:none; }
+.rolopcion:has(input:focus-visible) { outline:3px solid #d59611; outline-offset:2px; }
+.pictogramarol { display:grid; justify-items:center; gap:4px; text-align:center; }
+.pictogramarol-disco { width:58px; height:58px; border-radius:50%; display:grid; place-items:center; background:#1f5f9e; color:#fff;
+  box-shadow:inset 0 0 0 3px #fff, 0 0 0 2px #1f5f9e; transition:transform .25s; }
+.rolopcion:hover .pictogramarol-disco { transform:rotate(-8deg) scale(1.05); }
+.rolopcion:not(.elegido) .pictogramarol-disco { background:#8aa6bb; box-shadow:inset 0 0 0 3px #fff, 0 0 0 2px #8aa6bb; }
+.pictogramarol strong { font-size:13.5px; } .pictogramarol small { font-size:11.5px; color:#657985; font-weight:500; line-height:1.25; }
+@media (max-width:560px) { .rolesgrid { grid-template-columns:repeat(2, minmax(0,1fr)); } .aliasfila { flex-wrap:wrap; } }

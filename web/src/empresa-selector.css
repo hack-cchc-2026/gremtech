@@ -1,0 +1,6 @@
+.empresagate { max-width:540px; margin:10vh auto; padding:24px; border:1px solid #b9cdd5; border-radius:10px; background:#fff; color:#193746; }
+.empresagate button { padding:10px 14px; border:1px solid #b9cdd5; border-radius:6px; background:#e3f0f4; color:#193746; }
+.empresaselector { display:flex; align-items:center; gap:10px; margin:0; color:inherit; font-size:13px; }
+.empresaselector select { width:auto; max-width:100%; min-width:150px; margin:0; padding:7px 10px; }
+.empresabar { padding:8px clamp(12px, 3vw, 40px); background:#d8e7ec; color:#16465c; }
+.welcomeinner .empresaselector { flex-wrap:wrap; margin:12px 0; }

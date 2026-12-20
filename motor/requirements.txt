@@ -2,3 +2,9 @@ fastapi>=0.115
 uvicorn[standard]>=0.30
 pydantic>=2.9
 numpy>=2.1
+# RAG documental (POST /buscar_normativa): livianos. Los embeddings locales van aparte
+# en requirements-rag.txt porque traen torch.
+PyMuPDF>=1.24,<2  # la 2.x arrastra onnxruntime y pymupdf_layout (+250 MB) que no se usan
+psycopg[binary]>=3.2
+pgvector>=0.3
+httpx>=0.27

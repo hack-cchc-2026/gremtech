@@ -1,6 +1,11 @@
 .riskdelay { color:#193746; }
-.riskdelay svg { display:block; width:100%; max-width:860px; height:auto; overflow:visible; }
-.riskdelay svg text { fill:#385360; font-size:12px; }
+/* Solo el gráfico: el ícono del estado vacío (también un svg) conserva su tamaño. */
+.riskdelaycuerpo > svg { display:block; width:100%; max-width:860px; height:auto; overflow:visible; }
+.riskdelaycuerpo > svg text { fill:#385360; font-size:12px; }
+.chartbasepoint { fill:#fff; stroke:#637f8a; stroke-width:2.5; }
+.chartbaselink { stroke:#637f8a; stroke-width:1.5; stroke-dasharray:4 4; }
+.chartbaselegend { display:flex; align-items:center; gap:.45rem; margin:.6rem 0 0; font-size:.9rem; color:#193746; }
+.chartbaseswatch { width:12px; height:12px; border-radius:50%; border:2.5px solid #637f8a; background:#fff; flex:none; }
 .chartgrid { stroke:#d9e5e9; stroke-width:1; }
 .chartaxis { stroke:#637f8a; stroke-width:1.5; fill:none; }
 .chartpoint { fill:#219ebc; stroke:#fff; stroke-width:2; cursor:pointer; }

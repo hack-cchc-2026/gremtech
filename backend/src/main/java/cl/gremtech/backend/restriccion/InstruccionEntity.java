@@ -46,7 +46,10 @@ public class InstruccionEntity {
 
     private OffsetDateTime enviadaTs;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(length = 32)
+    private String prioridad;
+
+    @Column(name = "hallazgos_json", columnDefinition = "TEXT")
     private String hallazgosJson;
 
     public InstruccionEntity() {
@@ -170,6 +173,14 @@ public class InstruccionEntity {
 
     public void setEnviadaTs(OffsetDateTime enviadaTs) {
         this.enviadaTs = enviadaTs;
+    }
+
+    public String getPrioridad() {
+        return prioridad;
+    }
+
+    public void setPrioridad(String prioridad) {
+        this.prioridad = prioridad;
     }
 
     public String getHallazgosJson() {

@@ -1,0 +1,215 @@
+{
+  "categorias": [
+    {
+      "id": "vision",
+      "nombre": "Visión y cámara",
+      "descripcion": "Calidad y velocidad de la transmisión."
+    },
+    {
+      "id": "motor",
+      "nombre": "Motor y optimización",
+      "descripcion": "Validación de riesgos y escenarios."
+    },
+    {
+      "id": "agente",
+      "nombre": "Agente",
+      "descripcion": "Calidad y costo de las recomendaciones."
+    }
+  ],
+  "metricas": [
+    {
+      "id": "latencia",
+      "categoria": "vision",
+      "nombre": "Latencia cámara → app (p95)",
+      "valor": 0.085,
+      "unidad": "s",
+      "meta": "Menos de 1,5 s en el percentil 95",
+      "objetivo": {
+        "operador": "menor",
+        "valor": 1.5
+      },
+      "metodo": "Marca X-Ts de captura hasta llegada al cliente. El README informa p95 aproximado de 85 ms con webcam 1280×720 e Intel GPU, directo y por el proxy de Vite. La fecha de esta medición no está indicada.",
+      "fecha": null,
+      "responsable": "Visión y app",
+      "fuente": "Gremtech · vision/README.md, rama demo",
+      "aproximado": true
+    },
+    {
+      "id": "fps",
+      "categoria": "vision",
+      "nombre": "Cuadros por segundo",
+      "valor": 11.6,
+      "unidad": "fps",
+      "meta": "Al menos 10 fps",
+      "objetivo": {
+        "operador": "al_menos",
+        "valor": 10
+      },
+      "metodo": "Contador de visión durante 30 s con OpenVINO, GPU Intel y segmentación y QR cada 2 cuadros. Medición histórica en el equipo de visión.",
+      "fecha": "2026-12-19",
+      "responsable": "Visión",
+      "fuente": "Obsidian · Métricas"
+    },
+    {
+      "id": "fps_video",
+      "categoria": "vision",
+      "nombre": "Video recibido en el cliente",
+      "valor": 15,
+      "unidad": "fps",
+      "meta": "Tope de emisión configurado: 15 fps",
+      "objetivo": null,
+      "metodo": "El README registra 15 fps en el cliente con webcam 1280×720 e Intel GPU, directo y por el proxy Vite. La emisión está limitada a 15 fps. Fecha de medición no indicada.",
+      "fecha": null,
+      "responsable": "Visión y app",
+      "fuente": "Gremtech · vision/README.md, rama demo"
+    },
+    {
+      "id": "deteccion",
+      "categoria": "vision",
+      "nombre": "Detección de personas",
+      "valor": null,
+      "unidad": "proporción",
+      "meta": "Al menos 0,8",
+      "objetivo": {
+        "operador": "al_menos",
+        "valor": 0.8
+      },
+      "metodo": "Evaluar 100 cuadros etiquetados en el recinto.",
+      "fecha": null,
+      "responsable": "Visión",
+      "fuente": "Obsidian · Métricas"
+    },
+    {
+      "id": "qr",
+      "categoria": "vision",
+      "nombre": "Lectura de QR",
+      "valor": null,
+      "unidad": "%",
+      "meta": "Lectura estable a 2 m",
+      "objetivo": null,
+      "metodo": "Medir el porcentaje de lecturas a 1, 2 y 3 metros.",
+      "fecha": null,
+      "responsable": "Visión",
+      "fuente": "Obsidian · Métricas"
+    },
+    {
+      "id": "censura",
+      "categoria": "vision",
+      "nombre": "Fuga de censura",
+      "valor": null,
+      "unidad": "%",
+      "meta": "Menos de 2 %",
+      "objetivo": {
+        "operador": "menor",
+        "valor": 2
+      },
+      "metodo": "Contar cuadros con una persona sin QR visible y sin la censura esperada.",
+      "fecha": null,
+      "responsable": "Visión",
+      "fuente": "Obsidian · Métricas"
+    },
+    {
+      "id": "conflictos",
+      "categoria": "motor",
+      "nombre": "Conflictos encontrados",
+      "valor": 3,
+      "unidad": "de 3",
+      "meta": "3 de 3 conflictos",
+      "objetivo": {
+        "operador": "al_menos",
+        "valor": 3
+      },
+      "metodo": "Comparar los 3 conflictos sembrados con los resultados del motor; los 3 aparecieron en el top 10.",
+      "fecha": "2026-12-18",
+      "responsable": "Coordinación",
+      "fuente": "Obsidian · Métricas"
+    },
+    {
+      "id": "manual",
+      "categoria": "motor",
+      "nombre": "Comparación con cálculo manual",
+      "valor": null,
+      "unidad": "%",
+      "meta": "Diferencia menor a 1 %",
+      "objetivo": {
+        "operador": "menor",
+        "valor": 1
+      },
+      "metodo": "Comparar una obra mínima con una hoja de cálculo.",
+      "fecha": null,
+      "responsable": "Coordinación",
+      "fuente": "Obsidian · Métricas"
+    },
+    {
+      "id": "convergencia",
+      "categoria": "motor",
+      "nombre": "Convergencia",
+      "valor": null,
+      "unidad": null,
+      "meta": "Orden estable con 5 semillas",
+      "objetivo": null,
+      "metodo": "Comparar el orden de escenarios con cinco semillas.",
+      "fecha": null,
+      "responsable": "Coordinación",
+      "fuente": "Obsidian · Métricas"
+    },
+    {
+      "id": "sensibilidad",
+      "categoria": "motor",
+      "nombre": "Sensibilidad",
+      "valor": 5,
+      "unidad": "de 5",
+      "meta": "Mantener o informar cambios en el orden",
+      "objetivo": null,
+      "metodo": "Variar cada factor ±50 %. En la verificación del simulador v1 se mantuvieron 5 de 5 de las peores celdas.",
+      "fecha": "2026-12-18",
+      "responsable": "Coordinación",
+      "fuente": "Obsidian · Métricas, verificación del motor"
+    },
+    {
+      "id": "optimizador",
+      "categoria": "motor",
+      "nombre": "Reducción de riesgo del optimizador",
+      "valor": 5.3,
+      "unidad": "%",
+      "meta": "Evaluar junto al atraso permitido",
+      "objetivo": null,
+      "metodo": "Comparar el escenario E-01 con el riesgo inicial. La prueba documentó 0,09 h de atraso y 84 planes evaluados.",
+      "fecha": "2026-12-19",
+      "responsable": "Coordinación",
+      "fuente": "Obsidian · Métricas"
+    },
+    {
+      "id": "agente",
+      "categoria": "agente",
+      "nombre": "Respuestas correctas",
+      "valor": null,
+      "unidad": "de 10",
+      "meta": "9 de 10 respuestas",
+      "objetivo": {
+        "operador": "al_menos",
+        "valor": 9
+      },
+      "metodo": "Evaluar 10 preguntas con respuestas esperadas.",
+      "fecha": null,
+      "responsable": "Agente",
+      "fuente": "Obsidian · Métricas"
+    },
+    {
+      "id": "costo",
+      "categoria": "agente",
+      "nombre": "Costo por recomendación · una muestra",
+      "valor": 0.0075,
+      "unidad": "USD",
+      "meta": "Menos de USD 0,10",
+      "objetivo": {
+        "operador": "menor",
+        "valor": 0.1
+      },
+      "metodo": "Una recomendación real con Claude Sonnet registró USD 0,0075. Es una muestra individual; falta validar el costo en la serie de 10 preguntas.",
+      "fecha": "2026-12-19",
+      "responsable": "Agente",
+      "fuente": "Obsidian · Bitácora, prueba de las 16:40"
+    }
+  ]
+}

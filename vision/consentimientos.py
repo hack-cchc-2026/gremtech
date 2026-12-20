@@ -12,6 +12,8 @@ from typing import Callable
 
 import requests
 
+import empresa
+
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8080")
 RUTA = "/api/consentimientos/vigentes"
 INTERVALO_S = 10.0
@@ -179,7 +181,7 @@ class Consentimientos:
         params = {"camara": self.camara}
         if self.incluir_detalle:
             params["incluir_detalle"] = "true"
-        headers = {"X-Camara": self.camara}
+        headers = empresa.cabeceras({"X-Camara": self.camara})
         with self._lock:
             etag_enviado = self._etag
         if etag_enviado:

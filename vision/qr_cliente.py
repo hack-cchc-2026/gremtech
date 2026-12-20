@@ -12,6 +12,8 @@ from typing import Callable
 
 import requests
 
+import empresa
+
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8080")
 RUTA_CONSULTAR = "/api/qr/consultar"
 RUTA_CONSULTAR_LOTE = "/api/qr/consultar-lote"
@@ -36,7 +38,7 @@ def _construir_ws_url(backend_url: str, camara: str) -> str:
     elif base.startswith("http://"):
         base = "ws://" + base[len("http://") :]
     query = urllib.parse.urlencode({"cliente": "vision", "camara": camara})
-    return f"{base}{RUTA_WS}?{query}"
+    return empresa.en_url(f"{base}{RUTA_WS}?{query}")  # v1.4: /ws/obra?...&empresa=EMP-01
 
 
 class ClienteQR:
@@ -58,7 +60,7 @@ class ClienteQR:
             r = requests.get(
                 url,
                 params={"codigo": codigo, "camara": self.camara},
-                headers={"X-Camara": self.camara},
+                headers=empresa.cabeceras({"X-Camara": self.camara}),
                 timeout=self.timeout_s,
             )
             if r.status_code >= 400:
@@ -77,7 +79,7 @@ class ClienteQR:
             r = requests.post(
                 url,
                 params={"camara": self.camara},
-                headers={"X-Camara": self.camara},
+                headers=empresa.cabeceras({"X-Camara": self.camara}),
                 json={"codigos": lista},
                 timeout=self.timeout_s,
             )
@@ -176,7 +178,7 @@ class EscuchaConsentimientosWS:
         try:
             while not self._parar.is_set() and not stop_async.is_set():
                 try:
-                    async with websockets_mod.connect(self._ws_url) as ws:
+                    async with websockets_mod.connect(self._ws_url, additional_headers=empresa.cabeceras()) as ws:
                         self._conectado = True
                         backoff = self.backoff_inicial_s
                         while not self._parar.is_set() and not stop_async.is_set():

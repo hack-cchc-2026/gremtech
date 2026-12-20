@@ -1,5 +1,8 @@
 server:
-  port: ${BACKEND_PORT:8080}
+  # Railway entrega el puerto en PORT; en local sigue BACKEND_PORT.
+  port: ${PORT:${BACKEND_PORT:8080}}
+  # Detrás del proxy HTTPS de Railway: respeta X-Forwarded-Proto (cookie segura, redirecciones).
+  forward-headers-strategy: framework
 
 spring:
   application:
@@ -10,8 +13,12 @@ spring:
     password: ${SPRING_DATASOURCE_PASSWORD:${POSTGRES_PASSWORD:cambiar-en-local}}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: none
     open-in-view: false
+  web:
+    resources:
+      # La web compilada (versión publicada) se sirve desde el mismo dominio que la API.
+      static-locations: classpath:/static/,file:${WEB_DIR:./web-dist}/
   servlet:
     multipart:
       max-file-size: 10MB
@@ -27,10 +34,17 @@ management:
       show-details: always
 
 gremtech:
+  acceso:
+    # Vacía en local; en la versión publicada protege toda la app (ver acceso/ClaveAccesoFilter).
+    clave: ${GREMTECH_CLAVE_ACCESO:}
   motor:
     base-url: ${MOTOR_URL:http://localhost:8000}
     connect-timeout-ms: ${MOTOR_CONNECT_TIMEOUT_MS:3000}
     read-timeout-ms: ${MOTOR_READ_TIMEOUT_MS:10000}
+  normativa:
+    # buscar_normativa pregunta primero al RAG del motor; si falla o no hay evidencia, busca por palabras.
+    rag-motor: ${NORMATIVA_RAG_MOTOR:true}
+    rag-timeout-ms: ${NORMATIVA_RAG_TIMEOUT_MS:3000}
   docs-dir: ${DOCS_DIR:../docs}
   alertas:
     cooldown-segundos: 30
@@ -68,3 +82,22 @@ gremtech:
     persistir-en-bd: ${PLAN_PERSISTIR_EN_BD:true}
   ws:
     ping-interval-ms: ${WS_PING_INTERVAL_MS:25000}
+  claude:
+    # Sin clave, la lectura de planos responde 503 (nunca datos inventados).
+    api-key: ${ANTHROPIC_API_KEY:}
+    modelo-recomendacion: ${CLAUDE_MODELO_RECOMENDACION:claude-sonnet-5-5}
+    modelo-desarrollo: ${CLAUDE_MODELO_DESARROLLO:claude-haiku-5-5}
+    timeout-segundos: ${CLAUDE_TIMEOUT_SEGUNDOS:120}
+    # Presupuesto total del proyecto (criterio del equipo) y reserva: bajo ella solo hay plantilla.
+    presupuesto-usd: ${CLAUDE_PRESUPUESTO_USD:5.0}
+    reserva-usd: ${CLAUDE_RESERVA_USD:1.0}
+  multiempresa:
+    empresa-defecto: ${GREMTECH_EMPRESA_DEFECTO:EMP-01}
+    estricto: ${MULTIEMPRESA_ESTRICTO:false}
+    esquema-comun: comun
+    recrear-esquemas-en-arranque: false
+    camaras-solo-registradas: ${MULTIEMPRESA_CAMARAS_SOLO_REGISTRADAS:false}
+  seguridad:
+    max-largo-motivo: 500
+    max-largo-texto-plano: 4000
+    max-largo-texto-agente: 500

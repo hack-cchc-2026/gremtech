@@ -4,13 +4,13 @@
 
 La sección En vivo consume MJPEG mediante un proxy local de Vite. La conexión queda desactivada hasta configurar una URL confirmada por visión. El frontend no abre la webcam ni procesa video original.
 
-Dacier debe confirmar la URL HTTP de loopback del stream MJPEG, su tipo de contenido multipart/x-mixed-replace y que cada JPEG se produce después de censurar. Si falla la censura, el productor debe dejar de emitir. No se deben incluir QR, identificadores ni anotaciones de depuración sensibles en los cuadros.
+Quien opera la visión debe confirmar la URL HTTP de loopback del stream MJPEG, su tipo de contenido multipart/x-mixed-replace y que cada JPEG se produce después de censurar. Si falla la censura, el productor debe dejar de emitir. No se deben incluir QR, identificadores ni anotaciones de depuración sensibles en los cuadros.
 
-En PowerShell, con la URL confirmada por Dacier:
+En PowerShell, con la URL confirmada por quien opera la visión:
 
 ```powershell
-$env:GREMTECH_CENSORED_STREAM_URL = '<URL HTTP local confirmada por Dacier>'
-cd C:\Users\Isi\OneDrive\Documentos\Progra\gremtech\web
+$env:GREMTECH_CENSORED_STREAM_URL = '<URL HTTP local del stream censurado>'
+cd web
 npm.cmd run dev -- --host 127.0.0.1 --port 5175 --strictPort
 ```
 

@@ -1,6 +1,8 @@
 package cl.gremtech.backend.config;
 
+import cl.gremtech.backend.multiempresa.MultiempresaProperties;
 import cl.gremtech.backend.plan.PlanProperties;
+import cl.gremtech.backend.seguridad.SeguridadProperties;
 import cl.gremtech.backend.trabajador.TrabajadorProperties;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -12,7 +14,12 @@ import org.springframework.context.annotation.Configuration;
 import java.time.Duration;
 
 @Configuration
-@EnableConfigurationProperties({TrabajadorProperties.class, PlanProperties.class})
+@EnableConfigurationProperties({
+        TrabajadorProperties.class,
+        PlanProperties.class,
+        MultiempresaProperties.class,
+        SeguridadProperties.class
+})
 public class CacheConfig {
 
     @Bean

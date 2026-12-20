@@ -36,4 +36,11 @@ public class EventoController {
     ) {
         return ResponseEntity.ok(eventoService.listarEventos(zona, fecha, limit));
     }
+
+    @GetMapping("/area")
+    public ResponseEntity<List<Map<String, Object>>> listarObservacionesArea(
+            @RequestParam(required = false) String zona
+    ) {
+        return ResponseEntity.ok(eventoService.listarObservacionesArea(zona));
+    }
 }

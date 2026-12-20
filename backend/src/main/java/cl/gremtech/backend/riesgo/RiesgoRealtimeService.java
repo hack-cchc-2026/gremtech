@@ -3,6 +3,9 @@ package cl.gremtech.backend.riesgo;
 import cl.gremtech.backend.alerta.AlertaDispatchService;
 import cl.gremtech.backend.clima.ClimaActualizadoEvent;
 import cl.gremtech.backend.common.ContratoConstantes;
+import cl.gremtech.backend.multiempresa.EmpresaRegistryService;
+import cl.gremtech.backend.multiempresa.TenantContext;
+import cl.gremtech.backend.multiempresa.TenantInfo;
 import cl.gremtech.backend.plan.PlanActivoStore;
 import cl.gremtech.backend.ws.ObraWebSocketHandler;
 import jakarta.annotation.PostConstruct;
@@ -21,8 +24,11 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -39,6 +45,7 @@ public class RiesgoRealtimeService {
     private final PlanActivoStore planActivoStore;
     private final ObraWebSocketHandler obraWebSocketHandler;
     private final AlertaDispatchService alertaDispatchService;
+    private final EmpresaRegistryService empresaRegistryService;
     private final long debounceMs;
     private final double umbralIndiceAlto;
 
@@ -48,25 +55,14 @@ public class RiesgoRealtimeService {
         return thread;
     });
 
-    private final Object recalculoLock = new Object();
-    private final Object pendingLock = new Object();
-
-    private Map<String, Object> ultimaSimulacion;
-    private Map<String, Map<String, Object>> ultimasCeldasPorClave = new LinkedHashMap<>();
-    private boolean ultimoEsEjemplo = false;
-    private volatile Map<String, Object> ultimoWsRiesgo;
-    private volatile LocalDate ultimoFecha;
-
-    private final Set<String> celdasPendientes = new LinkedHashSet<>();
-    private String motivoPendiente;
-    private LocalDate fechaPendiente;
-    private ScheduledFuture<?> tareaPendiente;
+    private final ConcurrentHashMap<String, TenantRiesgoState> estadosPorEmpresa = new ConcurrentHashMap<>();
 
     public RiesgoRealtimeService(
             MotorClient motorClient,
             PlanActivoStore planActivoStore,
             ObraWebSocketHandler obraWebSocketHandler,
             AlertaDispatchService alertaDispatchService,
+            EmpresaRegistryService empresaRegistryService,
             @Value("${gremtech.riesgo.recalculo-debounce-ms:2000}") long debounceMs,
             @Value("${gremtech.riesgo.umbral-indice-alto:3.0}") double umbralIndiceAlto
     ) {
@@ -74,13 +70,14 @@ public class RiesgoRealtimeService {
         this.planActivoStore = planActivoStore;
         this.obraWebSocketHandler = obraWebSocketHandler;
         this.alertaDispatchService = alertaDispatchService;
+        this.empresaRegistryService = empresaRegistryService;
         this.debounceMs = debounceMs;
         this.umbralIndiceAlto = umbralIndiceAlto;
     }
 
     @PostConstruct
     void registrarSyncCallback() {
-        obraWebSocketHandler.setSyncCallback(this::enviarUltimoRiesgoASesion);
+        obraWebSocketHandler.setSyncCallbackPorEmpresa(this::enviarUltimoRiesgoASesion);
     }
 
     @PreDestroy
@@ -89,19 +86,21 @@ public class RiesgoRealtimeService {
     }
 
     public Map<String, Object> obtenerRiesgoVigente(String fecha) {
+        TenantInfo tenant = empresaRegistryService.obtenerTenantActual();
+        TenantRiesgoState state = obtenerEstado(tenant.empresaId());
         String fechaStr = (fecha != null && !fecha.isBlank()) ? fecha.trim() : null;
         List<Map<String, Object>> observado = motorClient.construirObservado(fechaStr);
         Map<String, Object> simulacion = motorClient.simular(planActivoStore.getPlan(), observado, fechaStr);
         LocalDate fechaParseada = parseFechaSilencioso(fechaStr);
 
-        synchronized (recalculoLock) {
+        synchronized (state.recalculoLock) {
             if (simulacion != null && !simulacion.isEmpty()) {
-                this.ultimaSimulacion = deepCopyMap(simulacion);
-                this.ultimasCeldasPorClave = indexarCeldas(simulacion);
-                this.ultimoEsEjemplo = Boolean.TRUE.equals(simulacion.get("es_ejemplo"));
+                state.ultimaSimulacion = deepCopyMap(simulacion);
+                state.ultimasCeldasPorClave = indexarCeldas(simulacion);
+                state.ultimoEsEjemplo = Boolean.TRUE.equals(simulacion.get("es_ejemplo"));
             }
             if (fechaParseada != null) {
-                this.ultimoFecha = fechaParseada;
+                state.ultimoFecha = fechaParseada;
             }
         }
         return simulacion;
@@ -109,12 +108,33 @@ public class RiesgoRealtimeService {
 
     @EventListener
     public void onClimaActualizado(ClimaActualizadoEvent event) {
-        LocalDate fecha = ultimoFecha;
+        if (event.empresaId() != null && !event.empresaId().isBlank()) {
+            Optional<TenantInfo> tenantOpt = empresaRegistryService.buscarPorId(event.empresaId());
+            if (tenantOpt.isEmpty()) {
+                log.warn("Empresa no encontrada en ClimaActualizadoEvent: {}", event.empresaId());
+                return;
+            }
+            TenantInfo tenant = tenantOpt.get();
+            TenantContext.runWithTenant(tenant, () -> procesarClimaActualizado(tenant, event));
+            return;
+        }
+        TenantInfo tenant = empresaRegistryService.obtenerTenantActual();
+        procesarClimaActualizado(tenant, event);
+    }
+
+    private void procesarClimaActualizado(TenantInfo tenant, ClimaActualizadoEvent event) {
+        TenantRiesgoState state = obtenerEstado(tenant.empresaId());
+        LocalDate fecha = state.ultimoFecha;
         if (event.fecha() != null && !event.fecha().isBlank()) {
             try {
                 fecha = LocalDate.parse(event.fecha().trim());
             } catch (DateTimeParseException ex) {
-                log.warn("Fecha invalida en ClimaActualizadoEvent '{}'. Se usa ultimoFecha={}", event.fecha(), fecha);
+                log.warn(
+                        "Fecha invalida en ClimaActualizadoEvent '{}' (empresa={}). Se usa ultimoFecha={}",
+                        event.fecha(),
+                        tenant.empresaId(),
+                        fecha
+                );
             }
         }
         String motivo = (event.motivo() != null && !event.motivo().isBlank()) ? event.motivo() : "clima";
@@ -122,23 +142,29 @@ public class RiesgoRealtimeService {
     }
 
     public void solicitarRecalculo(String zona, Integer hora, LocalDate fecha, String motivo) {
+        TenantInfo tenant = empresaRegistryService.obtenerTenantActual();
+        TenantRiesgoState state = obtenerEstado(tenant.empresaId());
         String motivoNormalizado = (motivo != null && !motivo.isBlank()) ? motivo.trim() : "observacion";
-        synchronized (pendingLock) {
+        synchronized (state.pendingLock) {
             if (zona != null && !zona.isBlank() && hora != null) {
-                celdasPendientes.add(claveCelda(zona.trim(), hora));
+                state.celdasPendientes.add(claveCelda(zona.trim(), hora));
             }
-            if (motivoPendiente == null
-                    || prioridadMotivo(motivoNormalizado) >= prioridadMotivo(motivoPendiente)) {
-                motivoPendiente = motivoNormalizado;
+            if (state.motivoPendiente == null
+                    || prioridadMotivo(motivoNormalizado) >= prioridadMotivo(state.motivoPendiente)) {
+                state.motivoPendiente = motivoNormalizado;
             }
             if (fecha != null) {
-                fechaPendiente = fecha;
+                state.fechaPendiente = fecha;
             }
-            if (tareaPendiente != null) {
-                tareaPendiente.cancel(false);
+            if (state.tareaPendiente != null) {
+                state.tareaPendiente.cancel(false);
             }
             long delay = Math.max(0L, debounceMs);
-            tareaPendiente = scheduler.schedule(this::ejecutarRecalculoSegura, delay, TimeUnit.MILLISECONDS);
+            state.tareaPendiente = scheduler.schedule(
+                    () -> TenantContext.runWithTenant(tenant, () -> ejecutarRecalculoSegura(tenant)),
+                    delay,
+                    TimeUnit.MILLISECONDS
+            );
         }
     }
 
@@ -148,26 +174,40 @@ public class RiesgoRealtimeService {
     }
 
     public void enviarUltimoRiesgoASesion(String sessionId) {
-        Map<String, Object> snapshot = this.ultimoWsRiesgo;
+        enviarUltimoRiesgoASesion(empresaRegistryService.obtenerTenantActual().empresaId(), sessionId);
+    }
+
+    public void enviarUltimoRiesgoASesion(String empresaId, String sessionId) {
+        TenantRiesgoState state = obtenerEstado(empresaId);
+        Map<String, Object> snapshot = state.ultimoWsRiesgo;
         if (snapshot != null) {
             obraWebSocketHandler.sendToSession(sessionId, snapshot);
         }
     }
 
     void ejecutarRecalculo() {
+        ejecutarRecalculo(empresaRegistryService.obtenerTenantActual());
+    }
+
+    void ejecutarRecalculo(TenantInfo tenant) {
+        TenantContext.runWithTenant(tenant, () -> ejecutarRecalculoEnTenant(tenant));
+    }
+
+    private void ejecutarRecalculoEnTenant(TenantInfo tenant) {
+        TenantRiesgoState state = obtenerEstado(tenant.empresaId());
         Set<String> celdasDirty;
         String motivoEfectivo;
         LocalDate fechaSolicitada;
-        synchronized (pendingLock) {
-            celdasDirty = new LinkedHashSet<>(celdasPendientes);
-            celdasPendientes.clear();
-            motivoEfectivo = (motivoPendiente != null && !motivoPendiente.isBlank())
-                    ? motivoPendiente
+        synchronized (state.pendingLock) {
+            celdasDirty = new LinkedHashSet<>(state.celdasPendientes);
+            state.celdasPendientes.clear();
+            motivoEfectivo = (state.motivoPendiente != null && !state.motivoPendiente.isBlank())
+                    ? state.motivoPendiente
                     : "observacion";
-            motivoPendiente = null;
-            fechaSolicitada = fechaPendiente;
-            fechaPendiente = null;
-            tareaPendiente = null;
+            state.motivoPendiente = null;
+            fechaSolicitada = state.fechaPendiente;
+            state.fechaPendiente = null;
+            state.tareaPendiente = null;
         }
 
         Map<String, Object> wsRiesgo = null;
@@ -175,40 +215,44 @@ public class RiesgoRealtimeService {
         OffsetDateTime ahora = OffsetDateTime.now(ContratoConstantes.ZONA_CHILE);
         String tsIso = ContratoConstantes.formatIso(ahora);
 
-        synchronized (recalculoLock) {
+        synchronized (state.recalculoLock) {
             Map<String, Object> plan = planActivoStore.getPlan();
             if (plan == null || plan.isEmpty()) {
                 return;
             }
 
-            LocalDate fechaEfectiva = fechaSolicitada != null ? fechaSolicitada : ultimoFecha;
+            LocalDate fechaEfectiva = fechaSolicitada != null ? fechaSolicitada : state.ultimoFecha;
             String fechaStr = fechaEfectiva != null ? fechaEfectiva.toString() : null;
 
             Map<String, Map<String, Object>> antesMap;
             boolean antesEsEjemplo;
-            if (ultimasCeldasPorClave.isEmpty()) {
+            if (state.ultimasCeldasPorClave.isEmpty()) {
                 Map<String, Object> baseline = motorClient.simular(plan, List.of(), fechaStr);
                 antesMap = indexarCeldas(baseline);
                 antesEsEjemplo = baseline == null || Boolean.TRUE.equals(baseline.get("es_ejemplo"));
             } else {
-                antesMap = copiarMapaCeldas(ultimasCeldasPorClave);
-                antesEsEjemplo = this.ultimoEsEjemplo;
+                antesMap = copiarMapaCeldas(state.ultimasCeldasPorClave);
+                antesEsEjemplo = state.ultimoEsEjemplo;
             }
 
             List<Map<String, Object>> observado = motorClient.construirObservado(fechaStr);
             Map<String, Object> despuesSim = motorClient.simular(plan, observado, fechaStr);
             if (despuesSim == null || despuesSim.isEmpty()) {
-                log.warn("Recalculo de riesgo ({}) retorno respuesta vacia del motor", motivoEfectivo);
+                log.warn(
+                        "Recalculo de riesgo ({}, empresa={}) retorno respuesta vacia del motor",
+                        motivoEfectivo,
+                        tenant.empresaId()
+                );
                 return;
             }
 
             boolean esEjemplo = Boolean.TRUE.equals(despuesSim.get("es_ejemplo"));
             Map<String, Map<String, Object>> despuesMap = indexarCeldas(despuesSim);
-            this.ultimaSimulacion = deepCopyMap(despuesSim);
-            this.ultimasCeldasPorClave = copiarMapaCeldas(despuesMap);
-            this.ultimoEsEjemplo = esEjemplo;
+            state.ultimaSimulacion = deepCopyMap(despuesSim);
+            state.ultimasCeldasPorClave = copiarMapaCeldas(despuesMap);
+            state.ultimoEsEjemplo = esEjemplo;
             if (fechaEfectiva != null) {
-                this.ultimoFecha = fechaEfectiva;
+                state.ultimoFecha = fechaEfectiva;
             }
 
             List<Map.Entry<String, Map<String, Object>>> despuesOrdenado = new ArrayList<>(despuesMap.entrySet());
@@ -242,9 +286,10 @@ public class RiesgoRealtimeService {
                         ));
                     } else if ((esEjemplo || antesEsEjemplo) && indiceDespues >= umbralIndiceAlto) {
                         log.debug(
-                                "Omitiendo alerta RIESGO_ALTO_PROXIMA_HORA en {}#{}: datos de ejemplo/respaldo (antesEsEjemplo={}, esEjemplo={})",
+                                "Omitiendo alerta RIESGO_ALTO_PROXIMA_HORA en {}#{} (empresa={}): datos de ejemplo/respaldo (antesEsEjemplo={}, esEjemplo={})",
                                 extraerZona(despues),
                                 extraerHora(despues),
+                                tenant.empresaId(),
                                 antesEsEjemplo,
                                 esEjemplo
                         );
@@ -254,8 +299,9 @@ public class RiesgoRealtimeService {
 
             if (despuesCambio.isEmpty()) {
                 log.debug(
-                        "Recalculo riesgo ({}) sin cambios en celdas (dirty={})",
+                        "Recalculo riesgo ({}, empresa={}) sin cambios en celdas (dirty={})",
                         motivoEfectivo,
+                        tenant.empresaId(),
                         celdasDirty
                 );
                 return;
@@ -268,7 +314,7 @@ public class RiesgoRealtimeService {
             wsRiesgo.put("es_ejemplo", esEjemplo);
             wsRiesgo.put("antes", antesCambio);
             wsRiesgo.put("despues", despuesCambio);
-            this.ultimoWsRiesgo = wsRiesgo;
+            state.ultimoWsRiesgo = wsRiesgo;
         }
 
         obraWebSocketHandler.marcarUltimoRiesgoTs(tsIso);
@@ -292,12 +338,19 @@ public class RiesgoRealtimeService {
         }
     }
 
-    private void ejecutarRecalculoSegura() {
+    private void ejecutarRecalculoSegura(TenantInfo tenant) {
         try {
-            ejecutarRecalculo();
+            ejecutarRecalculo(tenant);
         } catch (Exception e) {
-            log.error("Error ejecutando recalculo de riesgo en tiempo real", e);
+            log.error("Error ejecutando recalculo de riesgo en tiempo real para empresa {}", tenant.empresaId(), e);
         }
+    }
+
+    private TenantRiesgoState obtenerEstado(String empresaId) {
+        String key = (empresaId == null || empresaId.isBlank())
+                ? empresaRegistryService.obtenerTenantActual().empresaId()
+                : empresaId.trim().toUpperCase(Locale.ROOT);
+        return estadosPorEmpresa.computeIfAbsent(key, k -> new TenantRiesgoState());
     }
 
     private boolean celdaCambio(Map<String, Object> antes, Map<String, Object> despues) {
@@ -465,6 +518,22 @@ public class RiesgoRealtimeService {
         } catch (DateTimeParseException e) {
             return null;
         }
+    }
+
+    private static final class TenantRiesgoState {
+        private final Object recalculoLock = new Object();
+        private final Object pendingLock = new Object();
+
+        private Map<String, Object> ultimaSimulacion;
+        private Map<String, Map<String, Object>> ultimasCeldasPorClave = new LinkedHashMap<>();
+        private boolean ultimoEsEjemplo = false;
+        private volatile Map<String, Object> ultimoWsRiesgo;
+        private volatile LocalDate ultimoFecha;
+
+        private final Set<String> celdasPendientes = new LinkedHashSet<>();
+        private String motivoPendiente;
+        private LocalDate fechaPendiente;
+        private ScheduledFuture<?> tareaPendiente;
     }
 
     private record AlertaRiesgoAlto(

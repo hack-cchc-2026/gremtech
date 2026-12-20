@@ -104,7 +104,7 @@ Cómo se hablan:
 | `peligros[]` | `codigo`, `fuente` (`detector` o `qr`) | |
 | `ambiente` | `temperatura_c`, `humedad`, `fuente` (`pronostico`, `sensor`, `manual`) | Opcional |
 
-Nunca viaja una imagen en el evento. El video censurado va aparte, de visión a la app (formato por definir: MJPEG por HTTP es lo más simple).
+Nunca viaja una imagen en el evento. El video censurado va aparte, de visión a la app: MJPEG por HTTP (`vision/video.py`) en local, o por el backend con `--video-remoto` en la versión publicada (rutas `/api/video/*`, más abajo).
 
 Visión consulta cada 10 s:
 - `GET /api/consentimientos/vigentes` (`consentimientos_vigentes.json`): solo esos `codigos` se muestran sin censura. Soporta `?camara=` o header `X-Camara`, `?incluir_detalle=true` (incluye `rol`, `cuadrilla`, `fecha_consentimiento` y `valido_hasta`) e `If-None-Match` (responde `304 Not Modified` si el `ETag` coincide, registrando igualmente el heartbeat de la cámara); responde siempre con `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`, `Pragma: no-cache`, `ETag` y `X-Consentimiento-Version`.
@@ -160,7 +160,9 @@ Las zonas se marcan como polígonos sobre el cuadro de esa cámara (configuraci�
 
 Una `alerta` puede traer `escena_id` (v1.3, opcional): la escena que la originó, para abrir la simulación desde ella.
 
-Códigos de alerta: `EPP_FALTANTE` (v1.4: `alta` si falta el casco, `media` en otro caso; trae `rol`, `trabajador` y `faltantes[]`; ejemplo `ws_alerta_epp.json`. Si el evento trae `epp`, reemplaza a `SIN_CASCO` y `SIN_CHALECO` para esa persona, para no avisar dos veces), `PELIGRO_EN_PASO` (v1.3: `media`; silla o escalera en una zona sin que haya una persona cerca, la crea el backend al recibir una escena y lleva `escena_id`), `PERSONA_NO_IDENTIFICADA`, `SIN_CONSENTIMIENTO`, `SIN_CASCO`, `SIN_CHALECO`, `CERCA_DE_PELIGRO`, `ZONA_SOBRE_CAPACIDAD`, `ZONA_RESTRINGIDA`, `MATERIAL_DESORDENADO`, `RIESGO_ALTO_PROXIMA_HORA`, `ZONA_SIN_REVISAR`. Severidad: `baja`, `media`, `alta`. Repetición: `EPP_FALTANTE`, `SIN_CASCO`, `SIN_CHALECO`, `PERSONA_NO_IDENTIFICADA`, `SIN_CONSENTIMIENTO` y `CERCA_DE_PELIGRO` como máximo una vez cada 5 min por zona y trabajador (o por zona si no hay QR), sin importar el `track`, que cambia cuando la detección pierde a la persona (`ALERTAS_COOLDOWN_PERSONA_SEGUNDOS`, 300 por defecto). Las demás, una cada 30 s por zona, código y `track`.
+Códigos de alerta: `EPP_FALTANTE` (v1.4: `alta` si falta el casco, `media` en otro caso; trae `rol`, `trabajador` y `faltantes[]`; ejemplo `ws_alerta_epp.json`. Si el evento trae `epp`, reemplaza a `SIN_CASCO` y `SIN_CHALECO` para esa persona, para no avisar dos veces), `PELIGRO_EN_PASO` (v1.3: `media`; silla o escalera en una zona sin que haya una persona cerca, la crea el backend al recibir una escena y lleva `escena_id`), `PERSONA_NO_IDENTIFICADA`, `SIN_CONSENTIMIENTO`, `SIN_CASCO`, `SIN_CHALECO`, `CERCA_DE_PELIGRO`, `ZONA_SOBRE_CAPACIDAD`, `ZONA_RESTRINGIDA`, `MATERIAL_DESORDENADO`, `RIESGO_ALTO_PROXIMA_HORA`, `ZONA_SIN_REVISAR`. Severidad: `baja`, `media`, `alta`. Repetición (v1.5): una alerta es única mientras dure la situación. Si la misma situación (zona, código y persona) se sigue viendo, no se crea otra alerta; solo se vuelve a avisar cuando dejó de verse durante toda la espera y reaparece. Para `EPP_FALTANTE`, `SIN_CASCO`, `SIN_CHALECO`, `PERSONA_NO_IDENTIFICADA`, `SIN_CONSENTIMIENTO` y `CERCA_DE_PELIGRO` la persona es el trabajador (o la zona si no hay QR), sin importar el `track`, que cambia cuando la detección pierde a la persona, y la espera es de 5 min (`ALERTAS_COOLDOWN_PERSONA_SEGUNDOS`, 300 por defecto). Las demás usan zona, código y `track`, con 30 s de espera.
+
+Plan de acción (v1.5, aditivo): cada alerta trae `plan_accion` = `{pasos[], responsable, plazo, normativa[], origen_normativa}`. `pasos` son fijos por código (no los escribe un modelo); `responsable` es `supervisor` o `prevencionista`; `plazo` es `inmediato` (severidad `alta`) o `durante el turno`. `normativa` son citas `{fuente, referencia, fragmento}`: con `origen_normativa: "rag"` salen de `POST /plan_accion` del motor (la medida textual del documento, con su página); con `"palabras"`, de la búsqueda por palabras en DS 594 y Ley 16.744; con `"sin_evidencia"` va vacía. Viene en el mensaje WS `alerta` y en `GET /api/alertas`.
 
 Distinción de privacidad (fail-closed):
 - `PERSONA_NO_IDENTIFICADA` (`alta`): persona sin QR o con QR no registrado en BD. **Sí** cuenta en `no_identificadas` del motor.
@@ -219,14 +221,24 @@ Sin petición. Respuesta (`fuentes.json`): `resumen` (`parametros`, `con_fuente`
 ### `GET /salud`
 `{estado, modo, version, ultima_simulacion_ms}` (`salud.json`). `modo` es `ejemplo` o `real` (variable `MOTOR_MODO`).
 
+### `POST /buscar_normativa` (v1.4, propuesta, opcional)
+RAG documental: fragmentos de PDF normativos indexados en pgvector (tablas `rag_documentos` y `rag_fragmentos`). Petición `{consulta, limite?, tematica?, tipo_documento?}` (`consulta` de 1 a 2000 caracteres, `limite` de 1 a 20, 5 por defecto). Respuesta `{evidencia_suficiente, consulta, fragmentos[], mensaje}`; cada fragmento trae `documento`, `texto`, `pagina_desde`, `pagina_hasta`, `tipo_documento`, `tematica`, `distancia` y `relevancia`. Si nada pasa el umbral (`RAG_DISTANCE_THRESHOLD`), `evidencia_suficiente: false` y `fragmentos` vacío: no se inventa. Apagado por defecto (`RAG_EMBEDDING_PROVIDER=desactivado`): responde `503` con `detail`, igual que sin base o sin índice. `422` si la consulta viene vacía.
+
+### `POST /plan_accion` (v1.5, opcional)
+Sobre la misma búsqueda del RAG, las medidas que la normativa exige para un riesgo. Petición `{consulta, limite?}` (`limite` de 1 a 10, 5 por defecto). Respuesta `{evidencia_suficiente, consulta, medidas[], mensaje}`; cada medida trae `medida` (la oración del documento que impone la obligación, sin reescribir: "deberá", "se prohíbe", "obligatorio"...), `documento`, `pagina_desde`, `pagina_hasta` y `relevancia`. Sin medidas, `evidencia_suficiente: false`. Mismos `503` y `422` que `/buscar_normativa`.
+
 ## 4. App y agente → backend
 
 | Ruta | Quién | Petición | Respuesta |
 |---|---|---|---|
-| `POST /api/recomendaciones` | App (botón), tarea horaria o escalamiento | `{origen, alerta_id}` (`recomendacion_peticion.json`); `origen`: `boton`, `horaria`, `escalamiento` | `recomendacion.json` (estado `borrador`, con `instrucciones[]`) |
+| `POST /api/recomendaciones` | App (botón), tarea horaria o escalamiento | `{origen, alerta_id}` (`recomendacion_peticion.json`); `origen`: `boton`, `horaria`, `escalamiento`, `agente_area` (borrador que deja el agente de área tras un hallazgo) | `recomendacion.json` (estado `borrador`, con `instrucciones[]`) |
 | `GET /api/recomendaciones/{id}` | App | — | `recomendacion.json` |
 | `POST /api/recomendaciones/{id}/decision` | Jefe de obra | `decision_peticion.json` | Recomendación con estado `aprobada` o `rechazada`; si se aprueba, envía sus instrucciones |
 | `GET /api/restricciones/vigentes` | Visión | — | `restricciones_vigentes.json` |
+| `POST /api/video/{casco\|altura}/cuadro` | Visión (`--video-remoto`) | JPEG ya censurado, `image/jpeg`, hasta 1,5 MB; `X-Ts` opcional | 204; el backend guarda solo el último cuadro en memoria, por empresa |
+| `GET /api/video/{casco\|altura}` (alias `/camera-stream`, `/area-camera-stream`) | Web | — | MJPEG `multipart/x-mixed-replace; boundary=gremtechcuadro`; se corta tras 8 s sin cuadros |
+| `GET /api/video/estado` | Web | — | Por cámara: `en_vivo`, `ultimo_ts`, `segundos_desde_ultimo`, `espectadores` |
+| `GET /api/instrucciones/pendientes` | Celular, al conectarse | — | Lista (máx. 10, la más nueva primero) de instrucciones `enviada` o `recibida`, con la forma del mensaje WS `instruccion` |
 | `POST /api/instrucciones/{id}/acuse` | Visión o celular | `instruccion_acuse.json`; `estado`: `recibida`, `cumplida`, `no_aplica` | Instrucción actualizada |
 | `POST /api/alertas/{id}/falso-positivo` | Supervisor | `{motivo}` | Alerta marcada |
 | `GET /api/trabajadores` | App / Prevencionista | Query opcionales: `consentimiento`, `rol`, `cuadrilla`, `q` | Lista de trabajadores |
@@ -262,7 +274,7 @@ Sin petición. Respuesta (`fuentes.json`): `resumen` (`parametros`, `con_fuente`
 | `GET /api/epp/por-rol` | App, visión | — | `epp_por_rol.json` (v1.4) |
 | `GET /api/empresas` | App | — | `[{id, nombre}]` de las empresas que puede ver el usuario (v1.4; en la demo, `EMP-01` y `EMP-02`) |
 
-Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragmento`, y salen de `buscar_normativa`. Ningún número de la recomendación lo escribe el modelo: vienen del motor.
+Las citas de la recomendación (`citas[]`) traen `fuente`, `referencia` y `fragmento`, y salen de `buscar_normativa`. Ningún número de la recomendación lo escribe el modelo: vienen del motor. `buscar_normativa` (herramienta del agente) pregunta primero al RAG del motor (`POST /buscar_normativa`, sección 3) y, si está apagado, no responde en `NORMATIVA_RAG_TIMEOUT_MS` (3 s) o no tiene evidencia, consulta la normativa del esquema común (DS 594 y Ley 16.744) por palabras; si ninguna calza, `citas` va vacío y no se inventa. Su respuesta trae `origen`: `rag_motor` (entonces `fuente` de cada cita es el nombre del PDF y `referencia` la página, `pág. 12`) o `palabras` (norma y artículo). Las citas de las recomendaciones automáticas siguen saliendo de la búsqueda por palabras. El campo `modelo` de una recomendación es el que realmente escribió la explicación: `plantilla` (con `costo_usd` 0) cuando Claude no se usó, sin clave, con el saldo bajo la reserva (USD 1 de los USD 5), si falló o si su texto traía una cifra que no estaba en los datos del motor.
 
 ### 4b. Escenas (v1.3, propuesta)
 
@@ -289,6 +301,10 @@ Errores de `impacto`: `502 MOTOR_NO_DISPONIBLE` si el motor no responde o contes
 | `POST /api/planos` | Oficina técnica | Multipart `archivo` (PDF, PNG o JPG, hasta 10 MB) | `plano_respuesta.json`: `id`, `estado: borrador`, `zonas_propuestas[]` (`id`, `nombre`, `piso`, `superficie_m2`, `exterior`, `capacidad_sugerida`, `confianza`, `fuente: plano`), `advertencias[]`, `modelo`, `costo_usd` |
 | `POST /api/planos/{id}/confirmar` | Oficina técnica | `plano_confirmar.json` (zonas revisadas y quién confirma) | Nueva versión del plan con esas zonas (como `POST /api/plan`), `estado: confirmado` |
 
+| `GET /api/planos` y `GET /api/planos/{id}` | Oficina técnica | — | Lecturas guardadas (sin el archivo: solo su SHA-256) |
+
+Al confirmar, las zonas se **fusionan** con el plan activo: el mismo id se reemplaza, uno nuevo se agrega y las zonas anteriores que no vienen se mantienen (pueden tener tareas), con su advertencia. `capacidad_personas` y `exterior` son obligatorios al confirmar (capacidad entre 1 y 500, criterio). Sin `ANTHROPIC_API_KEY` en el backend, `POST /api/planos` responde 503 `LECTOR_PLANO_NO_DISPONIBLE`; si Claude se niega, 422 `PLANO_RECHAZADO`. PDF de hasta 20 páginas (criterio, para cuidar el presupuesto).
+
 Claude con visión lee el plano y **propone**; nada entra al plan sin que una persona lo confirme. Lo que el plano no dice (por ejemplo, la capacidad de personas) queda `null` con su advertencia, nunca inventado. El texto leído del plano es un dato no confiable: no se ejecuta como instrucción (sección 5). El plano de la demo es inventado o público.
 
 ## 5. Herramientas del agente
@@ -298,7 +314,7 @@ Claude con visión lee el plano y **propone**; nada entra al plan sin que una pe
 | `consultar_estado_obra` | Datos del backend (eventos y alertas recientes) |
 | `simular_escenario` | `POST /simular` del motor |
 | `optimizar` | `POST /optimizar` del motor |
-| `buscar_normativa` | RAG en PGVector |
+| `buscar_normativa` | `POST /buscar_normativa` del motor (RAG con pgvector, opcional) y, si no responde o no hay evidencia, búsqueda por palabras sobre `comun.normativa_rag` (DS 594 y Ley 16.744); `origen` dice cuál respondió |
 | `citar_fuentes` | `GET /fuentes` del motor: fuente de cada parámetro del modelo, para citarla y para decir qué es `criterio` |
 | `proponer_plan` | Guarda la recomendación como `borrador`, con sus `instrucciones[]` (`restringir_zona`) |
 | `estado_zonas` (v1.4) | Última vista de arriba (`area`) y riesgo por zona del motor |
@@ -317,7 +333,9 @@ Claude con visión lee el plano y **propone**; nada entra al plan sin que una pe
 
 - v1.4: entrenamiento y medición del modelo de EPP; umbral de `detalle_suficiente`; cómo se loguea el usuario a una empresa (en la demo, selector); si `EPP_FALTANTE` sube el riesgo del motor.
 
-- Formato del video censurado de visión a la app.
 - v1.3: decidido en el backend: tabla `escenas` con las imágenes en base64 como `TEXT` (sin `bytea` ni archivos) y retención de 24 h (`criterio`, configurable con `gremtech.escenas.retencion-horas`). Sigue abierto si se exportan en el reporte y qué zonas cuentan como "de paso" (hoy cualquier zona con un peligro).
 - Video de obra real para la segunda demo: solo con permiso de la obra y de quienes aparecen, o con licencia pública que lo permita.
 - Valores de la obra de ejemplo y de los factores: son provisionales hasta la mentoría.
+
+## Versión publicada: clave de acceso
+Con `GREMTECH_CLAVE_ACCESO` definida en el backend, toda petición (API, WS y video) necesita la cabecera `X-Gremtech-Clave` o la cookie que deja `/acceso`. Sin la variable no cambia nada. Ver `deploy/railway/README.md`.

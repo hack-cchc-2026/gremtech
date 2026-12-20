@@ -34,11 +34,27 @@ public class AlertaEntity {
 
     private boolean falsoPositivo;
 
+    @Column(columnDefinition = "TEXT")
     private String motivoFalsoPositivo;
 
     private String escenaId;
 
+    @Column(name = "faltantes_json", columnDefinition = "TEXT")
+    private String faltantesJson;
+
     private OffsetDateTime ts;
+
+    /** Plan de acción de la alerta (JSON): pasos, responsable, plazo y normativa citada. */
+    @Column(name = "plan_accion_json", columnDefinition = "TEXT")
+    private String planAccionJson;
+
+    public String getPlanAccionJson() {
+        return planAccionJson;
+    }
+
+    public void setPlanAccionJson(String planAccionJson) {
+        this.planAccionJson = planAccionJson;
+    }
 
     public AlertaEntity() {
     }
@@ -137,6 +153,14 @@ public class AlertaEntity {
 
     public void setEscenaId(String escenaId) {
         this.escenaId = escenaId;
+    }
+
+    public String getFaltantesJson() {
+        return faltantesJson;
+    }
+
+    public void setFaltantesJson(String faltantesJson) {
+        this.faltantesJson = faltantesJson;
     }
 
     public OffsetDateTime getTs() {

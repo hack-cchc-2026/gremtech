@@ -52,9 +52,11 @@ export default function SimulacionPeligro({ escena }) {
       {selector('tipo', 'Peligro', [['silla', 'silla (modelo 3D)'], ['escalera', 'escalera (modelo 3D)'], ['marca', 'solo marcar lo detectado']])}
       {selector('vel', 'Velocidad', [[1, 'normal'], [0.5, 'lenta (0,5x)'], [0.25, 'muy lenta (0,25x)']], true)}
       {rango('ang', 'Girar vista', -12, 12, 1)}
+      <details className="sim3dajustes"><summary>Ajustes avanzados</summary><div>
       {rango('cam', 'Altura de la cámara', 0.4, 2.5, 0.05, coma(op.cam) + ' m')}
       {rango('far', 'Escala de profundidad', 3, 14, 0.5)}
       <label className="sim3dcheck"><input type="checkbox" checked={op.malla} onChange={e => cambiar('malla', e.target.checked)}/> Ver malla</label>
+      </div></details>
     </div>
     {diag && <p className="sim3ddiag">{diag.sinPeligro
       ? 'Sin objeto detectado en el suelo: haz clic en el suelo para poner el peligro.'

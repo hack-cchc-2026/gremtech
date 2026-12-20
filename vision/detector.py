@@ -1,4 +1,4 @@
-"""YOLO-World con seguimiento ByteTrack."""
+"""YOLO-World con seguimiento ByteTrack (modo terreno) o sin seguimiento (modo área)."""
 
 from __future__ import annotations
 
@@ -110,8 +110,15 @@ def _a_detecciones(xyxy, clases, confs, ids, nombres) -> list[Deteccion]:
     ]
 
 
+def clases_que_faltan(nombres, clases) -> list[str]:
+    """Clases pedidas que el modelo no conoce (un OpenVINO trae fijas las de su exportación)."""
+    conocidas = set(nombres.values() if isinstance(nombres, dict) else nombres)
+    return [c for c in clases if c not in conocidas]
+
+
 class Detector:
-    def __init__(self, modelo: str, imgsz: int = 640, dispositivo: str = "auto"):
+    def __init__(self, modelo: str, imgsz: int = 640, dispositivo: str = "auto", clases=None, seguir: bool = True):
+        """`clases`: las de YOLO-World (por defecto CLASES). `seguir=False`: sin ByteTrack ni tracks (modo área)."""
         import dispositivo as disp
         from ultralytics import YOLO, YOLOWorld
 
@@ -130,13 +137,19 @@ class Detector:
             # PyTorch parte con la mitad de los hilos lógicos; con todos la detección baja ~10 %.
             torch.set_num_threads(max(1, os.cpu_count() or 1))
         self.imgsz = imgsz
+        self.clases = list(clases or CLASES)
+        self.seguir = seguir
         if openvino:
             # Las clases ya van fijas en la exportación (set_classes antes de exportar).
             self.modelo = YOLO(str(ruta), task="detect")
+            faltan = clases_que_faltan(self.modelo.names, self.clases)
+            if faltan:
+                raise ValueError(f"el modelo OpenVINO {ruta.name} no trae las clases {faltan}: expórtalo con "
+                                 "set_classes de esas clases (ver vision/README.md) o usa el .pt")
         else:
             _pesos_clip_locales(ruta)
             self.modelo = YOLOWorld(str(ruta))
-            self.modelo.set_classes(CLASES)
+            self.modelo.set_classes(self.clases)
         self._crudas: list[Deteccion] = []
         # Se registra antes que el callback del tracker, así ve las cajas antes de que las filtre.
         self.modelo.add_callback("on_predict_postprocess_end", self._guardar_crudas)
@@ -153,6 +166,14 @@ class Detector:
 
     def detectar(self, cuadro) -> list[Deteccion]:
         self._crudas = []
+        if not self.seguir:
+            r = self.modelo.predict(cuadro, imgsz=self.imgsz, conf=CONF, device=self.device,
+                                    quantize=16 if self.fp16 else None, verbose=False)[0]
+            b = r.boxes
+            detecciones = [] if b is None or len(b) == 0 else _a_detecciones(
+                b.xyxy.cpu().numpy(), b.cls.cpu().numpy(), b.conf.cpu().numpy(), [None] * len(b), r.names)
+            alto, ancho = cuadro.shape[:2]
+            return sanear(detecciones, ancho, alto)
         r = self.modelo.track(
             cuadro,
             persist=True,
