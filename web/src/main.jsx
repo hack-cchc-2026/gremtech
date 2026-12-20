@@ -104,7 +104,9 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
     }, 'El código QR quedó en tus descargas. Imprímelo y entrégalo a la persona.');
   }
   useEffect(() => {
-    if (backend.instruction?.accion === 'inspeccionar' && backend.instruction?.id) {
+    // La instrucción de inspección lleva al terreno, pero no se saca de su pantalla a quien está viendo la obra
+    // desde afuera (zonas, riesgo, agentes): ahí el aviso aparece sobre el video y el botón «Ir a En vivo» lo abre.
+    if (backend.instruction?.accion === 'inspeccionar' && backend.instruction?.id && !['area', 'risk', 'agents', 'home'].includes(page)) {
       go('live');
     }
   }, [backend.instruction?.id]);
@@ -172,7 +174,7 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
         planPending={!backend.plan && Boolean(empresa)} openRisk={abrirRiesgo}/>}
       {page !== 'home' && page !== 'welcome' && <section className="content">
         {page === 'area' && <ObraDesdeArriba area={backend.area} receivedAt={backend.areaReceivedAt}
-          cells={backend.cells} zones={zones} connected={connected} instruction={backend.instruction}
+          cells={backend.cells} zones={zones} connected={connected} instruction={backend.instruction} mensajesAgente={backend.agentMessages}
           allowFallbackExample={!empresa} onLive={() => go('live')} go={go} destino={destino}
           alerts={backend.alerts} trabajadores={backend.workers} horaRiesgo={hour} onHoraRiesgo={setHour}/>}
         {page === 'metrics' && <PanelMetricas/>}

@@ -15,7 +15,7 @@ const VideosObra = lazy(() => import('./videosObra/VideosObra'));
 const fechaHora = ts => ts.slice(0, 10).split('-').reverse().join('-') + ' ' + ts.slice(11, 16) + ' h';
 const number = n => Number.isFinite(n) ? n.toLocaleString('es-CL', { maximumFractionDigits: 2 }) : '—';
 
-export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connected, instruction, onLive, go, destino, allowFallbackExample = true, alerts = [], trabajadores, horaRiesgo = 11, onHoraRiesgo }) {
+export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connected, instruction, onLive, go, destino, allowFallbackExample = true, alerts = [], trabajadores, horaRiesgo = 11, onHoraRiesgo, mensajesAgente = [] }) {
   const [mode, setMode] = useState('auto');
   const [selected, setSelected] = useState('');
   const [now, setNow] = useState(Date.now);
@@ -29,6 +29,7 @@ export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connec
   const fresh = !example && connected && receivedAt && now - receivedAt < 15000;
   const inspect = instruction?.accion === 'inspeccionar' ? instruction : null;
   const hour = areaHour(current?.ts);
+  const dichoPorElAgente = (mensajesAgente || []).filter(m => m.de === 'area' && m.texto).slice(-3).reverse();
   // Solo es «en vivo» la zona que vino en el último mensaje: las demás conservan la hora en que se vieron.
   const estado = ts => <p className="areastatus" role="status">{example ? 'Datos de ejemplo, no la obra en vivo' : !area ? 'Aún no recibimos observaciones desde arriba' : fresh && ts === area.ts ? 'Datos en vivo' : 'Última observación, puede no estar al día'}
     {ts && <> · {fechaHora(ts)}</>}</p>;
@@ -42,6 +43,9 @@ export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connec
       {rows.some(z => z.observation) && <ul className="areaaviso" aria-label="Lo que ve la cámara superior por zona">{rows.filter(z => z.observation).map(z => <li key={z.id}>
         <strong>{z.name}</strong>: {number(z.observation.personas)} {z.observation.personas === 1 ? 'persona' : 'personas'}
         {z.observation.detalle_suficiente === false && ' · desde arriba no se distingue el EPP'}</li>)}</ul>}
+      {dichoPorElAgente.length > 0 && <div className="areaagente" aria-label="Lo que dice el agente de área">
+        <strong>El agente de área</strong>
+        <ul>{dichoPorElAgente.map(m => <li key={m.id || m.ts}><span>{m.ts ? m.ts.slice(11, 16) : ''}</span> {m.texto}</li>)}</ul></div>}
     </> },
     { id: 'videos', titulo: 'Videos de obra', ayuda: 'Otra forma de ver la obra: videos reales de construcción reproducidos como si fueran las cámaras en vivo. Los recuadros, la censura de caras y las alertas son los que mostraría la app; la detección se calculó sobre cada clip con el mismo tipo de modelo que usa la visión. Son videos de referencia, no de esta obra, y sus alertas no se guardan.',
       contenido: <Suspense fallback={<Estado tono="cargando" titulo="Cargando los videos de obra"/>}><VideosObra onLive={onLive}/></Suspense> },

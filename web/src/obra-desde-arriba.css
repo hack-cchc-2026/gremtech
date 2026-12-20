@@ -34,3 +34,8 @@
 
 .areaaviso { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
 .areaaviso li { background: #f4f3ee; border-left: 4px solid #1f5fa8; border-radius: 6px; padding: 8px 12px; font-size: 14px; color: #1d2a3a; }
+
+.areaagente { margin-top: 10px; background: #12304f; color: #fff; border-radius: 8px; padding: 10px 14px; }
+.areaagente strong { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: #ffd84a; }
+.areaagente ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.areaagente li span { color: #9cc4ea; font-variant-numeric: tabular-nums; margin-right: 6px; }

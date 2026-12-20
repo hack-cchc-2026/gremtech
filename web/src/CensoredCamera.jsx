@@ -44,7 +44,7 @@ export default function CensoredCamera({ configured = __CENSORED_STREAM_CONFIGUR
             if (!active) return;
             deadline();
             const now = performance.now();
-            if (frameUrl && now - lastPaint < 125) continue;
+            if (frameUrl && now - lastPaint < 70) continue;
             const next = URL.createObjectURL(blob);
             const previous = frameUrl;
             frameUrl = next;

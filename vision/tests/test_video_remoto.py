@@ -98,6 +98,31 @@ class EnvioVideoTest(unittest.TestCase):
             envio.detener()
         self.assertEqual(post.llamadas, [])
 
+    def test_varios_hilos_envian_en_paralelo_sin_repetir_cuadros(self):
+        """Con un POST lento, tres hilos sacan ~3 veces más cuadros y ninguno sale dos veces."""
+        enviados, candado = [], threading.Lock()
+
+        def post_lento(url, jpeg, cabeceras):
+            time.sleep(0.3)
+            with candado:
+                enviados.append(cabeceras["X-Ts"])
+            return 204
+
+        envio = video_remoto.EnvioVideo("altura", backend_url="https://obra.example", post=post_lento,
+                                        fps_max=30, hilos=3, log=lambda _: None).iniciar()
+        try:
+            fin = time.monotonic() + 1.8
+            n = 0
+            while time.monotonic() < fin:
+                envio.publicar(cuadro(), f"ts-{n:04d}")
+                n += 1
+                time.sleep(0.04)
+        finally:
+            envio.detener()
+        self.assertEqual(len(enviados), len(set(enviados)), "un cuadro salió dos veces")
+        # un solo hilo daría ~6 envíos en 1,8 s (300 ms cada uno); con tres, bastante más
+        self.assertGreaterEqual(len(enviados), 12)
+
     def test_camara_desconocida(self):
         with self.assertRaises(ValueError):
             video_remoto.EnvioVideo("dron", post=PostFalso())
