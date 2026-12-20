@@ -75,7 +75,12 @@
 .appframe .slidenav .slideprev:hover { background:var(--turquesa-suave); }
 .appframe .slidenav .slidenext:hover { background:var(--petroleo-2); }
 .slidenav svg { flex:none; }
-.slidepuntos { display:flex; justify-content:center; }
+.slidepuntos { display:flex; flex-direction:column; align-items:center; gap:0; min-width:0; }
+.slidepuntosfila { display:flex; justify-content:center; }
+.appframe .slidepuntos .slidepuntosfila button { height:30px; min-height:30px; }
+.slidemarca { max-width:46vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11.5px; font-weight:700; letter-spacing:.02em; color:var(--petroleo); animation:slidemarcaEntra .3s ease-out both; }
+.bienvenida .slidemarca { color:#d8e6ec; }
+@keyframes slidemarcaEntra { from { opacity:0; transform:translateY(3px); } }
 .appframe .slidepuntos button { display:grid; place-items:center; width:30px; height:44px; min-height:44px; padding:0; border:0; background:none; }
 .slidepuntos i { width:20px; height:4px; border-radius:2px; background:#b3c8d0; transition:width 220ms ease-out,background-color 160ms; }
 .slidepuntos button:hover i { background:var(--turquesa); }

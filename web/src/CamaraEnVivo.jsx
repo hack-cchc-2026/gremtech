@@ -31,7 +31,7 @@ function Deteccion({ palabras }) {
 function CartelZona({ zona }) {
   if (!zona) return null;
   return <div className="camvivo-zona" key={zona.id} aria-label={'Zona ' + zona.nombre}>
-    <span className="camvivo-zona-eje"><i aria-hidden="true"/>{zona.id.replace(/^Z-/, 'Zona ')}<i aria-hidden="true"/></span>
+    <span className="camvivo-zona-eje">{zona.id.replace(/^Z-/, 'Zona ')}</span>
     <strong>{zona.nombre}</strong>
   </div>;
 }
@@ -39,26 +39,38 @@ function CartelZona({ zona }) {
 const tonoAlerta = a => ({ alta: 'alto', media: 'medio', baja: 'bajo' })[String(a.severidad || '').toLowerCase()] || 'medio';
 function UltimasAlertas({ alerts, ahora, onAbrir }) {
   const lista = ultimasAlertas(alerts, 3);
-  return <section className="camvivo-ultimas" aria-label="Últimas alertas">
+  return <div className="camvivo-ultimas">
     {lista.length ? lista.map(a => <button type="button" key={a.id} className={'camvivo-alerta camvivo-n-' + tonoAlerta(a)} onClick={() => onAbrir(a.id)}>
       <i aria-hidden="true"/><strong>{nombreAlerta(a)}</strong><span>{a.zona || ''}</span><small>{haceCuanto(a.ts, ahora)}</small>
     </button>) : <p className="camvivo-sinalertas">Sin alertas por ahora. Las nuevas aparecerán aquí.</p>}
     {Array.from({ length: Math.max(0, 3 - Math.max(1, lista.length)) }, (_, i) => <span key={'v' + i} className="camvivo-alerta vacia" aria-hidden="true"/>)}
-  </section>;
+  </div>;
 }
 
 // Panel con pestañas de pictogramas: al pasar el mouse se despliega el nombre y el símbolo se anima.
-function Panel({ titulo, lado, pestanas }) {
+const anchoEscritorio = () => typeof window !== 'undefined' && window.matchMedia?.('(min-width: 821px)').matches;
+
+// Caja desplegable. En el celular parten cerradas (salvo las alertas) para no llenar la pantalla.
+function Caja({ titulo, lado, resumen, abiertaInicial, children }) {
+  const [abierta, setAbierta] = useState(abiertaInicial ?? anchoEscritorio());
+  return <details className={'camvivo-caja lado-' + lado} open={abierta} onToggle={e => setAbierta(e.currentTarget.open)}>
+    <summary><span className="camvivo-cajatitulo">{titulo}</span>{resumen && <span className="camvivo-cajaresumen">{resumen}</span>}
+      <svg className="camvivo-flecha" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg></summary>
+    <div className="camvivo-cajacuerpo">{children}</div>
+  </details>;
+}
+
+function Panel({ titulo, pestanas }) {
   const [activa, setActiva] = useState(pestanas[0].id);
   const actual = pestanas.find(p => p.id === activa) || pestanas[0];
-  return <section className={'camvivo-panel lado-' + lado} aria-label={titulo}>
-    <header><h3>{titulo}</h3><div className="camvivo-pestanas" role="tablist" aria-label={titulo}>
+  return <div className="camvivo-panel">
+    <div className="camvivo-panelcab"><div className="camvivo-pestanas" role="tablist" aria-label={titulo}>
       {pestanas.map(p => <button type="button" role="tab" key={p.id} aria-selected={p.id === actual.id} className="camvivo-pestana"
         onClick={() => setActiva(p.id)} title={p.titulo}><Pictograma nombre={p.id}/><span>{p.titulo}</span>
         {p.cuenta > 0 && <b>{p.cuenta > 99 ? '99+' : p.cuenta}</b>}</button>)}
-    </div></header>
+    </div></div>
     <div className="camvivo-panelcuerpo" role="tabpanel" key={actual.id}>{actual.contenido}</div>
-  </section>;
+  </div>;
 }
 
 export default function CamaraEnVivo({ observation, receivedAt, alerts = [], zones = [], workers = [], cells = [], hour, go }) {
@@ -107,10 +119,13 @@ export default function CamaraEnVivo({ observation, receivedAt, alerts = [], zon
 
   return <div className="camvivo">
     <CensoredCamera>{<><Deteccion palabras={palabras}/><CartelZona zona={zona}/></>}</CensoredCamera>
-    <UltimasAlertas alerts={alerts} ahora={ahora} onAbrir={abrirAlerta}/>
+    <p className="camvivo-detalles"><strong>Detalles</strong><span>Lo que pasa en la obra ahora. Toca cada caja para abrirla o cerrarla.</span></p>
+    <Caja titulo="Últimas alertas" lado="alertas" abiertaInicial resumen={alerts.length ? alerts.length + ' en la jornada' : 'sin alertas'}>
+      <UltimasAlertas alerts={alerts} ahora={ahora} onAbrir={abrirAlerta}/></Caja>
     <div className="camvivo-paneles">
-      <Panel titulo="La obra" lado="info" pestanas={informativo}/>
-      <Panel titulo="Peligros y alertas" lado="peligro" pestanas={riesgos}/>
+      <Caja titulo="La obra" lado="info" resumen={zones.length + ' zonas · ' + workers.length + ' personas'}><Panel titulo="La obra" pestanas={informativo}/></Caja>
+      <Caja titulo="Peligros y alertas" lado="peligro" resumen={peligros.length ? peligros.length + ' peligro' + (peligros.length === 1 ? '' : 's') + ' a la vista' : 'ninguno a la vista'}>
+        <Panel titulo="Peligros y alertas" pestanas={riesgos}/></Caja>
     </div>
   </div>;
 }

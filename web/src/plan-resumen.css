@@ -54,7 +54,14 @@ body.con-planres { overflow:hidden; }
 .planres-exportar svg { color:#f5b942; } .planres-exportar small { color:#b9c8d0; }
 .planres-num { font-variant-numeric:tabular-nums; }
 
-/* Acceso rápido en la barra superior. */
+/* Acceso rápido en la barra superior y su burbuja, que entra, espera y se desvanece. */
+.accesoplanwrap { position:relative; display:inline-flex; }
+.accesoplan-burbuja { position:absolute; top:calc(100% + 12px); left:50%; z-index:40; width:min(250px, 70vw); transform:translateX(-50%); padding:10px 12px;
+  border-radius:10px; background:#172731; color:#eef4f6; font-size:12.5px; font-weight:500; line-height:1.35; text-align:left; box-shadow:0 8px 24px rgba(0,0,0,.25);
+  cursor:pointer; animation:burbujaPlan 9s ease forwards; }
+.accesoplan-burbuja::before { content:''; position:absolute; top:-6px; left:50%; width:12px; height:12px; background:#172731; transform:translateX(-50%) rotate(45deg); }
+.accesoplan-burbuja b { display:block; color:#f5b942; font-size:13px; margin-bottom:2px; }
+@keyframes burbujaPlan { 0% { opacity:0; transform:translate(-50%, -6px); } 6% { opacity:1; transform:translate(-50%, 0); } 75% { opacity:1; } 100% { opacity:0; } }
 .accesoplan { display:inline-flex; align-items:center; gap:7px; height:36px; padding:0 12px; border:1px solid #d49a25; border-radius:18px;
   background:#f5b942; color:#172731; font-size:13.5px; font-weight:700; white-space:nowrap; }
 .accesoplan.ajustado { background:#fff; border-color:#2f8f63; color:#1f6e4a; }

@@ -41,8 +41,9 @@ export function useSlides(total, inicio = 0) {
 export function SlideNav({ titulos, i, ir, final, proximo = titulos[i + 1] }) {
   return <nav className="slidenav" aria-label="Avanzar por las pantallas">
     <button type="button" className="slideprev" onClick={() => ir(i - 1)} disabled={i === 0}><ArrowLeft size={20} aria-hidden="true"/><span>Anterior</span></button>
-    <div className="slidepuntos">{titulos.map((t, n) => <button type="button" key={t} title={t} aria-label={t + ', pantalla ' + (n + 1) + ' de ' + titulos.length}
+    <div className="slidepuntos"><div className="slidepuntosfila">{titulos.map((t, n) => <button type="button" key={t} title={t} aria-label={t + ', pantalla ' + (n + 1) + ' de ' + titulos.length}
       aria-current={n === i ? 'step' : undefined} onClick={() => ir(n)}><i aria-hidden="true"/></button>)}</div>
+      <span className="slidemarca" aria-hidden="true" key={i}>{i + 1}/{titulos.length} · {titulos[i]}</span></div>
     {i < titulos.length - 1 ? <button type="button" className="slidenext" onClick={() => ir(i + 1)}><span>{proximo}</span><ArrowRight size={20} aria-hidden="true"/></button>
       : final ? <button type="button" className="slidenext" onClick={final.onClick}><span>{final.texto}</span><ArrowRight size={20} aria-hidden="true"/></button> : <span/>}
     <span className="sr-only" role="status">{titulos[i]}, pantalla {i + 1} de {titulos.length}</span>

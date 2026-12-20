@@ -1,18 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BellRing, Check, CheckCheck, CircleMinus, Dices, Download, FlaskConical, ListChecks, Plus, Sparkles, Volume2 } from 'lucide-react';
+import { BellRing, Check, CheckCheck, CircleMinus, Dices, Download, FlaskConical, ListChecks, Plus, Volume2 } from 'lucide-react';
 import planExample from '../../docs/ejemplos/plan.json';
 import observationExample from '../../docs/ejemplos/observacion.json';
 import escenaEjemplo from '../../docs/ejemplos/escena.json';
 import PanelPrevencionista, { StateBadge } from './PanelPrevencionista';
-import { alertasPendientes, consentState, ordenarAlertas, tareasDelDia } from './pendientes.js';
+import { alertasPendientes, consentState, tareasDelDia } from './pendientes.js';
 import { BarraInferior, MenuAlertas, MenuPendientes } from './Accesos';
 import Agente from './Agente';
 import PlanoObra, { DibujoZona } from './PlanoObra';
 import { Marca } from './Logo';
-import { AlertReview, useAlertReviews } from './AlertReview';
+import { useAlertReviews } from './AlertReview';
 import CamaraEnVivo from './CamaraEnVivo';
-import PlanResumen from './PlanResumen';
+import AlertasLista from './AlertasLista';
+import PlanResumen, { AccesoPlan } from './PlanResumen';
 import { PictogramaRol, SimboloRol, roleLabels, roles } from './Roles';
 import { personajeLibre } from './personajes.js';
 import VentanaCamara from './VentanaCamara';
@@ -22,7 +23,7 @@ import { useEscenas } from './escenas';
 import { InfoHelp } from './UiHelp';
 import Bienvenida from './Bienvenida';
 import { Aviso, BarraObra, Estado, Nivel } from './Guia';
-import Slides, { UnoPorUno } from './Slides';
+import Slides from './Slides';
 import { Umbrales } from './RiskGuide';
 import { pageIcons, pages, pagesSuperiores, secciones } from './secciones';
 import { errorAmable, estadoConexion, estadoRecomendacion, factoresDe, fraseIndice, nivelRiesgo } from './mensajes.js';
@@ -156,8 +157,7 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
           const Icon = pageIcons[id];
           return <button key={id} title={secciones[id].resumen} aria-current={page===id?'page':undefined} className={page===id?'current':''} onClick={()=>go(id)}><Icon size={17} aria-hidden="true"/>{label}</button>;
         })}</nav><MobileMenu pages={pages} icons={pageIcons} current={page} onNavigate={go}/>
-          <div className="topacciones"><button type="button" className={'accesoplan' + (rec?.estado === 'aprobada' ? ' ajustado' : rec?.estado === 'borrador' ? ' nuevo' : '')}
-            onClick={() => setPlanAbierto(true)} title="Resumen del plan que propone el agente"><Sparkles size={16} aria-hidden="true"/><span>{rec?.estado === 'aprobada' ? 'Plan ajustado' : 'Plan recomendado'}</span></button>
+          <div className="topacciones"><AccesoPlan rec={rec} onAbrir={() => setPlanAbierto(true)}/>
             <MenuPendientes tareas={tareas} onTarea={abrirTarea}/>
             <MenuAlertas pendientes={alertasPendientes(backend.alerts, reviews, vistas)} reviews={reviews} connected={connected} onAbrir={id => go('live', 'alertas', id)}/></div></header>
         <BarraObra obra={obra} fecha={plan.obra?.fecha} backend={backend} empresa={empresa} empresas={empresas}
@@ -216,7 +216,8 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
             zones={zones} workers={backend.workers} cells={backend.cells} hour={hour} go={go}/> },
           { id: 'alertas', titulo: 'Alertas', ayuda: 'Avisos que creó el sistema. Revisa cada uno y decide si requiere atención.',
             extra: !empresa && <button type="button" className="secondary" onClick={sendObservation} title="Envía una observación de ejemplo, como si viniera de la cámara"><FlaskConical size={17} aria-hidden="true"/> Probar con un ejemplo</button>,
-            contenido: backend.alerts.length ? <UnoPorUno items={ordenarAlertas(backend.alerts)} nombre="Alerta" pedido={destino} onVer={id => { if (!vistas.values[id]) vistas.save(id, true); }}>{a=><AlertReview alert={a} reviews={reviews} escenas={escenasVivo.escenas}/>}</UnoPorUno>
+            contenido: backend.alerts.length ? <AlertasLista alerts={backend.alerts} reviews={reviews} vistas={vistas} zones={zones} escenas={escenasVivo.escenas}
+              obra={obra} pedido={destino} onVer={id => { if (!vistas.values[id]) vistas.save(id, true); }}/>
               : <Estado titulo={connected ? 'No hay alertas por ahora' : 'Aún no podemos mostrar alertas'}>{connected
                 ? 'Si el sistema detecta algo, aparecerá aquí. Mantén la revisión en terreno.' : 'Aparecerán cuando se recupere la conexión con la obra.'}</Estado> },
           { id: 'epp', titulo: 'Elementos de protección', ayuda: '«Detectado»: la cámara ve el elemento. «Parece faltar»: ve que no lo lleva puesto. «No se alcanza a ver»: está tapado o lejos, y no significa que falte.',

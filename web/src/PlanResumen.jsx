@@ -3,6 +3,7 @@ import { ArrowDown, Braces, FileSpreadsheet, FileText, Presentation, Sparkles, X
 import { DibujoZona } from './PlanoObra';
 import { aCsv, aJson, datosPlan, formato, htmlInforme, svgLamina } from './resumenPlan.js';
 import { roleLabels } from './Roles';
+import { descargar, imprimirHtml } from './descargas.js';
 import './plan-resumen.css';
 
 const reducido = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -42,11 +43,6 @@ function Seccion({ raiz, tono, children, etiqueta }) {
     <div className="planres-contenido">{typeof children === 'function' ? children(visible) : children}</div></section>;
 }
 
-function descargar(nombre, contenido, tipo) {
-  const url = URL.createObjectURL(contenido instanceof Blob ? contenido : new Blob([contenido], { type: tipo }));
-  const a = document.createElement('a'); a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
 async function laminaPng(svg) {
   const img = new Image();
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
@@ -54,6 +50,31 @@ async function laminaPng(svg) {
   const c = document.createElement('canvas'); c.width = 2400; c.height = 1350;
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
   return new Promise(ok => c.toBlob(ok, 'image/png'));
+}
+
+// Botón de la barra superior. La primera vez (y con cada propuesta nueva) muestra una burbuja que explica
+// para qué sirve y se desvanece sola.
+export function AccesoPlan({ rec, onAbrir }) {
+  const clave = 'gremtech:burbujaplan:' + (rec?.id || 'sin');
+  const [burbuja, setBurbuja] = useState(false);
+  useEffect(() => {
+    let visto = false;
+    try { visto = sessionStorage.getItem(clave) === '1'; sessionStorage.setItem(clave, '1'); } catch { /* sin almacenamiento */ }
+    if (visto) return;
+    setBurbuja(true);
+    const t = setTimeout(() => setBurbuja(false), 9000);
+    return () => clearTimeout(t);
+  }, [clave]);
+  const ajustado = rec?.estado === 'aprobada';
+  const texto = ajustado ? 'Plan ajustado' : 'Plan recomendado';
+  return <span className="accesoplanwrap">
+    <button type="button" className={'accesoplan' + (ajustado ? ' ajustado' : rec?.estado === 'borrador' ? ' nuevo' : '')}
+      onClick={() => { setBurbuja(false); onAbrir(); }} title="Resumen del plan que propone la IA" aria-label={texto + ': resumen del plan que propone la IA'}>
+      <Sparkles size={16} aria-hidden="true"/><span>{texto}</span></button>
+    {burbuja && <span className="accesoplan-burbuja" role="status" onClick={() => setBurbuja(false)}>
+      <b>{rec ? (ajustado ? 'Tu plan ajustado' : 'La IA tiene un plan') : 'Plan con IA'}</b>
+      {rec ? 'Toca aquí para ver cuánto baja el riesgo, qué cambia y exportarlo.' : 'Toca aquí para pedir un plan que baje el riesgo de la jornada.'}</span>}
+  </span>;
 }
 
 export default function PlanResumen({ abierto, onCerrar, rec, recs, cells, alerts, zones, tareas = [], obra, fecha, onGenerar, go }) {
@@ -76,11 +97,7 @@ export default function PlanResumen({ abierto, onCerrar, rec, recs, cells, alert
   const exportar = {
     csv: () => descargar(base + '.csv', aCsv(d), 'text/csv;charset=utf-8'),
     json: () => descargar(base + '.json', aJson(d, rec), 'application/json'),
-    pdf: () => {
-      const w = window.open('', '_blank');
-      if (!w) { descargar(base + '.html', htmlInforme(d), 'text/html'); return; }
-      w.document.write(htmlInforme(d)); w.document.close(); w.focus(); setTimeout(() => w.print(), 350);
-    },
+    pdf: () => imprimirHtml(base, htmlInforme(d)),
     lamina: async () => descargar(base + '-lamina.png', await laminaPng(svgLamina(d)), 'image/png')
   };
 
