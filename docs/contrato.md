@@ -235,6 +235,9 @@ Sobre la misma búsqueda del RAG, las medidas que la normativa exige para un rie
 | `GET /api/recomendaciones/{id}` | App | — | `recomendacion.json` |
 | `POST /api/recomendaciones/{id}/decision` | Jefe de obra | `decision_peticion.json` | Recomendación con estado `aprobada` o `rechazada`; si se aprueba, envía sus instrucciones |
 | `GET /api/restricciones/vigentes` | Visión | — | `restricciones_vigentes.json` |
+| `POST /api/video/{casco\|altura}/cuadro` | Visión (`--video-remoto`) | JPEG ya censurado, `image/jpeg`, hasta 1,5 MB; `X-Ts` opcional | 204; el backend guarda solo el último cuadro en memoria, por empresa |
+| `GET /api/video/{casco\|altura}` (alias `/camera-stream`, `/area-camera-stream`) | Web | — | MJPEG `multipart/x-mixed-replace; boundary=gremtechcuadro`; se corta tras 8 s sin cuadros |
+| `GET /api/video/estado` | Web | — | Por cámara: `en_vivo`, `ultimo_ts`, `segundos_desde_ultimo`, `espectadores` |
 | `GET /api/instrucciones/pendientes` | Celular, al conectarse | — | Lista (máx. 10, la más nueva primero) de instrucciones `enviada` o `recibida`, con la forma del mensaje WS `instruccion` |
 | `POST /api/instrucciones/{id}/acuse` | Visión o celular | `instruccion_acuse.json`; `estado`: `recibida`, `cumplida`, `no_aplica` | Instrucción actualizada |
 | `POST /api/alertas/{id}/falso-positivo` | Supervisor | `{motivo}` | Alerta marcada |
@@ -334,3 +337,6 @@ Claude con visión lee el plano y **propone**; nada entra al plan sin que una pe
 - v1.3: decidido en el backend: tabla `escenas` con las imágenes en base64 como `TEXT` (sin `bytea` ni archivos) y retención de 24 h (`criterio`, configurable con `gremtech.escenas.retencion-horas`). Sigue abierto si se exportan en el reporte y qué zonas cuentan como "de paso" (hoy cualquier zona con un peligro).
 - Video de obra real para la segunda demo: solo con permiso de la obra y de quienes aparecen, o con licencia pública que lo permita.
 - Valores de la obra de ejemplo y de los factores: son provisionales hasta la mentoría.
+
+## Versión publicada: clave de acceso
+Con `GREMTECH_CLAVE_ACCESO` definida en el backend, toda petición (API, WS y video) necesita la cabecera `X-Gremtech-Clave` o la cookie que deja `/acceso`. Sin la variable no cambia nada. Ver `deploy/railway/README.md`.

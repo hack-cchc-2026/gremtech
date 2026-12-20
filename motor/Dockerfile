@@ -14,4 +14,5 @@ COPY motor/app ./app
 COPY docs/ejemplos ./ejemplos
 ENV EJEMPLOS_DIR=/srv/ejemplos
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# En Railway: MOTOR_HOST=:: (la red privada es IPv6) y PORT=8000.
+CMD ["sh", "-c", "uvicorn app.main:app --host ${MOTOR_HOST:-0.0.0.0} --port ${PORT:-8000}"]

@@ -1,5 +1,8 @@
 server:
-  port: ${BACKEND_PORT:8080}
+  # Railway entrega el puerto en PORT; en local sigue BACKEND_PORT.
+  port: ${PORT:${BACKEND_PORT:8080}}
+  # Detrás del proxy HTTPS de Railway: respeta X-Forwarded-Proto (cookie segura, redirecciones).
+  forward-headers-strategy: framework
 
 spring:
   application:
@@ -12,6 +15,10 @@ spring:
     hibernate:
       ddl-auto: none
     open-in-view: false
+  web:
+    resources:
+      # La web compilada (versión publicada) se sirve desde el mismo dominio que la API.
+      static-locations: classpath:/static/,file:${WEB_DIR:./web-dist}/
   servlet:
     multipart:
       max-file-size: 10MB
@@ -27,6 +34,9 @@ management:
       show-details: always
 
 gremtech:
+  acceso:
+    # Vacía en local; en la versión publicada protege toda la app (ver acceso/ClaveAccesoFilter).
+    clave: ${GREMTECH_CLAVE_ACCESO:}
   motor:
     base-url: ${MOTOR_URL:http://localhost:8000}
     connect-timeout-ms: ${MOTOR_CONNECT_TIMEOUT_MS:3000}

@@ -29,6 +29,7 @@ import evento
 import qr
 import reglas
 import video
+import video_remoto
 from captura import Captura, parsear_resolucion
 from consentimientos import Consentimientos
 from detector import Detector
@@ -109,6 +110,9 @@ def argumentos(argv=None):
                    help=f"Sirve el video censurado en MJPEG en http://127.0.0.1:PUERTO/video para la pantalla En vivo "
                         f"({video.PUERTO} si no se indica; apagado por defecto). Solo loopback, máx. "
                         f"{video.FPS_MAX} fps y {video.MAX_CLIENTES} clientes")
+    p.add_argument("--video-remoto", choices=video_remoto.CAMARAS, default=None,
+                   help="Sube el video censurado al backend (BACKEND_URL) como cámara casco o altura, para que "
+                        "todos los que abren la web lo vean; con la versión publicada define GREMTECH_CLAVE_ACCESO")
     args = p.parse_args(argv)
     try:
         args.empresa = empresa.normalizar(args.empresa)
@@ -127,6 +131,10 @@ def argumentos(argv=None):
         if not m:
             p.error(f"--zona {args.zona!r}: usa el formato Z-B (letras o números tras 'Z-')")
         args.zona = m.group(1)
+    if args.video_remoto and args.video_puerto is not None:
+        p.error("usa --video-puerto (solo este equipo) o --video-remoto (la web publicada), no los dos")
+    if args.video_remoto and args.sin_backend:
+        p.error("--video-remoto necesita el backend: quita --sin-backend")
     if args.video_puerto is not None and not 1 <= args.video_puerto <= 65535:
         p.error("--video-puerto debe estar entre 1 y 65535")
     if args.seg_cada < 1 or args.qr_cada < 1:
@@ -274,7 +282,12 @@ MARGEN_QR_VIDEO = 0.25  # margen al pixelar un QR leído en la copia del video
 
 
 def servidor_video(args):
-    """El servidor MJPEG solo existe con --video-puerto; sin la opción no se abre ningún puerto."""
+    """El servidor MJPEG solo existe con --video-puerto; sin la opción no se abre ningún puerto.
+
+    Con --video-remoto no se abre ningún puerto: el video censurado sube al backend publicado.
+    """
+    if getattr(args, "video_remoto", None):
+        return video_remoto.EnvioVideo(args.video_remoto, log=log).iniciar()
     if args.video_puerto is None:
         return None
     try:
@@ -480,8 +493,11 @@ def main(argv=None) -> int:
 
     servidor = servidor_video(args)
     if servidor:
-        log(f"video censurado en {servidor.url} (máx. {video.FPS_MAX} fps y {video.MAX_CLIENTES} clientes; "
-            f"página de prueba en http://127.0.0.1:{servidor.puerto}/)")
+        if isinstance(servidor, video_remoto.EnvioVideo):
+            log(f"video censurado hacia {servidor.url} (máx. {video_remoto.FPS_REMOTO} fps)")
+        else:
+            log(f"video censurado en {servidor.url} (máx. {video.FPS_MAX} fps y {video.MAX_CLIENTES} clientes; "
+                f"página de prueba en http://127.0.0.1:{servidor.puerto}/)")
 
     metricas = Metricas(args.metricas) if args.metricas else None
     fps = 0.0

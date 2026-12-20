@@ -38,6 +38,8 @@ export default defineConfig(({ mode }) => {
   const backend = process.env.GREMTECH_BACKEND_URL || env.GREMTECH_BACKEND_URL || 'http://127.0.0.1:8080';
   const camera = localCameraConfig(process.env.GREMTECH_CENSORED_STREAM_URL || env.GREMTECH_CENSORED_STREAM_URL);
   const areaCamera = localCameraConfig(process.env.GREMTECH_AREA_CENSORED_STREAM_URL || env.GREMTECH_AREA_CENSORED_STREAM_URL);
+  // Versión publicada: el video censurado llega por el backend (mismo dominio), no por un puerto local.
+  const videoEnBackend = (process.env.GREMTECH_VIDEO_EN_BACKEND || env.GREMTECH_VIDEO_EN_BACKEND) === '1';
   const bindings = {
     '/camera-stream': process.env.GREMTECH_CENSORED_EMPRESA || env.GREMTECH_CENSORED_EMPRESA || '',
     '/area-camera-stream': process.env.GREMTECH_AREA_CENSORED_EMPRESA || env.GREMTECH_AREA_CENSORED_EMPRESA || ''
@@ -59,8 +61,8 @@ export default defineConfig(({ mode }) => {
   };
   return {
     plugins: [localCameraOnly(bindings)],
-    define: { __CENSORED_STREAM_CONFIGURED__: JSON.stringify(Boolean(camera)),
-      __AREA_CENSORED_STREAM_CONFIGURED__: JSON.stringify(Boolean(areaCamera)),
+    define: { __CENSORED_STREAM_CONFIGURED__: JSON.stringify(Boolean(camera) || videoEnBackend),
+      __AREA_CENSORED_STREAM_CONFIGURED__: JSON.stringify(Boolean(areaCamera) || videoEnBackend),
       __CENSORED_EMPRESA__: JSON.stringify(bindings['/camera-stream']),
       __AREA_CENSORED_EMPRESA__: JSON.stringify(bindings['/area-camera-stream']),
       __CENSORED_STREAM_KIND__: JSON.stringify(streamKind('GREMTECH_CENSORED_STREAM_KIND')),

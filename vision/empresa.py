@@ -41,11 +41,21 @@ def actual() -> str | None:
     return _actual
 
 
+CABECERA_CLAVE = "X-Gremtech-Clave"
+
+
 def cabeceras(base: dict | None = None) -> dict:
-    """Copia de `base` con `X-Empresa` si hay empresa fijada."""
+    """Copia de `base` con `X-Empresa` si hay empresa fijada.
+
+    Contra la versión publicada (con clave de acceso) agrega también `X-Gremtech-Clave` desde
+    `GREMTECH_CLAVE_ACCESO`. Se lee en cada llamada: nunca se escribe en eventos ni registros.
+    """
     salida = dict(base or {})
     if _actual:
         salida[CABECERA] = _actual
+    clave = os.environ.get("GREMTECH_CLAVE_ACCESO", "").strip()
+    if clave:
+        salida[CABECERA_CLAVE] = clave
     return salida
 
 

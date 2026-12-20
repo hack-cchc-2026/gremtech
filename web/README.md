@@ -45,3 +45,10 @@ Al conectar y al reconectar, la app consulta además:
 Un backend anterior responde 404 en estas rutas y la app sigue con lo que llega por WebSocket. Los mensajes con `es_ejemplo: true` se muestran etiquetados.
 
 Para elegir el backend, define `GREMTECH_BACKEND_URL` en `web/.env.local` (por defecto `http://127.0.0.1:8080`) y reinicia Vite.
+
+## Versión publicada (video por el backend)
+
+Con `GREMTECH_VIDEO_EN_BACKEND=1` al compilar (`npm run build`), las dos cámaras quedan configuradas sin
+URL local: la web pide `/camera-stream` y `/area-camera-stream` al mismo dominio y el backend reparte el
+video censurado que sube la visión con `--video-remoto casco|altura`. Las variables `*_EMPRESA` y
+`*_KIND` se siguen usando igual. Ver `deploy/railway/README.md`.

@@ -10,6 +10,7 @@ Recorre los dos agentes como en la demo y dice qué paso falla:
   7. la otra empresa no ve nada de lo anterior.
 
 Uso:  python scripts/ensayo_demo.py [--backend http://localhost:8080] [--zona Z-C]
+Contra una versión con clave de acceso, define antes GREMTECH_CLAVE_ACCESO.
 Solo usa la biblioteca estándar. Deja datos en la base: correrlo en un stack de ensayo o
 reiniciar la base antes de la demo. Entre dos ensayos en la misma zona hay que esperar
 2 min (pausa del agente de área) o reiniciar el backend.
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import sys
 import time
@@ -43,6 +45,9 @@ class Api:
         req = urllib.request.Request(self.base + ruta, data=datos, method=metodo)
         req.add_header("Content-Type", "application/json")
         req.add_header("X-Empresa", empresa or self.empresa)
+        clave = os.environ.get("GREMTECH_CLAVE_ACCESO", "").strip()
+        if clave:  # versión publicada con clave de acceso
+            req.add_header("X-Gremtech-Clave", clave)
         try:
             with urllib.request.urlopen(req, timeout=90) as r:
                 texto = r.read().decode("utf-8")
