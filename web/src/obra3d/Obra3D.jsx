@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, ChevronRight, EyeOff, Film, Radio, TriangleAlert, Video } from 'lucide-react';
+import { Box, ChevronLeft, ChevronRight, EyeOff, Film, Radio, TriangleAlert, Video } from 'lucide-react';
 import { Estado, Nivel } from '../Guia';
 import { factores, factoresDe, nivelRiesgo } from '../mensajes.js';
 import { areaHazardName } from '../areaData';
@@ -24,9 +24,10 @@ const fechaHora = ts => typeof ts === 'string' && ts.length >= 16 ? ts.slice(0, 
 export default function Obra3D({ zonas, celdas, hora, alertas, ejemplo, observacionEjemplo = ejemplo, trabajadores, elegida, onElegir, onDetalle, onLive, onVideos }) {
   const caja = useRef(null), api = useRef(null), etiquetas = useRef(new Map()), etiquetasPeligro = useRef(new Map()), elegir = useRef(onElegir);
   elegir.current = id => elegirZona(id);
-  // Abre en la cámara fija del acceso, como un monitor de vigilancia.
-  const [camara, setCamara] = useState('acceso');
+  // Abre en la vista general «Obra en 3D». Si se llegó eligiendo una zona en el plano, se acerca a ella.
+  const [camara, setCamara] = useState('general');
   const camaraInicial = useRef(camara);
+  const enfocarAlIniciar = useRef(Boolean(elegida));
   const [ahora, setAhora] = useState(() => new Date());
   const [verPeligros, setVerPeligros] = useState(true);
   // Áreas de peligro: encendidas solo si el motor dice que su factor aporta riesgo en su zona a esta hora.
@@ -65,6 +66,9 @@ export default function Obra3D({ zonas, celdas, hora, alertas, ejemplo, observac
   useEffect(() => {
     api.current?.setZonas(ubicadas.map(({ id, name, nivel, pos }) => ({ id, name, nivel, pos })));
     api.current?.setEtiquetas(etiquetas.current);
+    if (enfocarAlIniciar.current && api.current && elegida && ubicadas.some(z => z.id === elegida)) {
+      enfocarAlIniciar.current = false; setCamara(''); api.current.enfocar(elegida);
+    }
   }, [ubicadas, sinWebgl]);
   useEffect(() => { api.current?.seleccionar(elegida || null); }, [elegida, ubicadas]);
 
@@ -77,6 +81,9 @@ export default function Obra3D({ zonas, celdas, hora, alertas, ejemplo, observac
   }
   const camaraActual = camaras.find(c => c.id === camara);
   const fija = Boolean(camaraActual?.fija);
+  // Flechas de la escena: recorren las cámaras en orden. Con una zona enfocada se parte desde la vista general.
+  const posCamara = Math.max(0, camaras.findIndex(c => c.id === camara));
+  const vecina = paso => camaras[(posCamara + paso + camaras.length) % camaras.length];
   useEffect(() => {
     if (!fija) return;
     const t = setInterval(() => setAhora(new Date()), 1000);
@@ -101,9 +108,12 @@ export default function Obra3D({ zonas, celdas, hora, alertas, ejemplo, observac
 
     <div className="obra3descenario">
       <div className={'obra3dlienzo' + (fija && !sinWebgl ? ' fija' : '')}>
-        {sinWebgl ? <Estado tono="error" titulo="Este navegador no puede mostrar la vista 3D">Usa la lista de zonas (pantalla siguiente): tiene los mismos datos.</Estado>
+        {sinWebgl ? <Estado tono="error" titulo="Este navegador no puede mostrar la vista 3D">Usa el plano (pantalla anterior) o la lista de zonas de al lado: tienen los mismos datos.</Estado>
           : <div ref={caja} className="obra3dcanvasbox" role="img" aria-label={'Representación 3D simulada de la obra. ' + (camaraActual?.descripcion || '') + ` Censura simulada: ${censura.censuradas} personas censuradas y ${censura.visibles} visibles con consentimiento vigente.`}/>}
         {fija && !sinWebgl && <div className="obra3dcctv" aria-hidden="true"/>}
+        {!sinWebgl && [[-1, 'anterior', ChevronLeft], [1, 'siguiente', ChevronRight]].map(([paso, nombre, Flecha]) =>
+          <button key={nombre} type="button" className={'obra3dflecha ' + nombre} onClick={() => irA(vecina(paso).id)}
+            aria-label={'Cámara ' + nombre + ': ' + vecina(paso).etiqueta} title={vecina(paso).etiqueta}><Flecha size={34} strokeWidth={1.5} aria-hidden="true"/></button>)}
         <span className="obra3dsimulada"><Box size={14} aria-hidden="true"/>Representación 3D simulada</span>
         {fija && !sinWebgl && <span className="obra3dhud" aria-hidden="true"><i/>REC · {camaraActual.etiqueta}<time>{relojCamara(ahora)}</time></span>}
         <span className={'obra3dfuente' + (ejemplo ? ' ejemplo' : hayRiesgo ? '' : ' vacia')} role="status">{fuente}</span>
@@ -175,7 +185,7 @@ export default function Obra3D({ zonas, celdas, hora, alertas, ejemplo, observac
               <span>{a.mensaje || a.codigo || 'Alerta sin detalle'}</span><small>{[a.severidad && 'Severidad ' + a.severidad, horaDe(a.ts)].filter(Boolean).join(' · ')}</small></li>)}
               {actual.alertasZona.length > 3 && <li className="obra3dmas">y {actual.alertasZona.length - 3} más en En vivo</li>}</ul>
             : <p className="obra3dnota">Sin alertas registradas en esta zona.</p>}
-          <button type="button" className="secondary obra3ddetalle" onClick={() => onDetalle(actual.id)}>Ver detalle de la zona<ChevronRight size={16} aria-hidden="true"/></button>
+          <button type="button" className="secondary obra3ddetalle" onClick={() => onDetalle(actual.id)}>Ver por qué tiene ese riesgo<ChevronRight size={16} aria-hidden="true"/></button>
         </>}
     </div>
   </div>;

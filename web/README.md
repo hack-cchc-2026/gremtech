@@ -1,10 +1,10 @@
 # App web
 
-React (Vite), puerto 5173. Pantallas P1: En vivo, Mapa de riesgo, Escenarios, Trabajadores y consentimiento, Vista del portador.
+React (Vite), puerto 5173. Pantallas: inicio con forma de menú de videojuego (la obra y la arquitectura), Inicio, Obra desde arriba (plano de portada, escena 3D con flechas para cambiar de cámara, cámara superior y videos de obra), Agentes (chat entre Halcón y Baqueano) y Trabajadores. En vivo, Mapa de riesgo y Escenarios se abren desde la barra inferior, no desde el menú. Las métricas están dentro del Plan recomendado.
 
 - Mientras el backend no exista, carga los JSON de `docs/ejemplos/` (`simular_respuesta.json` para el mapa, `optimizar_respuesta.json` para escenarios, `recomendacion.json` con sus instrucciones).
 - WebSocket `/ws/obra`: mensajes `alerta` (`ws_alerta.json`, `ws_alerta_restringida.json`), `riesgo` (`ws_riesgo.json`) e `instruccion` (`ws_instruccion.json`).
-- Vista del portador: leer en voz alta `mensaje_voz` de cada instrucción y el `mensaje` de las alertas (Web Speech API del navegador), y confirmar con `POST /api/instrucciones/{id}/acuse`.
+- Instrucciones de inspección: el aviso de En vivo y de Obra desde arriba se responde en el mismo lugar (Recibida, Cumplida, No aplica) con `POST /api/instrucciones/{id}/acuse`. Ya no hay vista del portador ni lectura en voz alta.
 - Trabajadores: el formulario pide `rol` (ver contrato).
 
 Contrato completo: `docs/contrato.md`.
