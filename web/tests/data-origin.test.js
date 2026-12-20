@@ -10,3 +10,7 @@ test('la URL por sí sola no determina el origen del video', () => {
   assert.match(streamOriginLabel('example'), /video de ejemplo/);
   assert.match(streamOriginLabel('unknown'), /no informado/);
 });
+
+test('un video real grabado se declara como tal, no como cámara en vivo', () => {
+  assert.equal(streamOriginLabel('recorded'), 'Fuente declarada · video real de obra, grabado');
+});

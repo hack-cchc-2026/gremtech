@@ -44,7 +44,7 @@ export default defineConfig(({ mode }) => {
   };
   const streamKind = key => {
     const value = process.env[key] || env[key];
-    return ['example', 'camera'].includes(value) ? value : 'unknown';
+    return ['example', 'camera', 'recorded'].includes(value) ? value : 'unknown';
   };
   const proxyFor = url => ({ target: url.origin, changeOrigin: true,
     rewrite: () => url.pathname + url.search,
