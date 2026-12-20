@@ -74,3 +74,23 @@ body.con-planres { overflow:hidden; }
 @media (max-width:560px) { .planres-exportar { grid-template-columns:1fr; } .planres-escenarios li { grid-template-columns:1fr 64px; }
   .planres-escenarios li > i, .planres-escenarios small { display:none; } .planres-antesdespues { gap:12px; padding:10px 14px; } .planres-antesdespues b { font-size:17px; } }
 @media (prefers-reduced-motion:reduce) { .planres-contenido, .planres li, .planres i { transition:none !important; } .planres-desliza, .accesoplan svg { animation:none !important; } }
+
+/* Métricas dentro del plan recomendado */
+.planres-irmetricas { display:inline-flex; align-items:center; gap:7px; margin-top:18px; padding:8px 14px; border:1px solid #ffffff55; border-radius:20px; background:transparent; color:#eef4f6; font-weight:650; cursor:pointer; }
+.planres-irmetricas:hover { background:#ffffff1a; }
+.planres-metricas { width:min(980px, 100%); }
+.planres-metricas .planres-eyebrow { display:inline-flex; align-items:center; gap:6px; }
+.planres-metgrupo { margin-top:18px; }
+.planres-metgrupo h3 { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin:0 0 8px; font-size:17px; color:#2c4656; }
+.planres-metgrupo h3 small { font-size:13px; font-weight:500; color:#5b7280; }
+.planres-metgrupo ul { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px; }
+.planres-metgrupo li { display:grid; grid-template-columns:1fr auto; gap:4px 10px; padding:12px 14px; border-radius:12px; background:#fff; border-left:5px solid #8a9aa3; box-shadow:0 1px 3px #17273114; }
+.planres-metgrupo li.met-cumple { border-left-color:#2f8a57; } .planres-metgrupo li.met-fuera { border-left-color:#c23a2e; } .planres-metgrupo li.met-registrada { border-left-color:#07a0c3; }
+.planres-metnombre { font-weight:650; color:#172731; font-size:14px; }
+.planres-metgrupo li > b { font-size:18px; color:#172731; text-align:right; }
+.planres-metestado { grid-column:1 / -1; font-size:12px; font-weight:700; color:#5b7280; }
+.met-cumple .planres-metestado { color:#1f6e4a; } .met-fuera .planres-metestado { color:#a3271f; }
+.planres-metgrupo details { grid-column:1 / -1; font-size:13px; color:#3d5563; }
+.planres-metgrupo summary { cursor:pointer; color:#2c4656; }
+.planres-metgrupo details p { margin:6px 0 0; line-height:1.45; }
+.planres-metricas .planres-metgrupo { text-align:left; }

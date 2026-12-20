@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, Braces, FileSpreadsheet, FileText, Presentation, Sparkles, X } from 'lucide-react';
+import { ArrowDown, BarChart3, Braces, FileSpreadsheet, FileText, Presentation, Sparkles, X } from 'lucide-react';
+import metricas from './metricas.json';
+import { estadoMetrica, fechaMetrica, valorMetrica } from './metricas.js';
 import { DibujoZona } from './PlanoObra';
 import { aCsv, aJson, datosPlan, formato, htmlInforme, svgLamina } from './resumenPlan.js';
 import { roleLabels } from './Roles';
@@ -69,12 +71,29 @@ export function AccesoPlan({ rec, onAbrir }) {
   const texto = ajustado ? 'Plan ajustado' : 'Plan recomendado';
   return <span className="accesoplanwrap">
     <button type="button" className={'accesoplan' + (ajustado ? ' ajustado' : rec?.estado === 'borrador' ? ' nuevo' : '')}
-      onClick={() => { setBurbuja(false); onAbrir(); }} title="Resumen del plan que propone la IA" aria-label={texto + ': resumen del plan que propone la IA'}>
+      onClick={() => { setBurbuja(false); onAbrir(); }} title="Resumen del plan que propone la IA y métricas del proyecto" aria-label={texto + ': resumen del plan que propone la IA y métricas del proyecto'}>
       <Sparkles size={16} aria-hidden="true"/><span>{texto}</span></button>
     {burbuja && <span className="accesoplan-burbuja" role="status" onClick={() => setBurbuja(false)}>
       <b>{rec ? (ajustado ? 'Tu plan ajustado' : 'La IA tiene un plan') : 'Plan con IA'}</b>
       {rec ? 'Toca aquí para ver cuánto baja el riesgo, qué cambia y exportarlo.' : 'Toca aquí para pedir un plan que baje el riesgo de la jornada.'}</span>}
   </span>;
+}
+
+const etiquetasMetrica = { 'sin-medir': 'Sin medir', registrada: 'Registrada', cumple: 'Cumple la meta', fuera: 'Fuera de meta' };
+
+// Métricas del proyecto, junto al plan: con qué se mide que la plataforma funciona (antes era una sección aparte).
+function MetricasPlan({ raiz }) {
+  const medidas = metricas.metricas.filter(m => estadoMetrica(m) !== 'sin-medir').length;
+  return <Seccion raiz={raiz} tono="pizarra" etiqueta="Métricas">{() => <div className="planres-metricas" id="planres-metricas">
+    <p className="planres-eyebrow"><BarChart3 size={16} aria-hidden="true"/> Cómo lo medimos</p>
+    <p className="planres-sub"><b>{medidas} de {metricas.metricas.length}</b> indicadores con medición registrada. Cada número trae su meta, su método y su fuente.</p>
+    {metricas.categorias.map(c => <div key={c.id} className="planres-metgrupo"><h3>{c.nombre}<small>{c.descripcion}</small></h3>
+      <ul>{metricas.metricas.filter(m => m.categoria === c.id).map(m => { const estado = estadoMetrica(m); return <li key={m.id} className={'met-' + estado}>
+        <span className="planres-metnombre">{m.nombre}</span><b>{valorMetrica(m)}</b>
+        <span className="planres-metestado">{etiquetasMetrica[estado]}</span>
+        <details><summary>Meta: {m.meta}</summary><p>{m.metodo}</p><p><strong>Responsable</strong> · {m.responsable} · <strong>Fuente</strong> · {m.fuente}
+          {estado !== 'sin-medir' && <> · {fechaMetrica(m.fecha)}</>}</p></details></li>; })}</ul></div>)}
+  </div>}</Seccion>;
 }
 
 export default function PlanResumen({ abierto, onCerrar, rec, recs, cells, alerts, zones, tareas = [], obra, fecha, onGenerar, go }) {
@@ -111,7 +130,10 @@ export default function PlanResumen({ abierto, onCerrar, rec, recs, cells, alert
       {rec ? <p className="planres-desliza"><ArrowDown size={18} aria-hidden="true"/> Desliza para ver el resumen</p>
         : <button type="button" className="planres-boton" disabled={generando} onClick={async () => { setGenerando(true); try { await onGenerar(); } finally { setGenerando(false); } }}>
           {generando ? 'Buscando la mejor opción…' : 'Pedir un plan recomendado'}</button>}
+      <button type="button" className="planres-irmetricas" onClick={() => document.getElementById('planres-metricas')?.scrollIntoView({ behavior: reducido() ? 'auto' : 'smooth', block: 'center' })}>
+        <BarChart3 size={16} aria-hidden="true"/> Ver las métricas del proyecto</button>
     </>}</Seccion>
+    {!rec && <MetricasPlan raiz={raiz}/>}
     {rec && <>
       <Seccion raiz={raiz} tono="verde" etiqueta="Riesgo">{v => <>
         <p className="planres-eyebrow">El riesgo de la jornada baja</p>
@@ -153,6 +175,7 @@ export default function PlanResumen({ abierto, onCerrar, rec, recs, cells, alert
           <i aria-hidden="true"><i style={{ width: v ? Math.max(3, Math.round(100 * s.riesgo / maxEsc)) + '%' : 0 }}/></i>
           <b>{formato.pct(s.riesgo, 2)}</b><small>{formato.num(s.atraso)} h</small></li>)}</ul>
       </>}</Seccion>
+      <MetricasPlan raiz={raiz}/>
       <Seccion raiz={raiz} tono="portada" etiqueta="Exportar">{() => <>
         <p className="planres-eyebrow">Llévatelo</p>
         <h2 className="planres-titulo">Exporta el {d.titulo.toLowerCase()}</h2>
