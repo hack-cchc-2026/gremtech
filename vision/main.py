@@ -339,11 +339,28 @@ def cuadro_para_video(cuadro, lecturas, cajas_qr=()):
     return copia
 
 
-def publicar_video(servidor, proceso: "Proceso", decision, cuadro, lecturas, ts: str) -> bool:
-    """Publica el cuadro censurado. Con silueta vieja (--seg-cada > 1) no sale: queda el último con silueta nueva."""
+def publicar_video(servidor, proceso: "Proceso", decision, cuadro, lecturas, ts: str,
+                   detecciones=None, personas=None) -> bool:
+    """Publica el cuadro censurado. Con silueta vieja (--seg-cada > 1) no sale: queda el último con silueta nueva.
+
+    Con `detecciones` se dibujan encima los trazos del análisis (recuadros, EPP, peligros y líneas guía). Van sobre
+    la copia ya censurada y sin track, trabajador ni QR (`superposicion`); si el dibujo falla, sale el cuadro sin él.
+    `VISION_SIN_TRAZOS=1` los apaga.
+    """
     if not escena_permitida(proceso, decision) or not servidor.quiere_cuadro():
         return False
-    return servidor.publicar(cuadro_para_video(cuadro, lecturas, getattr(proceso, "cajas_qr_liberados", ())), ts)
+    copia = cuadro_para_video(cuadro, lecturas, getattr(proceso, "cajas_qr_liberados", ()))
+    if detecciones is not None and not os.environ.get("VISION_SIN_TRAZOS"):
+        try:
+            import superposicion
+
+            memoria = getattr(proceso, "memoria_peligros", None)
+            if memoria is None:
+                memoria = proceso.memoria_peligros = superposicion.MemoriaPeligros()
+            superposicion.dibujar_terreno(copia, detecciones, personas or [], memoria, time.monotonic())
+        except Exception as e:  # noqa: BLE001 - los trazos son estéticos: el cuadro ya está censurado
+            log(f"no se pudieron dibujar los trazos del video: {type(e).__name__}: {e}")
+    return servidor.publicar(copia, ts)
 
 
 class Fallas:
@@ -372,10 +389,11 @@ def procesar_cuadro(proceso: "Proceso", cuadro, servidor=None, ts: str | None = 
     try:
         resultado = proceso.procesar(cuadro)
         if servidor is not None:
-            censurado, _, _, _, decision, lecturas = resultado
-            # Antes de `dibujar`: la copia sale sin recuadros ni textos de depuración.
+            censurado, detecciones, personas, _, decision, lecturas = resultado
+            # Antes de `dibujar`: la copia sale sin textos de depuración (QR, códigos, tracks); solo lleva
+            # los trazos genéricos de `superposicion`.
             with medir(proceso.tiempos, "video"):
-                publicar_video(servidor, proceso, decision, censurado, lecturas, ts)
+                publicar_video(servidor, proceso, decision, censurado, lecturas, ts, detecciones, personas)
         return resultado, None
     except Exception as e:  # noqa: BLE001 - el cuadro se descarta y el bucle sigue
         if servidor is not None:

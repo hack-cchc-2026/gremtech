@@ -62,11 +62,23 @@ class GenerarTest(unittest.TestCase):
             self.assertEqual((za["zona"], za["personas"], za["altura_persona_px"], za["detalle_suficiente"]),
                              ("Z-A", 1, 30, False))
             self.assertEqual((zb["zona"], zb["personas"]), ("Z-B", 0))
-            # la persona sale pixelada: la caja guardada no se parece al ruido original
-            guardado = cv2.imread(str(d / "salida" / "00000.jpg"))
-            caja = guardado[100:130, 40:60].astype(float)
-            self.assertLess(caja.std(), 40, "la persona no quedó pixelada")
-            self.assertGreater(guardado[0:60, 200:300].astype(float).std(), 45, "lo que no es persona sigue igual")
+            # la persona sale pixelada en el cuadro base; el final lleva además los trazos encima
+            base = cv2.imread(str(d / "salida" / "base" / "00000.jpg"))
+            self.assertLess(base[100:130, 40:60].astype(float).std(), 40, "la persona no quedó pixelada")
+            self.assertGreater(base[0:60, 200:300].astype(float).std(), 45, "lo que no es persona sigue igual")
+            final = cv2.imread(str(d / "salida" / "00000.jpg"))
+            self.assertGreater(np.abs(final.astype(int) - base.astype(int)).mean(), 1.0, "faltan los trazos")
+            self.assertEqual(man["detecciones"][0][0][0], "person")
+
+    def test_recortar_el_tramo_deja_solo_esos_cuadros(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            escribir_video(d / "clip.mp4", n=90, fps=30)  # 3 s
+            escribir_zonas(d / "zonas.json")
+            man = ap.generar(d / "clip.mp4", d / "zonas.json", d / "salida", DetectorFalso(), fps_salida=10, desde_s=1.0)
+            self.assertEqual(man["cuadros"], 20)  # 2 s a 10 fps
+            ap.generar(d / "clip.mp4", d / "zonas.json", d / "salida", DetectorFalso(), fps_salida=10, desde_s=2.0)
+            self.assertEqual(len(list((d / "salida").glob("*.jpg"))), 10)  # no quedan cuadros de la corrida anterior
 
     def test_ventana_final_muy_corta_se_une_a_la_anterior(self):
         self.assertEqual(ap._ventanas(45, 20), [(0, 20), (20, 45)])

@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import censura  # noqa: E402
 import main  # noqa: E402
+import superposicion  # noqa: E402
 import video  # noqa: E402
 from qr import LecturaQR  # noqa: E402
 from test_cadencia import QR_CASCO, Falso  # noqa: E402
@@ -233,6 +234,10 @@ class TestCensura(ConServidor):
         self.assertIsNone(error)
         censurado, detecciones, personas, _, decision, lecturas = resultado
         self.assertEqual(decision.liberadas, 1)
+        # Lo único que puede salir: la copia censurada con los trazos genéricos (`superposicion`), sin texto de depuración.
+        esperado = main.cuadro_para_video(censurado.copy(), lecturas, getattr(p, "cajas_qr_liberados", ()))
+        superposicion.dibujar_terreno(esperado, detecciones, personas, superposicion.MemoriaPeligros(), 0.0)
+        esperado = esperado.astype(int)
         # Lo que main hace después: dibujar recuadros, QR, código del trabajador y track sobre `cuadro`.
         main.dibujar(censurado, detecciones, personas, decision, "Z-B", 10.0, True, False, ("TRAB:W-001", time.monotonic()))
         main.dibujar_qr(censurado, lecturas)
@@ -243,7 +248,8 @@ class TestCensura(ConServidor):
                      (slice(80, 100), slice(200, 640)),  # "#7 W-001 casco:..." sobre la persona
                      (slice(160, 180), slice(270, 400))]:  # texto del QR bajo su recuadro
             self.assertGreater(np.abs(dibujado[zona] - 128).max(), 100, "dibujar sí pintó aquí")
-            self.assertLess(np.abs(img[zona] - 128).max(), 25, "el video no trae ninguna etiqueta")
+            self.assertGreater(np.abs(dibujado[zona] - esperado[zona]).max(), 100, "el texto de depuración no está en el video")
+            self.assertLess(np.abs(img[zona] - esperado[zona]).mean(), 8, "el video trae algo más que los trazos genéricos")
         x1, y1, x2, y2 = (int(v) for v in QR_CASCO)
         self.assertLess(img[y1:y2, x1:x2].std(), 30, "el QR sale pixelado")
 
