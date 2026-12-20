@@ -35,14 +35,13 @@ export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connec
     aviso={inspect && <aside className="areainspection"><ClipboardList size={20} aria-hidden="true"/><div><strong>Te piden inspeccionar la zona {inspect.zona}</strong>
       <p>{inspect.motivo || inspect.mensaje_voz || 'Revisar la zona en terreno.'}</p></div><button type="button" onClick={onLive}>Ir a En vivo</button></aside>}
     slides={[
-    { id: 'escena', titulo: 'Obra en 3D', ayuda: 'Escena 3D simulada para orientarse: el edificio, las máquinas y las personas son una representación, y la posición de cada zona es ilustrativa. El color de cada zona y sus alertas sí son los datos que llegan del motor Monte Carlo y del backend' + (example ? ' (ahora, datos de ejemplo).' : '.'),
-      extra: <div className="obra3dfiltros">{onHoraRiesgo && <label className="areamode campohora">Hora<select value={horaRiesgo} onChange={e => onHoraRiesgo(Number(e.target.value))}>
-          {Array.from({ length: 10 }, (_, i) => <option key={i} value={i + 8}>{i + 8}:00</option>)}</select></label>}
-        <label className="areamode campohora">Datos<select value={mode} onChange={e => { setMode(e.target.value); setSelected(''); }}>
-          <option value="auto">Los más recientes</option><option value="example">De ejemplo</option></select></label></div>,
-      contenido: ir => <Suspense fallback={<Estado tono="cargando" titulo="Cargando la escena 3D"/>}>
-        <Obra3D zonas={rows} celdas={riesgoEjemplo ? riskExample.celdas : cells} hora={horaRiesgo} alertas={alerts} ejemplo={riesgoEjemplo} observacionEjemplo={example} trabajadores={trabajadores}
-          elegida={selected} onElegir={setSelected} onDetalle={id => { setSelected(id); ir('detalle'); }} onLive={onLive}/></Suspense> },
+    { id: 'camara', titulo: 'Cámara superior', ayuda: 'Transmisión censurada de la cámara que mira la obra desde arriba.' + (observation?.camara ? ' Cámara ' + observation.camara + '.' : ''), contenido: <>
+      <CensoredCamera configured={__AREA_CENSORED_STREAM_CONFIGURED__} streamPath="/area-camera-stream" label="Transmisión censurada de cámara superior"/>
+      {estado(observation?.ts)}
+      {rows.some(z => z.observation) && <ul className="areaaviso" aria-label="Lo que ve la cámara superior por zona">{rows.filter(z => z.observation).map(z => <li key={z.id}>
+        <strong>{z.name}</strong>: {number(z.observation.personas)} {z.observation.personas === 1 ? 'persona' : 'personas'}
+        {z.observation.detalle_suficiente === false && ' · desde arriba no se distingue el EPP'}</li>)}</ul>}
+    </> },
     { id: 'zonas', titulo: 'Elige una zona', ayuda: 'Cada tarjeta es una zona. Su posición en pantalla no corresponde a un plano. El color muestra el riesgo estimado ' + (example ? 'del ejemplo.' : 'para la hora observada.'),
       extra: <label className="areamode campohora">Datos<select value={mode} onChange={e => { setMode(e.target.value); setSelected(''); }}>
         <option value="auto">Los más recientes</option><option value="example">De ejemplo</option></select></label>,
@@ -61,7 +60,13 @@ export default function ObraDesdeArriba({ area, receivedAt, cells, zones, connec
           <div><dt>Peligros</dt><dd>{current.observation.peligros?.length ? current.observation.peligros.map(areaHazardName).join(', ') : 'No informados'}</dd></div></dl>
         <p className="areavisibility">{current.observation.detalle_suficiente === true ? 'La imagen permite distinguir los elementos de protección.' : current.observation.detalle_suficiente === false ? 'Desde arriba no se distinguen los elementos de protección. Conviene inspeccionar en terreno.' : 'No se informó si se distinguen los elementos de protección.'}</p>
       </> : <Estado titulo="Sin observación de esta zona">La cámara superior todavía no informa personas ni maquinaria aquí.</Estado>}</div> },
-    { id: 'camara', titulo: 'Cámara superior', ayuda: 'Transmisión censurada de la cámara que mira la obra desde arriba.' + (observation?.camara ? ' Cámara ' + observation.camara + '.' : ''), contenido:
-      <CensoredCamera configured={__AREA_CENSORED_STREAM_CONFIGURED__} streamPath="/area-camera-stream" label="Transmisión censurada de cámara superior"/> }
+    { id: 'escena', titulo: 'Obra en 3D', ayuda: 'Escena 3D simulada para orientarse: el edificio, las máquinas y las personas son una representación, y la posición de cada zona es ilustrativa. El color de cada zona y sus alertas sí son los datos que llegan del motor Monte Carlo y del backend' + (example ? ' (ahora, datos de ejemplo).' : '.'),
+      extra: <div className="obra3dfiltros">{onHoraRiesgo && <label className="areamode campohora">Hora<select value={horaRiesgo} onChange={e => onHoraRiesgo(Number(e.target.value))}>
+          {Array.from({ length: 10 }, (_, i) => <option key={i} value={i + 8}>{i + 8}:00</option>)}</select></label>}
+        <label className="areamode campohora">Datos<select value={mode} onChange={e => { setMode(e.target.value); setSelected(''); }}>
+          <option value="auto">Los más recientes</option><option value="example">De ejemplo</option></select></label></div>,
+      contenido: ir => <Suspense fallback={<Estado tono="cargando" titulo="Cargando la escena 3D"/>}>
+        <Obra3D zonas={rows} celdas={riesgoEjemplo ? riskExample.celdas : cells} hora={horaRiesgo} alertas={alerts} ejemplo={riesgoEjemplo} observacionEjemplo={example} trabajadores={trabajadores}
+          elegida={selected} onElegir={setSelected} onDetalle={id => { setSelected(id); ir('detalle'); }} onLive={onLive}/></Suspense> }
   ]}/></div>;
 }
