@@ -3,7 +3,7 @@ from pathlib import Path
 import pymupdf
 
 from app.rag.chunking import generar_chunks, partir_texto
-from app.rag.extraction import extraer_pdf, limpiar_texto
+from app.rag.extraction import extraer_pdf, limpiar_texto, metadata_por_nombre
 from app.main import app
 from fastapi.testclient import TestClient
 
@@ -11,6 +11,19 @@ from fastapi.testclient import TestClient
 def test_limpia_texto_pdf():
     texto = "Texto\r\n\r\n\r\n  con   espacios\x00"
     assert limpiar_texto(texto) == "Texto\n\ncon espacios"
+
+
+def test_metadata_clasifica_catalogo_y_guias_especializadas():
+    catalogo = metadata_por_nombre("trabajo en alturas mutual.pdf")
+    altura = metadata_por_nombre(
+        "guia-de-implementacion-lista-de-verificacion-para-trabajos-en-altura.pdf"
+    )
+    mehm = metadata_por_nombre("Guia-Elaboracion-Programa-Preventivo-Seguridad-en-MEHM-v0-2022.pdf")
+
+    assert catalogo[1:3] == ("catalogo", "capacitacion en seguridad y salud ocupacional")
+    assert altura[1:3] == ("guia tecnica", "trabajo en altura y prevencion de caidas")
+    assert mehm[0] == "Instituto de Salud Pública"
+    assert mehm[3] == "2023"
 
 
 def test_particion_con_solapamiento():

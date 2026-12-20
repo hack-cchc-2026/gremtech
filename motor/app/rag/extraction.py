@@ -47,10 +47,12 @@ def metadata_por_nombre(nombre: str) -> tuple[str | None, str, str, str | None]:
         return "Instituto de Salud Pública", "guia tecnica", "identificacion y evaluacion de riesgos", "2025"
     if "re-666" in nombre_bajo:
         return "Instituto de Salud Pública", "guia tecnica", "gestion de elementos de proteccion personal", "2025"
-    if "alturas" in nombre_bajo:
-        return "Mutual de Seguridad / ISP / ACHS", "guia tecnica", "trabajo en altura", None
+    if "guia-de-implementacion-lista-de-verificacion-para-trabajos-en-altura" in nombre_bajo:
+        return None, "guia tecnica", "trabajo en altura y prevencion de caidas", "2022"
+    if "trabajo en alturas mutual" in nombre_bajo:
+        return "Mutual de Seguridad", "catalogo", "capacitacion en seguridad y salud ocupacional", "2022"
     if "mehm" in nombre_bajo:
-        return "Organización competente en seguridad minera", "guia tecnica", "seguridad en maquinaria pesada", "2022"
+        return "Instituto de Salud Pública", "guia tecnica", "seguridad en maquinas equipos y herramientas motrices", "2023"
     if "vigilancia" in nombre_bajo:
         return "Organismo no identificado en el nombre", "informe", "vigilancia de accidentes y exposicion laboral", None
     return None, "documento", "seguridad y salud ocupacional", None

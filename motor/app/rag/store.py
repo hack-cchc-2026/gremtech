@@ -4,6 +4,7 @@ from typing import Iterator
 
 import psycopg
 from pgvector.psycopg import register_vector
+from psycopg.types.json import Jsonb
 
 from .config import RagConfig
 
@@ -146,7 +147,7 @@ class RagStore:
                         chunk.id, documento.documento_hash, documento.nombre,
                         chunk.texto, embedding, chunk.institution_emisora,
                         chunk.tipo_documento, chunk.tematica, chunk.anio,
-                        chunk.pagina_desde, chunk.pagina_hasta, {},
+                        chunk.pagina_desde, chunk.pagina_hasta, Jsonb({}),
                         now,
                     ))
                     if existed:
@@ -171,6 +172,45 @@ class RagStore:
                     self.config.embedding_dimension,
                 ))
                 return cur.fetchone() is not None
+
+    def actualizar_metadatos_documento(self, documento) -> None:
+        with self.conexion() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE rag_documentos
+                    SET nombre=%s,
+                        procedencia=%s,
+                        institution_emisora=%s,
+                        tipo_documento=%s,
+                        tematica=%s,
+                        anio=%s
+                    WHERE documento_hash=%s
+                """, (
+                    documento.nombre,
+                    documento.procedencia,
+                    documento.institution_emisora,
+                    documento.tipo_documento,
+                    documento.tematica,
+                    documento.anio,
+                    documento.documento_hash,
+                ))
+                cur.execute("""
+                    UPDATE rag_fragmentos
+                    SET nombre_documento=%s,
+                        institution_emisora=%s,
+                        tipo_documento=%s,
+                        tematica=%s,
+                        anio=%s
+                    WHERE documento_hash=%s
+                """, (
+                    documento.nombre,
+                    documento.institution_emisora,
+                    documento.tipo_documento,
+                    documento.tematica,
+                    documento.anio,
+                    documento.documento_hash,
+                ))
+            conn.commit()
 
     def buscar(
         self,

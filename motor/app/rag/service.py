@@ -60,6 +60,7 @@ class RagService:
                 documento.documento_hash,
                 self.provider.model_name(),
             ):
+                self.store.actualizar_metadatos_documento(documento)
                 omitidos += 1
                 continue
             embeddings = self.provider.generar([chunk.texto for chunk in chunks])
