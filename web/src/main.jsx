@@ -221,7 +221,7 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
               : <Estado titulo={connected ? 'No hay alertas por ahora' : 'Aún no podemos mostrar alertas'}>{connected
                 ? 'Si el sistema detecta algo, aparecerá aquí. Mantén la revisión en terreno.' : 'Aparecerán cuando se recupere la conexión con la obra.'}</Estado> },
           { id: 'epp', titulo: 'Elementos de protección', ayuda: '«Detectado»: la cámara ve el elemento. «Parece faltar»: ve que no lo lleva puesto. «No se alcanza a ver»: está tapado o lejos, y no significa que falte.',
-            contenido: <PanelEpp observation={backend.observation} receivedAt={backend.observationReceivedAt} connected={connected} criterios={backend.eppCriteria}/> }
+            contenido: <PanelEpp observation={backend.observation} receivedAt={backend.observationReceivedAt} connected={connected} criterios={backend.eppCriteria} trabajadores={backend.workers}/> }
         ]}/>}
         {page === 'scenarios' && <Slides id="scenarios" go={go} destino={destino} slides={[
           { id: 'pedir', titulo: 'Pide una propuesta', contenido: ir => <div className="slidecentro"><p>Buscamos un cambio de horario que baje el riesgo. Nada cambia hasta que tú lo apruebes.</p>

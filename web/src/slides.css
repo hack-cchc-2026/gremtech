@@ -208,3 +208,4 @@
 @media(prefers-reduced-motion:reduce) {
   .slide-derecha,.slide-izquierda { animation:none; }
 }
+@media (max-width:767px) { .appframe:not(.welcomeview) .slides .slidenav { padding-left:62px; } .slidemarca { max-width:27vw; } }
