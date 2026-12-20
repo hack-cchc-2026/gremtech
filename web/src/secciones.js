@@ -1,4 +1,4 @@
-import { Building2, LayoutDashboard, Map, MessagesSquare, Radio, Scale, Smartphone, Users } from 'lucide-react';
+import { BarChart3, Building2, LayoutDashboard, Map, MessagesSquare, Radio, Scale, Smartphone, Users } from 'lucide-react';
 
 // Nombre, explicación y continuación de cada sección. El menú y los encabezados usan la misma fuente.
 export const secciones = {
@@ -18,6 +18,7 @@ export const secciones = {
   scenarios: { label: 'Escenarios', icon: Scale, resumen: 'Comparar opciones y decidir',
     intro: 'Pide una propuesta para reducir el riesgo, mira cuánto atrasaría la obra y decide si la apruebas o la rechazas.',
     siguiente: 'risk' },
+  metrics: { label: 'Métricas', icon: BarChart3, resumen: 'Resultados y metas de las mediciones' },
   workers: { label: 'Trabajadores', icon: Users, resumen: 'Registro, consentimiento y código QR',
     intro: 'Registra a las personas de la obra, gestiona su consentimiento y descarga el código QR que las identifica ante la cámara.',
     siguiente: 'live' },
