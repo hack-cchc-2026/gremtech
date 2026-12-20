@@ -113,3 +113,7 @@
   .obra3detiqueta span { display:none; }
 }
 @media (prefers-reduced-motion:reduce) { .obra3dvivo,.obra3dcamaras button { transition:none; } .obra3dhud i { animation:none; } }
+.obra3dverpeligros.obra3dvideos { border-color:#0c4a7a; background:#fff; color:#0c4a7a; }
+.obra3dverpeligros.obra3dvideos:hover { background:#eef5f8; }
+.obra3dverpeligros.obra3dvideos small { color:#496572; }
+@media (max-width:640px) { .obra3dacciones .obra3dvideos { grid-column:1 / -1; } }
