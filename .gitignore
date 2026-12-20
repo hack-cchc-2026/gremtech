@@ -17,6 +17,8 @@ venv/
 *.onnx
 *.engine
 *.mp4
+# Excepción: clips de «Videos de obra», ya censurados (caras pixeladas) y comprimidos
+!web/public/videos-obra/*.mp4
 *.avi
 *.mov
 capturas/
