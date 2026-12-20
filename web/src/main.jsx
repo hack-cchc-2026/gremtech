@@ -12,6 +12,7 @@ import PlanoObra, { DibujoZona } from './PlanoObra';
 import { Marca } from './Logo';
 import { AlertReview, useAlertReviews } from './AlertReview';
 import CensoredCamera from './CensoredCamera';
+import VentanaCamara from './VentanaCamara';
 import RiskDelayChart from './RiskDelayChart';
 import { api, apiRaw, useBackend } from './backend';
 import { useEscenas } from './escenas';
@@ -263,7 +264,7 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
       </section>}
       </div>
     </main>
-    {page !== 'welcome' && <><BarraInferior page={page} pantalla={pantalla} go={go}/><Agente page={page} destino={destino} go={go}/></>}
+    {page !== 'welcome' && <><BarraInferior page={page} pantalla={pantalla} go={go}/><VentanaCamara page={page}/><Agente page={page} destino={destino} go={go}/></>}
     <Aviso aviso={notice} onClose={() => setNotice(null)}/>
   </div>;
 }

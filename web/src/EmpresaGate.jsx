@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { setEmpresaActual, validEmpresas } from './empresaScope.js';
+import { empresaRecordada, recordarEmpresa, setEmpresaActual, validEmpresas } from './empresaScope.js';
 import './empresa-selector.css';
 
 export function EmpresaSelector({ empresas, empresa, onChange }) {
@@ -28,7 +28,8 @@ export default function EmpresaGate({ children }) {
         if (!response.ok) throw new Error('No se pudieron consultar las empresas (' + response.status + ').');
         const empresas = validEmpresas(await response.json());
         if (!empresas.length) throw new Error('No hay empresas disponibles para esta sesión.');
-        if (empresas.length === 1) { setEmpresaActual(empresas[0].id); setEmpresa(empresas[0].id); }
+        const inicial = empresas.length === 1 ? empresas[0].id : empresaRecordada(empresas);
+        if (inicial) { setEmpresaActual(inicial); setEmpresa(inicial); }
         setState({ status: 'ready', empresas });
       } catch (error) {
         if (!controller.signal.aborted) setState({ status: 'error', error: error.message, empresas: [] });
@@ -41,6 +42,7 @@ export default function EmpresaGate({ children }) {
     if (!state.empresas.some(e => e.id === id)) return;
     setEmpresaActual(id);
     setEmpresa(id);
+    recordarEmpresa(id);
   }
   const marca = <p className="empresamarca"><img src="/helmet.svg" alt=""/> gremtech</p>;
   if (state.status === 'loading') return <div className="empresagate" role="status">{marca}<h1>Preparando tu obra</h1><p>Estamos consultando las empresas disponibles.</p></div>;

@@ -25,3 +25,18 @@ test('bloquea video sin asociación a la empresa activa', () => {
   assert.equal(cameraAllowed('EMP-01', 'EMP-01'), true);
   assert.equal(cameraAllowed(null, ''), true);
 });
+
+test('recuerda la empresa elegida solo si sigue disponible', async () => {
+  const { empresaRecordada, recordarEmpresa } = await import('../src/empresaScope.js');
+  const datos = new Map();
+  const storage = { getItem: k => datos.get(k) ?? null, setItem: (k, v) => datos.set(k, v) };
+  const empresas = [{ id: 'EMP-01', nombre: 'A' }, { id: 'EMP-02', nombre: 'B' }];
+  assert.equal(empresaRecordada(empresas, storage), null);
+  recordarEmpresa('EMP-02', storage);
+  assert.equal(empresaRecordada(empresas, storage), 'EMP-02');
+  assert.equal(empresaRecordada([{ id: 'EMP-01', nombre: 'A' }], storage), null);
+  const roto = { getItem() { throw new Error('bloqueado'); }, setItem() { throw new Error('bloqueado'); } };
+  assert.equal(empresaRecordada(empresas, roto), null);
+  assert.doesNotThrow(() => recordarEmpresa('EMP-01', roto));
+  assert.equal(empresaRecordada(empresas, null), null);
+});
