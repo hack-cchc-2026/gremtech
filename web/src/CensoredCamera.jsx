@@ -5,7 +5,7 @@ import './censored-camera.css';
 import { streamOriginLabel } from './dataOrigin.js';
 import { cameraAllowed, empresaHeaders, getEmpresaActual } from './empresaScope.js';
 
-export default function CensoredCamera({ configured = __CENSORED_STREAM_CONFIGURED__, streamPath = '/camera-stream', label = 'Cámara censurada' }) {
+export default function CensoredCamera({ configured = __CENSORED_STREAM_CONFIGURED__, streamPath = '/camera-stream', label = 'Cámara censurada', children }) {
   const binding = streamPath === '/area-camera-stream' ? __AREA_CENSORED_EMPRESA__ : __CENSORED_EMPRESA__;
   const allowed = cameraAllowed(getEmpresaActual(), binding);
   const enabled = configured && allowed;
@@ -83,7 +83,7 @@ export default function CensoredCamera({ configured = __CENSORED_STREAM_CONFIGUR
   return <section className="censoredcamera" aria-label={label}>
     <div className="camerastatus" role="status"><span data-status={state.status}>{labels[state.status]}</span></div>
     {configured && <p className="datasourcelabel">{streamOriginLabel(kind)}</p>}
-    {state.status === 'live' && state.url ? <img className="cameraframe" src={state.url} alt={label}/> :
+    {state.status === 'live' && state.url ? <div className="cameraimagen"><img className="cameraframe" src={state.url} alt={label}/>{children}</div> :
       <div className="cameraempty">{state.status === 'connecting' ? <Video size={34} aria-hidden="true"/> : <VideoOff size={34} aria-hidden="true"/>}
         <strong>{{ connecting: 'Conectando con la cámara', unconfigured: 'La cámara todavía no está conectada',
           error: 'La cámara no responde', disconnected: 'Se cortó la transmisión' }[state.status] || 'Esperando la imagen'}</strong>

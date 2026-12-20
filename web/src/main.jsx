@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BellRing, Check, CheckCheck, CircleMinus, Download, FlaskConical, ListChecks, Volume2 } from 'lucide-react';
+import { BellRing, Check, CheckCheck, CircleMinus, Dices, Download, FlaskConical, ListChecks, Plus, Sparkles, Volume2 } from 'lucide-react';
 import planExample from '../../docs/ejemplos/plan.json';
 import observationExample from '../../docs/ejemplos/observacion.json';
 import escenaEjemplo from '../../docs/ejemplos/escena.json';
@@ -11,7 +11,10 @@ import Agente from './Agente';
 import PlanoObra, { DibujoZona } from './PlanoObra';
 import { Marca } from './Logo';
 import { AlertReview, useAlertReviews } from './AlertReview';
-import CensoredCamera from './CensoredCamera';
+import CamaraEnVivo from './CamaraEnVivo';
+import PlanResumen from './PlanResumen';
+import { PictogramaRol, SimboloRol, roleLabels, roles } from './Roles';
+import { personajeLibre } from './personajes.js';
 import VentanaCamara from './VentanaCamara';
 import RiskDelayChart from './RiskDelayChart';
 import { api, apiRaw, useBackend } from './backend';
@@ -41,9 +44,6 @@ import './experiencia.css';
 import './slides.css';
 import './interaccion.css';
 
-const roles = ['constructor','soldador','operador_maquinaria','ingeniero','prevencionista','supervisor'];
-const roleLabels = { constructor:'Constructor', soldador:'Soldador', operador_maquinaria:'Operador de maquinaria',
-  ingeniero:'Ingeniero', prevencionista:'Prevencionista', supervisor:'Supervisor' };
 const ackLabels = { recibida:'Recibida', cumplida:'Cumplida', no_aplica:'No aplica' };
 const ackHelp = { recibida:'Leí la instrucción', cumplida:'Ya hice lo que pide', no_aplica:'No corresponde a mi trabajo' };
 const ackIcons = { recibida: Check, cumplida: CheckCheck, no_aplica: CircleMinus };
@@ -66,6 +66,7 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
   const [destino, setDestino] = useState(null);
   const [voice, setVoice] = useState(false);
   const [ack, setAck] = useState('');
+  const [planAbierto, setPlanAbierto] = useState(false);
   const plan = backend.plan || (empresa ? { obra: { nombre: 'Obra pendiente' }, zonas: [] } : planExample);
   const obra = plan.obra?.nombre || 'Obra activa';
   const reviews = useAlertReviews(obra, plan.obra?.fecha);
@@ -125,11 +126,16 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
     if (!alias.trim()) return;
     run(async () => {
       await api('/trabajadores', { method: 'POST', body: JSON.stringify({
-        id: 'W-' + crypto.randomUUID(), alias: alias.trim(), rol: role, cuadrilla: null
+        alias: alias.trim(), rol: role, cuadrilla: null
       }) });
       await backend.refreshWorkers(); setAlias('');
     }, 'La persona quedó registrada. El siguiente paso es registrar su consentimiento.');
   }
+  function usarPersonaje() {
+    const p = personajeLibre(backend.workers, Math.random, alias);
+    setAlias(p.alias); setRole(p.rol);
+  }
+  useEffect(() => { if (page === 'workers' && !alias && backend.workers.length) usarPersonaje(); }, [page, backend.workers.length]);
   function consent(w) {
     run(async () => {
       await api('/trabajadores/' + encodeURIComponent(w.id) + '/consentimiento', w.consentimiento
@@ -150,7 +156,9 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
           const Icon = pageIcons[id];
           return <button key={id} title={secciones[id].resumen} aria-current={page===id?'page':undefined} className={page===id?'current':''} onClick={()=>go(id)}><Icon size={17} aria-hidden="true"/>{label}</button>;
         })}</nav><MobileMenu pages={pages} icons={pageIcons} current={page} onNavigate={go}/>
-          <div className="topacciones"><MenuPendientes tareas={tareas} onTarea={abrirTarea}/>
+          <div className="topacciones"><button type="button" className={'accesoplan' + (rec?.estado === 'aprobada' ? ' ajustado' : rec?.estado === 'borrador' ? ' nuevo' : '')}
+            onClick={() => setPlanAbierto(true)} title="Resumen del plan que propone el agente"><Sparkles size={16} aria-hidden="true"/><span>{rec?.estado === 'aprobada' ? 'Plan ajustado' : 'Plan recomendado'}</span></button>
+            <MenuPendientes tareas={tareas} onTarea={abrirTarea}/>
             <MenuAlertas pendientes={alertasPendientes(backend.alerts, reviews, vistas)} reviews={reviews} connected={connected} onAbrir={id => go('live', 'alertas', id)}/></div></header>
         <BarraObra obra={obra} fecha={plan.obra?.fecha} backend={backend} empresa={empresa} empresas={empresas}
           onChangeEmpresa={onChangeEmpresa} legacy={legacy}/>
@@ -204,7 +212,8 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
             <div><strong>Te piden inspeccionar la zona {backend.instruction.zona}</strong><p>{backend.instruction.motivo || backend.instruction.mensaje_voz}</p></div>
             <button type="button" onClick={()=>go('mobile','instruccion')}>Responder</button></aside>}
           slides={[
-          { id: 'camara', titulo: 'Cámara', ayuda: 'La imagen llega censurada para proteger la identidad de las personas. Solo se ve sin censura a quien tiene un consentimiento vigente.', contenido: <CensoredCamera/> },
+          { id: 'camara', titulo: 'Cámara', ayuda: 'La imagen llega censurada para proteger la identidad de las personas. Solo se ve sin censura a quien tiene un consentimiento vigente.', contenido: <CamaraEnVivo observation={backend.observation} receivedAt={backend.observationReceivedAt} alerts={backend.alerts}
+            zones={zones} workers={backend.workers} cells={backend.cells} hour={hour} go={go}/> },
           { id: 'alertas', titulo: 'Alertas', ayuda: 'Avisos que creó el sistema. Revisa cada uno y decide si requiere atención.',
             extra: !empresa && <button type="button" className="secondary" onClick={sendObservation} title="Envía una observación de ejemplo, como si viniera de la cámara"><FlaskConical size={17} aria-hidden="true"/> Probar con un ejemplo</button>,
             contenido: backend.alerts.length ? <UnoPorUno items={ordenarAlertas(backend.alerts)} nombre="Alerta" pedido={destino} onVer={id => { if (!vistas.values[id]) vistas.save(id, true); }}>{a=><AlertReview alert={a} reviews={reviews} escenas={escenasVivo.escenas}/>}</UnoPorUno>
@@ -238,15 +247,18 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
         {page === 'workers' && <Slides id="workers" go={go} destino={destino} slides={[
           { id: 'personas', titulo: 'Personas registradas', extra: <span className="conteo">{backend.workers.length}</span>, contenido: <>
             {!backend.workers.length && <Estado titulo={connected ? 'Aún no hay personas registradas' : 'Aún no podemos mostrar los registros'}>{connected ? 'Agrega a la primera en la pantalla siguiente.' : 'Aparecerán cuando se recupere la conexión con la obra.'}</Estado>}
-            <div className="listatrabajadores">{backend.workers.map(w=><div className="trabajador" key={w.id}><div><strong title={w.id}>{w.alias}</strong><small>{roleLabels[w.rol] || w.rol}</small></div><StateBadge state={consentState(w)}/>
+            <div className="listatrabajadores">{backend.workers.map(w=><div className="trabajador" key={w.id}><SimboloRol rol={w.rol} size={18}/><div><strong title={w.id}>{w.alias}</strong><small>{roleLabels[w.rol] || w.rol}</small></div><StateBadge state={consentState(w)}/>
               <div className="actions"><button className="secondary" type="button" onClick={()=>consent(w)}>{w.consentimiento?'Revocar consentimiento':'Registrar consentimiento de prueba'}</button>
                 <button className="secondary" type="button" onClick={() => downloadQr(w.id)}><Download size={17} aria-hidden="true"/> Descargar QR</button></div>
-            </div>)}</div></> },
+            </div>)}</div>
+            <div className="registrarcentro"><button type="button" className="botonregistrar" onClick={() => go('workers', 'registrar')}><Plus size={19} aria-hidden="true"/> Registrar trabajador</button></div></> },
           { id: 'registrar', titulo: 'Registrar a una persona', contenido: <form className="slideform" onSubmit={register}>
-              <label>Nombre corto o apodo<input required value={alias} onChange={e=>setAlias(e.target.value)} aria-describedby="ayuda-alias"/></label>
-              <p id="ayuda-alias" className="muted">No escribas el RUT.</p>
-              <label>Rol en la obra<select value={role} onChange={e=>setRole(e.target.value)}>{roles.map(r=><option key={r} value={r}>{roleLabels[r] || r}</option>)}</select></label>
-              <button className="botonprincipal">Registrar</button></form> },
+              <label>Nombre corto o apodo<span className="aliasfila"><input required value={alias} onChange={e=>setAlias(e.target.value)} aria-describedby="ayuda-alias"/>
+                <button type="button" className="secondary" onClick={usarPersonaje} title="Elige un personaje que aún no esté registrado"><Dices size={17} aria-hidden="true"/> Otro personaje</button></span></label>
+              <p id="ayuda-alias" className="muted">Para la demostración usamos personajes. En obra, un apodo; nunca el RUT.</p>
+              <fieldset className="rolesgrid"><legend>Rol en la obra</legend>{roles.map(r=><label key={r} className={'rolopcion' + (role===r ? ' elegido' : '')}>
+                <input type="radio" name="rol" value={r} checked={role===r} onChange={()=>setRole(r)}/><PictogramaRol rol={r}/></label>)}</fieldset>
+              <div className="registrarcentro"><button className="botonregistrar"><Plus size={19} aria-hidden="true"/> Registrar trabajador</button></div></form> },
           { id: 'consentimiento', titulo: 'Qué significa el consentimiento', ayuda: 'El código QR permite que la cámara reconozca a la persona registrada y su rol.', contenido: <ul className="significados">
               <li><StateBadge state="Vigente"/><span>Aceptó. La cámara puede mostrarla sin censura.</span></li>
               <li><StateBadge state="Pendiente"/><span>Aún no firma. Se ve censurada.</span></li>
@@ -267,6 +279,9 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
       </div>
     </main>
     {page !== 'welcome' && <><BarraInferior page={page} pantalla={pantalla} go={go}/><VentanaCamara page={page}/><Agente page={page} destino={destino} go={go}/></>}
+    {page !== 'welcome' && <PlanResumen abierto={planAbierto} onCerrar={() => setPlanAbierto(false)} rec={rec} recs={backend.recommendations}
+      cells={backend.cells} alerts={backend.alerts} zones={zones} tareas={plan.tareas || []} obra={obra} fecha={plan.obra?.fecha} go={go}
+      onGenerar={() => run(() => backend.createRecommendation(), 'El plan recomendado está listo.')}/>}
     <Aviso aviso={notice} onClose={() => setNotice(null)}/>
   </div>;
 }
