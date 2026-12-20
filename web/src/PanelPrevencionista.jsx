@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, Download, FileText, Printer, Scale } from 'lucide-react';
 import { RiskComparison, SceneButton } from './SceneViewer';
+import { ContextoObra } from './ContextoObra';
 import RiskGuide from './RiskGuide';
 import { UiDialog } from './UiHelp';
 import { Estado, Nivel } from './Guia';
@@ -68,7 +69,7 @@ function DailyZones({ zones, alerts, fecha, scenes }) {
   </div>)}</div>;
 }
 
-export default function PanelPrevencionista({ cells, alerts, go, openRisk, recommendation, obra, zoneList = [], connected = false,
+export default function PanelPrevencionista({ cells, alerts, go, openRisk, recommendation, obra, plan, zoneList = [], connected = false,
   changes = [], backendStatus = '', fecha, reviews, planPending }) {
   const [hour, setHour] = useState(11);
   const [verEscena, setVerEscena] = useState(null);
@@ -101,7 +102,7 @@ export default function PanelPrevencionista({ cells, alerts, go, openRisk, recom
           <div className="estadotexto"><span className="estadonivel">{{ rojo: 'Requiere atención', verde: 'Sin riesgos altos' }[tono] || (loading ? 'Cargando' : 'Sin datos')}</span><h2>{resumen[0]}</h2><p>{resumen[1]}</p>
             <button type="button" className="botonprincipal" onClick={irAFactores ? reviewFactors : () => go('live', 'alertas')}>
               {irAFactores ? 'Ver qué aumenta el riesgo' : 'Revisar alertas'} <ArrowRight size={19} aria-hidden="true"/></button></div>
-          <figure className="estadofoto"><img src="/obra-portada.png" alt=""/><figcaption>Foto ilustrativa, no es la cámara</figcaption></figure>
+          <div className="estadocontexto"><ContextoObra plan={plan} oscuro tareasMax={3}/></div>
         </div>
       </> },
       { id: 'zonas', titulo: 'Zonas con más riesgo', ayuda: 'Pulsa una zona para saber qué aumenta su riesgo.',

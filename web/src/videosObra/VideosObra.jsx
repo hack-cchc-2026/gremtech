@@ -7,7 +7,7 @@ import '../obra3d/obra-3d.css';
 import './videos-obra.css';
 
 // Otra forma de ver «Obra desde arriba»: clips reales de obra que se reproducen como cámaras en vivo, con los recuadros,
-// la censura y las alertas que mostraría la app. La detección está precalculada (ver reglas.js); el video no va al repo.
+// la censura y las alertas que mostraría la app. La detección está precalculada (ver reglas.js).
 const BASE = (import.meta.env?.VITE_VIDEOS_OBRA_URL || '/videos-obra').replace(/\/$/, '');
 const dos = n => String(n).padStart(2, '0');
 const reloj = d => `${dos(d.getDate())}-${dos(d.getMonth() + 1)}-${d.getFullYear()} ${dos(d.getHours())}:${dos(d.getMinutes())}:${dos(d.getSeconds())}`;
@@ -97,7 +97,7 @@ export default function VideosObra({ onLive }) {
     <div className="vobraescenario">
       <div className="vobramarco">
         {error ? <Estado tono="error" icon={Film} titulo="Este equipo no tiene el video de esta cámara">
-            Copia <code>{clip.archivo}</code> en <code>web/public/videos-obra/</code> (o define <code>VITE_VIDEOS_OBRA_URL</code>). Los videos no van al repositorio.</Estado>
+            Copia <code>{clip.archivo}</code> en <code>web/public/videos-obra/</code> (o define <code>VITE_VIDEOS_OBRA_URL</code>).</Estado>
           : <>
             <video ref={video} key={clip.id} src={BASE + '/' + clip.archivo} muted loop playsInline preload="auto" autoPlay={!pausado}
               onError={() => setError(true)} aria-label={'Video de referencia de ' + clip.zonaNombre}/>

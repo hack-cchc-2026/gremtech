@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BellRing, Check, CheckCheck, CircleMinus, Dices, Download, FlaskConical, ListChecks, Plus, Volume2 } from 'lucide-react';
+import { Dices, Download, FlaskConical, Plus } from 'lucide-react';
 import planExample from '../../docs/ejemplos/plan.json';
 import observationExample from '../../docs/ejemplos/observacion.json';
 import escenaEjemplo from '../../docs/ejemplos/escena.json';
@@ -31,7 +31,7 @@ import ObraDesdeArriba from './ObraDesdeArriba';
 import MobileMenu from './MobileMenu';
 import PanelAgentes from './PanelAgentes';
 import PanelEpp from './PanelEpp';
-import PanelMetricas from './PanelMetricas';
+import AvisoInspeccion from './AvisoInspeccion';
 import EmpresaGate from './EmpresaGate';
 import './ux-claridad.css';
 import './style.css';
@@ -45,9 +45,6 @@ import './experiencia.css';
 import './slides.css';
 import './interaccion.css';
 
-const ackLabels = { recibida:'Recibida', cumplida:'Cumplida', no_aplica:'No aplica' };
-const ackHelp = { recibida:'Leí la instrucción', cumplida:'Ya hice lo que pide', no_aplica:'No corresponde a mi trabajo' };
-const ackIcons = { recibida: Check, cumplida: CheckCheck, no_aplica: CircleMinus };
 const fmt = n => Number(n || 0).toLocaleString('es-CL', { maximumFractionDigits: 3 });
 const pct = n => fmt(n * 100) + '%';
 const level = n => n >= 3 ? 'high' : n >= 1.5 ? 'medium' : 'low';
@@ -65,8 +62,6 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
   const [reason, setReason] = useState('');
   const [notice, setNotice] = useState(null);
   const [destino, setDestino] = useState(null);
-  const [voice, setVoice] = useState(false);
-  const [ack, setAck] = useState('');
   const [planAbierto, setPlanAbierto] = useState(false);
   const plan = backend.plan || (empresa ? { obra: { nombre: 'Obra pendiente' }, zonas: [] } : planExample);
   const obra = plan.obra?.nombre || 'Obra activa';
@@ -104,7 +99,9 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
     }, 'El código QR quedó en tus descargas. Imprímelo y entrégalo a la persona.');
   }
   useEffect(() => {
-    if (backend.instruction?.accion === 'inspeccionar' && backend.instruction?.id) {
+    // La instrucción de inspección lleva al terreno, pero no se saca de su pantalla a quien está viendo la obra
+    // desde afuera (zonas, riesgo, agentes): ahí el aviso aparece sobre el video y el botón «Ir a En vivo» lo abre.
+    if (backend.instruction?.accion === 'inspeccionar' && backend.instruction?.id && !['area', 'risk', 'agents', 'home'].includes(page)) {
       go('live');
     }
   }, [backend.instruction?.id]);
@@ -112,16 +109,6 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
     try { await action(); setNotice({ texto: success }); return true; }
     catch (e) { setNotice({ error: true, texto: errorAmable(e.message), detalle: e.message }); return false; }
   }
-  useEffect(() => {
-    if (!voice || page !== 'mobile') return;
-    const message = backend.instruction?.mensaje_voz || backend.alerts[0]?.mensaje;
-    if (message && 'speechSynthesis' in window) {
-      const speech = new SpeechSynthesisUtterance(message);
-      speech.lang = 'es-CL'; window.speechSynthesis.speak(speech);
-    }
-    if (message && navigator.vibrate) navigator.vibrate(200);
-    return () => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); };
-  }, [voice, page, backend.instruction, backend.alerts]);
   function register(e) {
     e.preventDefault();
     if (!alias.trim()) return;
@@ -165,17 +152,18 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
       </>}
       <div id="contenido" tabIndex={-1}>
       {page === 'welcome' && <Bienvenida go={go} empresa={empresa} empresas={empresas}
-        onChangeEmpresa={onChangeEmpresa} legacy={legacy}/>}
+        onChangeEmpresa={onChangeEmpresa} legacy={legacy} plan={plan}/>}
       {page === 'home' && <PanelPrevencionista cells={backend.cells} alerts={backend.alerts} go={go}
-        obra={obra} zoneList={zones} connected={connected} recommendation={rec}
+        obra={obra} plan={plan} zoneList={zones} connected={connected} recommendation={rec}
         changes={backend.riskChanges} backendStatus={backend.status} fecha={plan.obra?.fecha} reviews={reviews}
         planPending={!backend.plan && Boolean(empresa)} openRisk={abrirRiesgo}/>}
       {page !== 'home' && page !== 'welcome' && <section className="content">
         {page === 'area' && <ObraDesdeArriba area={backend.area} receivedAt={backend.areaReceivedAt}
-          cells={backend.cells} zones={zones} connected={connected} instruction={backend.instruction}
-          allowFallbackExample={!empresa} onLive={() => go('live')} go={go} destino={destino}
+          cells={backend.cells} zones={zones} connected={connected} instruction={backend.instruction} mensajesAgente={backend.agentMessages}
+          allowFallbackExample={!empresa} onLive={() => go('live')} go={go} destino={destino} obra={obra}
+          onRiesgo={id => abrirRiesgo(id, hour)} aviso={<AvisoInspeccion instruccion={backend.instruction} run={run}
+            extra={<button type="button" className="secondary" onClick={() => go('live')}>Ir a En vivo</button>}/>}
           alerts={backend.alerts} trabajadores={backend.workers} horaRiesgo={hour} onHoraRiesgo={setHour}/>}
-        {page === 'metrics' && <PanelMetricas/>}
         {page === 'agents' && <PanelAgentes messages={backend.agentMessages} historial={backend.agentHistory} connected={connected} go={go} destino={destino}/>}
         {page === 'risk' && <Slides id="risk" go={go} destino={destino} slides={[
           { id: 'zonas', titulo: 'Plano de riesgo', ayuda: 'Cada recinto es una zona del plan de trabajo. Es un esquema: no indica tamaño ni ubicación real. El color y la etiqueta muestran el nivel estimado para la hora elegida.',
@@ -208,9 +196,7 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
               </div></div><p className="muted">Límites orientativos. Un índice bajo no garantiza que la zona sea segura.</p></div> }
         ]}/>}
         {page === 'live' && <Slides id="live" go={go} destino={destino} onPantalla={setPantalla}
-          aviso={backend.instruction?.accion === 'inspeccionar' && <aside className="areainspection" role="status"><ListChecks size={24} aria-hidden="true"/>
-            <div><strong>Te piden inspeccionar la zona {backend.instruction.zona}</strong><p>{backend.instruction.motivo || backend.instruction.mensaje_voz}</p></div>
-            <button type="button" onClick={()=>go('mobile','instruccion')}>Responder</button></aside>}
+          aviso={<AvisoInspeccion instruccion={backend.instruction} run={run}/>}
           slides={[
           { id: 'camara', titulo: 'Cámara', ayuda: 'La imagen llega censurada para proteger la identidad de las personas. Solo se ve sin censura a quien tiene un consentimiento vigente.', contenido: <CamaraEnVivo observation={backend.observation} receivedAt={backend.observationReceivedAt} alerts={backend.alerts}
             zones={zones} workers={backend.workers} cells={backend.cells} hour={hour} go={go}/> },
@@ -264,17 +250,6 @@ function App({ empresa, empresas, onChangeEmpresa, legacy }) {
               <li><StateBadge state="Vigente"/><span>Aceptó. La cámara puede mostrarla sin censura.</span></li>
               <li><StateBadge state="Pendiente"/><span>Aún no firma. Se ve censurada.</span></li>
               <li><StateBadge state="Revocado"/><span>Retiró su permiso. Se ve censurada.</span></li></ul> }
-        ]}/>}
-        {page === 'mobile' && <Slides id="mobile" go={go} destino={destino} slides={[
-          { id: 'aviso', titulo: 'Último aviso', contenido: <div className={'mobilecard' + (backend.alerts[0] ? '' : ' sinaviso')}><BellRing size={44} aria-hidden="true"/>
-            <p className="avisogrande">{backend.alerts[0]?.mensaje || 'No hay avisos por ahora'}</p>
-            <button type="button" className="secondary" aria-pressed={voice} onClick={()=>setVoice(!voice)}><Volume2 size={18} aria-hidden="true"/> {voice?'Desactivar':'Activar'} voz y vibración</button></div> },
-          { id: 'instruccion', titulo: 'Instrucción', contenido: backend.instruction ? <>
-            <p className="instruccion">{backend.instruction.mensaje_voz || backend.instruction.motivo || 'Instrucción sin detalle.'}</p>
-            <div className="acuses">{['recibida','cumplida','no_aplica'].map(s=>{const Icon = ackIcons[s]; return <button type="button" key={s} aria-pressed={ack===s} disabled={!backend.instruction?.id}
-              onClick={()=>run(async()=>{await api('/instrucciones/'+backend.instruction.id+'/acuse',{method:'POST',body:JSON.stringify({estado:s})});setAck(s);},'Tu respuesta fue enviada: ' + ackLabels[s].toLowerCase() + '.')}><Icon size={26} aria-hidden="true"/><strong>{ackLabels[s]}</strong><small>{ackHelp[s]}</small></button>;})}</div>
-            {ack && <p role="status">Última respuesta enviada: <b>{ackLabels[ack]}</b></p>}</>
-            : <Estado tono="listo" titulo="No tienes instrucciones pendientes">Aquí podrás responderlas con un toque.</Estado> }
         ]}/>}
       </section>}
       </div>

@@ -117,3 +117,10 @@
 .obra3dverpeligros.obra3dvideos:hover { background:#eef5f8; }
 .obra3dverpeligros.obra3dvideos small { color:#496572; }
 @media (max-width:640px) { .obra3dacciones .obra3dvideos { grid-column:1 / -1; } }
+
+/* Flechas para cambiar de cámara: minimalistas, casi transparentes; al pasar el ratón se vuelven blancas y opacas. */
+.obra3dflecha { position:absolute; z-index:4; top:50%; transform:translateY(-50%); display:grid; place-items:center; width:48px; height:72px; padding:0; border:0; border-radius:10px; background:transparent; color:#fff; opacity:.35; filter:drop-shadow(0 1px 3px #0b141acc); cursor:pointer; transition:opacity .2s ease, background-color .2s ease; }
+.obra3dflecha.anterior { left:4px; } .obra3dflecha.siguiente { right:4px; }
+.obra3dflecha:hover,.obra3dflecha:focus-visible { opacity:1; background:#0b141a33; }
+.obra3dflecha:focus-visible { outline:2px solid #fff; outline-offset:-2px; }
+@media (hover:none) { .obra3dflecha { opacity:.6; } }

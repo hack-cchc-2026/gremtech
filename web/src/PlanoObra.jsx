@@ -24,14 +24,17 @@ export function DibujoZona({ nombre }) {
 }
 
 // Esquema con estilo de plano. El contrato no trae coordenadas: el orden no representa la ubicación real y así se indica.
-export default function PlanoObra({ zonas, celdas, hora, elegida, obra, onElegir }) {
+// `nota(id)`: texto opcional bajo el nivel (por ejemplo, lo que vio la cámara superior en la zona).
+export default function PlanoObra({ zonas, celdas, hora, elegida, obra, onElegir, nota }) {
   return <div className="plano">
     <div className="planocota" aria-hidden="true"><i/><i/></div>
     <div className="planosalas">{zonas.map(z => {
       const indice = celdas.find(c => c.zona === z.id && c.hora === hora)?.indice;
+      const texto = nota?.(z.id);
       return <button type="button" key={z.id} className={'sala sala-' + (nivelRiesgo(indice) || 'sin')} aria-pressed={z.id === elegida} onClick={() => onElegir(z.id)}>
         <span className="salaeje" aria-hidden="true">{z.id.replace(/^Z-/, '')}</span>
-        <DibujoZona nombre={z.nombre}/><span className="salatexto"><strong>{z.nombre}</strong><Nivel indice={indice}/></span></button>;
+        <DibujoZona nombre={z.nombre}/><span className="salatexto"><strong>{z.nombre}</strong><Nivel indice={indice}/>
+          {texto && <small className="salanota">{texto}</small>}</span></button>;
     })}</div>
     <div className="planocajetin"><span><small>Obra</small>{obra}</span><span><small>Hora</small>{hora}:00</span><span><small>Lámina</small>Esquema sin escala, no indica la ubicación real</span></div>
   </div>;

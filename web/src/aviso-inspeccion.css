@@ -1,0 +1,8 @@
+/* Aviso de inspección que se responde en el mismo lugar. */
+.avisoinspeccion { align-items:center; gap:12px; }
+.avisoinspeccion .avisorespondido { margin:6px 0 0; font-size:13.5px; }
+.avisoacuses { display:flex; flex-wrap:wrap; gap:6px; }
+.appframe .avisoacuses button { display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:8px 12px; border:1px solid #b08a35; border-radius:var(--radio-chico,6px); background:#fff; color:#4f3706; font-weight:650; }
+.appframe .avisoacuses button[aria-pressed=true] { border-color:var(--verde); background:var(--verde-suave); color:var(--verde); }
+.appframe .avisoacuses button:hover { background:#fff9e6; }
+.appframe .avisoacuses .avisocancelar { justify-content:center; width:40px; padding:0; font-size:20px; }

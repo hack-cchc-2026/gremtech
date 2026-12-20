@@ -1,0 +1,39 @@
+/* Contexto de la obra y arquitectura: se usan en la pantalla de inicio (oscuro) y en Inicio. */
+.contextoobra { display:flex; flex-direction:column; gap:8px; padding:clamp(20px,3vw,34px); color:var(--tinta,#10303f); }
+.contextoobra.oscuro { color:#eef4f6; }
+.contextoeyebrow { font-size:11.5px; font-weight:750; letter-spacing:.18em; text-transform:uppercase; color:#086788; }
+.contextoobra.oscuro .contextoeyebrow { color:#f5c84c; }
+.contextoobra h3 { margin:0; font-size:clamp(21px,2vw,27px); line-height:1.15; letter-spacing:-.01em; color:inherit; }
+.contextolinea { margin:0; font-size:14px; opacity:.8; }
+.contextocifras { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:8px 0 10px; }
+.contextocifras div { padding:10px 8px; border-radius:10px; background:#062d410d; text-align:center; }
+.contextoobra.oscuro .contextocifras div { background:#ffffff12; border:1px solid #ffffff1f; }
+.contextocifras dt { font-size:11px; text-transform:uppercase; letter-spacing:.08em; opacity:.75; }
+.contextocifras dd { margin:2px 0 0; font-size:24px; font-weight:750; }
+.contextotareas { list-style:none; margin:2px 0 0; padding:0; display:grid; gap:6px; }
+.contextotareas li { display:grid; grid-template-columns:52px 1fr; gap:10px; align-items:baseline; font-size:14px; line-height:1.35; }
+.contextotareas time { font-weight:750; font-variant-numeric:tabular-nums; color:#086788; }
+.contextoobra.oscuro .contextotareas time { color:#5fd0ea; }
+.contextotareas small { display:block; font-size:12px; opacity:.7; }
+.contextomas { margin:2px 0 0; font-size:12.5px; opacity:.7; }
+
+.arquitectura { color:var(--tinta,#10303f); }
+.arquitectura.oscuro { color:#eef4f6; }
+.arqflujo { list-style:none; margin:0; padding:0; display:grid; gap:0; }
+.arqpieza { display:grid; grid-template-columns:38px 1fr; gap:0 12px; align-items:center; padding:10px 12px; border-radius:12px; background:#062d410a; border:1px solid #062d411a; }
+.arquitectura.oscuro .arqpieza { background:#0b1e28b3; border-color:#ffffff1f; backdrop-filter:blur(4px); }
+.arqicono { grid-row:span 3; display:grid; place-items:center; width:38px; height:38px; border-radius:10px; background:#07a0c3; color:#fff; }
+.arq-backend .arqicono { background:#126782; } .arq-motor .arqicono { background:#6b4fbb; } .arq-ia .arqicono { background:#c26400; }
+.arq-web .arqicono { background:#2f8a57; } .arq-persona .arqicono { background:#f0b90b; color:#062d41; }
+.arqpieza strong { font-size:15px; }
+.arqpieza small { font-size:11.5px; letter-spacing:.04em; opacity:.7; }
+.arqpieza p { margin:3px 0 0; font-size:13px; line-height:1.4; opacity:.88; }
+.arqflecha { display:flex; align-items:center; gap:6px; padding:3px 0 3px 22px; font-size:11.5px; font-style:italic; opacity:.75; }
+.arqflecha .horizontal { display:none; }
+.arqvuelta { margin:10px 0 0; font-size:12.5px; line-height:1.45; opacity:.8; }
+@media (max-height:760px) { .arqpieza p { display:none; } }
+/* En Inicio, el contexto de la obra reemplaza la foto ilustrativa del estado. */
+.estadocontexto { align-self:stretch; display:flex; align-items:center; background:linear-gradient(160deg,#0d465d,#062d41); border-left:1px solid #ffffff1a; }
+.estadocontexto .contextoobra { width:100%; }
+@media (max-width:900px) { .estadocontexto { border-left:0; border-top:1px solid #ffffff1a; } }
+@media (max-width:900px) { .slidelibre .estadoobra { max-height:none; } }

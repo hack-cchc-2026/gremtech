@@ -44,6 +44,11 @@ public class VideoRelayService {
         void publicar(byte[] jpeg, String ts, Instant ahora) {
             candado.lock();
             try {
+                // La visión sube con varios hilos en paralelo: un cuadro que llega tarde no pisa a uno más nuevo.
+                if (ultimo != null && ts != null && ultimo.ts() != null && ts.length() == ultimo.ts().length()
+                        && ts.compareTo(ultimo.ts()) < 0) {
+                    return;
+                }
                 numero++;
                 ultimo = new Cuadro(numero, jpeg, ts, ahora);
                 nuevo.signalAll();
